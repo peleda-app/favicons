@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,6 +23,7 @@ pub struct Config {
     pub upstream: Upstream,
     pub bimi: Bimi,
     pub catalog: CatalogCfg,
+    #[serde(deserialize_with = "deserialize_catalogs")]
     pub catalogs: Vec<SlugCatalog>,
     pub tls: Tls,
 }
@@ -677,6 +678,74 @@ fn default_catalog_index_bytes() -> usize {
     32 * 1024 * 1024
 }
 
+fn deserialize_catalogs<'de, D>(deserializer: D) -> Result<Vec<SlugCatalog>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct CatalogsVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for CatalogsVisitor {
+        type Value = Vec<SlugCatalog>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(
+                "a list of catalogs, a JSON array, or an indexed map such as FAVICONS_CATALOGS__0__ID",
+            )
+        }
+
+        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+        where
+            A: serde::de::SeqAccess<'de>,
+        {
+            let mut out = Vec::new();
+            while let Some(c) = seq.next_element()? {
+                out.push(c);
+            }
+            Ok(out)
+        }
+
+        fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+        where
+            A: serde::de::MapAccess<'de>,
+        {
+            let mut by_index = BTreeMap::new();
+            while let Some(raw_key) = map.next_key::<String>()? {
+                let idx: usize = if !raw_key.is_empty()
+                    && raw_key.bytes().all(|b| b.is_ascii_digit())
+                {
+                    raw_key.parse().map_err(|_| {
+                        serde::de::Error::custom(format!(
+                            "catalog index {raw_key:?} is out of range"
+                        ))
+                    })?
+                } else {
+                    return Err(serde::de::Error::custom(format!(
+                        "invalid catalog index {raw_key:?}: use numeric indices like FAVICONS_CATALOGS__0__ID"
+                    )));
+                };
+                let catalog: SlugCatalog = map.next_value()?;
+                if by_index.insert(idx, catalog).is_some() {
+                    return Err(serde::de::Error::custom(format!(
+                        "duplicate catalog index {idx}"
+                    )));
+                }
+            }
+            Ok(by_index.into_values().collect())
+        }
+
+        fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            serde_json::from_str(v).map_err(|e| {
+                serde::de::Error::custom(format!("invalid JSON array for catalogs: {e}"))
+            })
+        }
+    }
+
+    deserializer.deserialize_any(CatalogsVisitor)
+}
+
 impl SlugCatalog {
     fn validate(&self, urls: &crate::net::UrlPolicy) -> anyhow::Result<()> {
         let id = &self.id;
@@ -836,5 +905,213 @@ mod tests {
             .as_str(),
             "https://icons.duckduckgo.com/ip3/github.com.ico"
         );
+    }
+
+    fn merge_dict(dst: &mut figment::value::Dict, src: figment::value::Dict) {
+        for (k, v) in src {
+            match (dst.get_mut(&k), v) {
+                (
+                    Some(figment::value::Value::Dict(_, dst_map)),
+                    figment::value::Value::Dict(_, src_map),
+                ) => merge_dict(dst_map, src_map),
+                (_, v) => {
+                    dst.insert(k, v);
+                }
+            }
+        }
+    }
+
+    struct FakeEnv(Vec<(&'static str, &'static str)>);
+
+    impl figment::Provider for FakeEnv {
+        fn metadata(&self) -> figment::Metadata {
+            figment::Metadata::named("test env")
+        }
+
+        fn data(
+            &self,
+        ) -> Result<figment::value::Map<figment::Profile, figment::value::Dict>, figment::Error>
+        {
+            let mut dict = figment::value::Dict::new();
+            for (k, v) in &self.0 {
+                let Some(rest) = k.strip_prefix("FAVICONS_") else {
+                    continue;
+                };
+                let key = rest.replace("__", ".").to_ascii_lowercase();
+                let val: figment::value::Value = v.parse().expect("infallible");
+                let nested = figment::util::nest(&key, val)
+                    .into_dict()
+                    .expect("non-empty key");
+                merge_dict(&mut dict, nested);
+            }
+            Ok(figment::Profile::Default.collect(dict))
+        }
+    }
+
+    #[test]
+    fn loads_catalogs_from_indexed_env_vars_in_numeric_order() {
+        let env = FakeEnv(vec![
+            ("FAVICONS_CATALOGS__10__ID", "third-pack"),
+            ("FAVICONS_CATALOGS__10__NAME", "Third Pack"),
+            ("FAVICONS_CATALOGS__10__FORMAT", "thesvg"),
+            (
+                "FAVICONS_CATALOGS__10__INDEX_URL",
+                "https://icons.example/third/index.json",
+            ),
+            (
+                "FAVICONS_CATALOGS__10__BASE_URL",
+                "https://icons.example/third/",
+            ),
+            ("FAVICONS_CATALOGS__10__LICENSE", "per icon"),
+            ("FAVICONS_CATALOGS__10__LICENSES", r#"["CC0-1.0","MIT"]"#),
+            ("FAVICONS_CATALOGS__10__PRERENDER", "false"),
+            ("FAVICONS_CATALOGS__10__RELOAD_SECS", "3600"),
+            ("FAVICONS_CATALOGS__0__ID", "first-pack"),
+            ("FAVICONS_CATALOGS__0__NAME", "First Pack"),
+            ("FAVICONS_CATALOGS__0__FORMAT", "selfhst"),
+            (
+                "FAVICONS_CATALOGS__0__INDEX_URL",
+                "https://icons.example/first/index.json",
+            ),
+            (
+                "FAVICONS_CATALOGS__0__BASE_URL",
+                "https://icons.example/first/",
+            ),
+            ("FAVICONS_CATALOGS__0__LICENSE", "CC-BY-4.0"),
+            (
+                "FAVICONS_CATALOGS__0__ATTRIBUTION",
+                "https://icons.example/first/",
+            ),
+            ("FAVICONS_CATALOGS__2__ID", "second-pack"),
+            ("FAVICONS_CATALOGS__2__NAME", "Second Pack"),
+            ("FAVICONS_CATALOGS__2__FORMAT", "iconify"),
+            (
+                "FAVICONS_CATALOGS__2__INDEX_URL",
+                "https://icons.example/second/icons.json",
+            ),
+            (
+                "FAVICONS_CATALOGS__2__MONO_INDEX_URL",
+                "https://icons.example/second/mono.json",
+            ),
+            (
+                "FAVICONS_CATALOGS__2__BASE_URL",
+                "https://icons.example/second/",
+            ),
+            ("FAVICONS_CATALOGS__2__LICENSE", "MIT"),
+        ]);
+        let cfg: Config = Figment::new().merge(env).extract().unwrap();
+        cfg.validate().unwrap();
+        let ids: Vec<&str> = cfg.catalogs.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["first-pack", "second-pack", "third-pack"]);
+        assert!(cfg.catalogs[0].prerender);
+        assert_eq!(
+            cfg.catalogs[0].attribution.as_deref(),
+            Some("https://icons.example/first/")
+        );
+        assert_eq!(
+            cfg.catalogs[1].mono_index_url.as_deref(),
+            Some("https://icons.example/second/mono.json")
+        );
+        assert_eq!(cfg.catalogs[2].licenses, ["CC0-1.0", "MIT"]);
+        assert!(!cfg.catalogs[2].prerender);
+        assert_eq!(cfg.catalogs[2].reload_secs, 3600);
+    }
+
+    #[test]
+    fn loads_catalogs_from_json_and_inline_env_vars_and_toml() {
+        let json_env = FakeEnv(vec![(
+            "FAVICONS_CATALOGS",
+            r#"[{"id":"alpha","name":"Alpha","format":"selfhst","index_url":"https://icons.example/a.json","base_url":"https://icons.example/a/","license":"MIT"}]"#,
+        )]);
+        let cfg: Config = Figment::new().merge(json_env).extract().unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(cfg.catalogs.len(), 1);
+        assert_eq!(cfg.catalogs[0].id, "alpha");
+
+        let inline_env = FakeEnv(vec![(
+            "FAVICONS_CATALOGS",
+            r#"[{id="beta",name="Beta",format="devicon",index_url="https://icons.example/b.json",base_url="https://icons.example/b/",license="MIT"}]"#,
+        )]);
+        let cfg: Config = Figment::new().merge(inline_env).extract().unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(cfg.catalogs.len(), 1);
+        assert_eq!(cfg.catalogs[0].id, "beta");
+
+        let toml = r#"
+[[catalogs]]
+id = "gamma"
+name = "Gamma"
+format = "simple-icons"
+index_url = "https://icons.example/g.json"
+base_url = "https://icons.example/g/"
+license = "CC0-1.0"
+"#;
+        let cfg: Config = Figment::new().merge(Toml::string(toml)).extract().unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(cfg.catalogs.len(), 1);
+        assert_eq!(cfg.catalogs[0].id, "gamma");
+    }
+
+    #[test]
+    fn rejects_invalid_catalog_env_keys_and_values() {
+        let missing_index = FakeEnv(vec![("FAVICONS_CATALOGS__ID", "alpha")]);
+        let err = Figment::new()
+            .merge(missing_index)
+            .extract::<Config>()
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("FAVICONS_CATALOGS__0__ID"), "{err}");
+
+        let duplicate_index = FakeEnv(vec![
+            ("FAVICONS_CATALOGS__0__ID", "alpha"),
+            ("FAVICONS_CATALOGS__0__NAME", "Alpha"),
+            ("FAVICONS_CATALOGS__0__FORMAT", "selfhst"),
+            (
+                "FAVICONS_CATALOGS__0__INDEX_URL",
+                "https://icons.example/a.json",
+            ),
+            ("FAVICONS_CATALOGS__0__BASE_URL", "https://icons.example/a/"),
+            ("FAVICONS_CATALOGS__0__LICENSE", "MIT"),
+            ("FAVICONS_CATALOGS__00__ID", "beta"),
+            ("FAVICONS_CATALOGS__00__NAME", "Beta"),
+            ("FAVICONS_CATALOGS__00__FORMAT", "selfhst"),
+            (
+                "FAVICONS_CATALOGS__00__INDEX_URL",
+                "https://icons.example/b.json",
+            ),
+            (
+                "FAVICONS_CATALOGS__00__BASE_URL",
+                "https://icons.example/b/",
+            ),
+            ("FAVICONS_CATALOGS__00__LICENSE", "MIT"),
+        ]);
+        let err = Figment::new()
+            .merge(duplicate_index)
+            .extract::<Config>()
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("duplicate catalog index 0"), "{err}");
+
+        let unknown_field = FakeEnv(vec![
+            ("FAVICONS_CATALOGS__0__ID", "alpha"),
+            ("FAVICONS_CATALOGS__0__NAME", "Alpha"),
+            ("FAVICONS_CATALOGS__0__FORMAT", "selfhst"),
+            (
+                "FAVICONS_CATALOGS__0__INDEX_URL",
+                "https://icons.example/a.json",
+            ),
+            ("FAVICONS_CATALOGS__0__BASE_URL", "https://icons.example/a/"),
+            ("FAVICONS_CATALOGS__0__LICENSE", "MIT"),
+            ("FAVICONS_CATALOGS__0__BOGUS", "1"),
+        ]);
+        assert!(
+            Figment::new()
+                .merge(unknown_field)
+                .extract::<Config>()
+                .is_err()
+        );
+
+        let bad_json = FakeEnv(vec![("FAVICONS_CATALOGS", "not-json")]);
+        assert!(Figment::new().merge(bad_json).extract::<Config>().is_err());
     }
 }

@@ -5,7 +5,7 @@ description: The config file, environment variables, catalogs and upstream provi
 
 # Configuration
 
-[config.example.toml](../../config.example.toml) lists every option with its default. Every key can also be set as an environment variable `FAVICONS_<SECTION>__<KEY>`, for example `FAVICONS_FETCH__WORKERS=4`.
+[config.example.toml](../../config.example.toml) lists every option with its default. Every key can also be set as an environment variable `FAVICONS_<SECTION>__<KEY>`, for example `FAVICONS_FETCH__WORKERS=4`. Lists use TOML array syntax, such as `FAVICONS_TLS__DOMAINS='["favicon.example.com"]'`.
 
 | Variable | What |
 | -------- | ---- |
@@ -41,6 +41,20 @@ base_url = "https://cdn.jsdelivr.net/gh/selfhst/icons@main/"
 license = "CC-BY-4.0"
 attribution = "https://selfh.st/icons/"
 ```
+
+The same catalog can be configured through environment variables using a numeric index (`0`, `1`, …), sorted numerically:
+
+```bash
+FAVICONS_CATALOGS__0__ID=selfhst
+FAVICONS_CATALOGS__0__NAME="selfh.st icons"
+FAVICONS_CATALOGS__0__FORMAT=selfhst
+FAVICONS_CATALOGS__0__INDEX_URL=https://cdn.jsdelivr.net/gh/selfhst/icons@main/index.json
+FAVICONS_CATALOGS__0__BASE_URL=https://cdn.jsdelivr.net/gh/selfhst/icons@main/
+FAVICONS_CATALOGS__0__LICENSE=CC-BY-4.0
+FAVICONS_CATALOGS__0__ATTRIBUTION=https://selfh.st/icons/
+```
+
+Alternatively, `FAVICONS_CATALOGS` accepts a JSON array of catalog objects. Any `FAVICONS_CATALOGS*` variable replaces `[[catalogs]]` from the TOML file.
 
 Icons go through the same checks, sanitizer, palettes and caches as domains. Iconify catalogs are prerendered into the cache in the background when a storage is configured; `prerender = false` renders on first request instead. Formats are listed in [Catalog API](../api/catalogs.md#index-formats).
 

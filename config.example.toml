@@ -1,6 +1,7 @@
 # Every key is optional; the values below are the defaults unless marked otherwise.
 # Any key can be overridden with an environment variable:
 #   FAVICONS_<SECTION>__<KEY>, e.g. FAVICONS_CACHE__STORAGE=s3://bucket/icons
+# Lists accept inline arrays ('["a","b"]') or numeric indices (KEY__0=a, KEY__1=b).
 
 [server]
 listen = "0.0.0.0:8080"

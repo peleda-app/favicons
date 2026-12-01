@@ -185,7 +185,9 @@ max_index_bytes = 16777216
 # Optional icon catalogs addressed by slug instead of domain:
 # GET /color/{id}/{slug}. Icons go through the same checks, sanitizer, palettes
 # and caches as domains; an unknown slug is a 404 and never reaches the network.
-# /catalogs.json and /catalogs/{id}.json list them. Formats: selfhst,
+# /catalogs.json and /catalogs/{id}.json list them. In environment variables,
+# use numeric indices (FAVICONS_CATALOGS__0__ID=selfhst, ...) or a JSON array
+# in FAVICONS_CATALOGS. Formats: selfhst,
 # simple-icons (tinted with each brand's colour), dashboard-icons, devicon,
 # thesvg (licensed per icon; `licenses` keeps only the ones listed) and iconify
 # (any Iconify JSON set, with an optional `mono_index_url`). Iconify catalogs

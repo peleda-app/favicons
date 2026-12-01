@@ -23,7 +23,7 @@ pub struct Config {
     pub upstream: Upstream,
     pub bimi: Bimi,
     pub catalog: CatalogCfg,
-    #[serde(deserialize_with = "deserialize_catalogs")]
+    #[serde(deserialize_with = "deserialize_vec")]
     pub catalogs: Vec<SlugCatalog>,
     pub tls: Tls,
 }
@@ -163,6 +163,7 @@ pub struct Server {
     pub shutdown_grace_ms: u64,
     pub worker_threads: Option<usize>,
     pub public_url: Option<String>,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub private_hosts: Vec<String>,
     #[serde(rename = "landing")]
     _landing: Option<bool>,
@@ -253,6 +254,7 @@ pub struct Fetch {
     pub max_candidates: usize,
     pub allow_http: bool,
     pub allow_ip_hosts: bool,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub allowed_ports: Vec<u16>,
     pub user_agent: String,
 }
@@ -468,8 +470,11 @@ pub enum UnknownAge {
 #[serde(default, deny_unknown_fields)]
 pub struct Policy {
     pub collapse_private_suffixes: bool,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub deny_suffixes: Vec<String>,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub blocklists: Vec<String>,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub allowlist: Vec<String>,
     pub reload_secs: u64,
     pub max_list_bytes: usize,
@@ -518,6 +523,7 @@ pub enum DnsProtocol {
 pub struct Dns {
     pub provider: DnsProvider,
     pub protocol: DnsProtocol,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub servers: Vec<std::net::IpAddr>,
     pub server_name: String,
     pub path: String,
@@ -545,7 +551,9 @@ pub struct Tls {
     pub enabled: bool,
     pub listen: SocketAddr,
     pub http_listen: Option<SocketAddr>,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub domains: Vec<String>,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub contact: Vec<String>,
     pub directory: String,
     pub directory_ca: Option<PathBuf>,
@@ -654,7 +662,7 @@ pub struct SlugCatalog {
     pub mono_index_url: Option<String>,
     pub base_url: String,
     pub license: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec")]
     pub licenses: Vec<String>,
     #[serde(default)]
     pub attribution: Option<String>,
@@ -678,19 +686,18 @@ fn default_catalog_index_bytes() -> usize {
     32 * 1024 * 1024
 }
 
-fn deserialize_catalogs<'de, D>(deserializer: D) -> Result<Vec<SlugCatalog>, D::Error>
+fn deserialize_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
 {
-    struct CatalogsVisitor;
+    struct VecVisitor<T>(std::marker::PhantomData<T>);
 
-    impl<'de> serde::de::Visitor<'de> for CatalogsVisitor {
-        type Value = Vec<SlugCatalog>;
+    impl<'de, T: serde::de::DeserializeOwned> serde::de::Visitor<'de> for VecVisitor<T> {
+        type Value = Vec<T>;
 
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str(
-                "a list of catalogs, a JSON array, or an indexed map such as FAVICONS_CATALOGS__0__ID",
-            )
+            f.write_str("a list, a JSON array, or an indexed map such as KEY__0")
         }
 
         fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
@@ -698,8 +705,8 @@ where
             A: serde::de::SeqAccess<'de>,
         {
             let mut out = Vec::new();
-            while let Some(c) = seq.next_element()? {
-                out.push(c);
+            while let Some(item) = seq.next_element()? {
+                out.push(item);
             }
             Ok(out)
         }
@@ -710,23 +717,20 @@ where
         {
             let mut by_index = BTreeMap::new();
             while let Some(raw_key) = map.next_key::<String>()? {
-                let idx: usize = if !raw_key.is_empty()
-                    && raw_key.bytes().all(|b| b.is_ascii_digit())
-                {
-                    raw_key.parse().map_err(|_| {
-                        serde::de::Error::custom(format!(
-                            "catalog index {raw_key:?} is out of range"
-                        ))
-                    })?
-                } else {
+                let idx: usize =
+                    if !raw_key.is_empty() && raw_key.bytes().all(|b| b.is_ascii_digit()) {
+                        raw_key.parse().map_err(|_| {
+                            serde::de::Error::custom(format!("index {raw_key:?} is out of range"))
+                        })?
+                    } else {
+                        return Err(serde::de::Error::custom(format!(
+                            "invalid list index {raw_key:?}: use numeric indices like __0, __1"
+                        )));
+                    };
+                let item: T = map.next_value()?;
+                if by_index.insert(idx, item).is_some() {
                     return Err(serde::de::Error::custom(format!(
-                        "invalid catalog index {raw_key:?}: use numeric indices like FAVICONS_CATALOGS__0__ID"
-                    )));
-                };
-                let catalog: SlugCatalog = map.next_value()?;
-                if by_index.insert(idx, catalog).is_some() {
-                    return Err(serde::de::Error::custom(format!(
-                        "duplicate catalog index {idx}"
+                        "duplicate list index {idx}"
                     )));
                 }
             }
@@ -737,13 +741,12 @@ where
         where
             E: serde::de::Error,
         {
-            serde_json::from_str(v).map_err(|e| {
-                serde::de::Error::custom(format!("invalid JSON array for catalogs: {e}"))
-            })
+            serde_json::from_str(v)
+                .map_err(|e| serde::de::Error::custom(format!("invalid JSON array: {e}")))
         }
     }
 
-    deserializer.deserialize_any(CatalogsVisitor)
+    deserializer.deserialize_any(VecVisitor(std::marker::PhantomData))
 }
 
 impl SlugCatalog {
@@ -784,7 +787,9 @@ pub struct TheSvg {
     pub enabled: bool,
     pub index_url: String,
     pub asset_base: String,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub licenses: Vec<String>,
+    #[serde(deserialize_with = "deserialize_vec")]
     pub collections: Vec<String>,
     pub reload_secs: u64,
     pub max_index_bytes: usize,
@@ -808,6 +813,7 @@ impl Default for TheSvg {
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Upstream {
+    #[serde(deserialize_with = "deserialize_vec")]
     pub providers: Vec<String>,
 }
 
@@ -1060,7 +1066,7 @@ license = "CC0-1.0"
             .extract::<Config>()
             .unwrap_err()
             .to_string();
-        assert!(err.contains("FAVICONS_CATALOGS__0__ID"), "{err}");
+        assert!(err.contains("numeric indices"), "{err}");
 
         let duplicate_index = FakeEnv(vec![
             ("FAVICONS_CATALOGS__0__ID", "alpha"),
@@ -1090,7 +1096,7 @@ license = "CC0-1.0"
             .extract::<Config>()
             .unwrap_err()
             .to_string();
-        assert!(err.contains("duplicate catalog index 0"), "{err}");
+        assert!(err.contains("duplicate list index 0"), "{err}");
 
         let unknown_field = FakeEnv(vec![
             ("FAVICONS_CATALOGS__0__ID", "alpha"),
@@ -1113,5 +1119,99 @@ license = "CC0-1.0"
 
         let bad_json = FakeEnv(vec![("FAVICONS_CATALOGS", "not-json")]);
         assert!(Figment::new().merge(bad_json).extract::<Config>().is_err());
+    }
+
+    #[test]
+    fn loads_flat_lists_from_env_arrays_and_numeric_indices() {
+        let array_env = FakeEnv(vec![
+            ("FAVICONS_DNS__PROVIDER", "custom"),
+            ("FAVICONS_DNS__SERVERS", r#"["194.242.2.2","2001:db8::1"]"#),
+            (
+                "FAVICONS_POLICY__DENY_SUFFIXES",
+                r#"["onion","arpa","i2p"]"#,
+            ),
+            (
+                "FAVICONS_POLICY__BLOCKLISTS",
+                r#"["/etc/favicons/block.txt"]"#,
+            ),
+            ("FAVICONS_FETCH__ALLOWED_PORTS", "[80, 443]"),
+            (
+                "FAVICONS_SERVER__PRIVATE_HOSTS",
+                r#"["private.example.com"]"#,
+            ),
+            (
+                "FAVICONS_UPSTREAM__PROVIDERS",
+                r#"["https://icons.example/{domain}?size=128"]"#,
+            ),
+        ]);
+        let cfg: Config = Figment::new().merge(array_env).extract().unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(
+            cfg.dns.servers,
+            vec![
+                "194.242.2.2".parse::<std::net::IpAddr>().unwrap(),
+                "2001:db8::1".parse::<std::net::IpAddr>().unwrap(),
+            ]
+        );
+        assert_eq!(cfg.policy.deny_suffixes, ["onion", "arpa", "i2p"]);
+        assert_eq!(cfg.policy.blocklists, ["/etc/favicons/block.txt"]);
+        assert_eq!(cfg.fetch.allowed_ports, [80, 443]);
+        assert_eq!(cfg.server.private_hosts, ["private.example.com"]);
+        assert_eq!(
+            cfg.upstream.providers,
+            ["https://icons.example/{domain}?size=128"]
+        );
+
+        let indexed_env = FakeEnv(vec![
+            ("FAVICONS_DNS__PROVIDER", "custom"),
+            ("FAVICONS_DNS__SERVERS__10", "2001:db8::2"),
+            ("FAVICONS_DNS__SERVERS__0", "194.242.2.2"),
+            ("FAVICONS_DNS__SERVERS__2", "203.0.113.53"),
+            ("FAVICONS_POLICY__DENY_SUFFIXES__0", "onion"),
+            ("FAVICONS_POLICY__DENY_SUFFIXES__1", "i2p"),
+            ("FAVICONS_FETCH__ALLOWED_PORTS__0", "80"),
+            ("FAVICONS_FETCH__ALLOWED_PORTS__1", "443"),
+            (
+                "FAVICONS_UPSTREAM__PROVIDERS__0",
+                "https://icons.example/{domain}",
+            ),
+            ("FAVICONS_CATALOGS__0__ID", "alpha"),
+            ("FAVICONS_CATALOGS__0__NAME", "Alpha"),
+            ("FAVICONS_CATALOGS__0__FORMAT", "thesvg"),
+            (
+                "FAVICONS_CATALOGS__0__INDEX_URL",
+                "https://icons.example/a.json",
+            ),
+            ("FAVICONS_CATALOGS__0__BASE_URL", "https://icons.example/a/"),
+            ("FAVICONS_CATALOGS__0__LICENSE", "per icon"),
+            ("FAVICONS_CATALOGS__0__LICENSES__1", "MIT"),
+            ("FAVICONS_CATALOGS__0__LICENSES__0", "CC0-1.0"),
+        ]);
+        let cfg: Config = Figment::new().merge(indexed_env).extract().unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(
+            cfg.dns.servers,
+            vec![
+                "194.242.2.2".parse::<std::net::IpAddr>().unwrap(),
+                "203.0.113.53".parse::<std::net::IpAddr>().unwrap(),
+                "2001:db8::2".parse::<std::net::IpAddr>().unwrap(),
+            ]
+        );
+        assert_eq!(cfg.policy.deny_suffixes, ["onion", "i2p"]);
+        assert_eq!(cfg.fetch.allowed_ports, [80, 443]);
+        assert_eq!(cfg.upstream.providers, ["https://icons.example/{domain}"]);
+        assert_eq!(cfg.catalogs[0].licenses, ["CC0-1.0", "MIT"]);
+
+        let cleared_default = FakeEnv(vec![("FAVICONS_POLICY__DENY_SUFFIXES", "[]")]);
+        let cfg: Config = Figment::new().merge(cleared_default).extract().unwrap();
+        assert!(cfg.policy.deny_suffixes.is_empty());
+
+        let bad_index = FakeEnv(vec![("FAVICONS_DNS__SERVERS__PRIMARY", "194.242.2.2")]);
+        let err = Figment::new()
+            .merge(bad_index)
+            .extract::<Config>()
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("numeric indices"), "{err}");
     }
 }

@@ -5,7 +5,7 @@ description: The config file, environment variables, catalogs and upstream provi
 
 # Configuration
 
-[config.example.toml](../../config.example.toml) lists every option with its default. Every key can also be set as an environment variable `FAVICONS_<SECTION>__<KEY>`, for example `FAVICONS_FETCH__WORKERS=4`. Lists use TOML array syntax, such as `FAVICONS_TLS__DOMAINS='["favicon.example.com"]'`.
+[config.example.toml](../../config.example.toml) lists every option with its default. Every key can also be set as an environment variable `FAVICONS_<SECTION>__<KEY>`, for example `FAVICONS_FETCH__WORKERS=4`.
 
 | Variable | What |
 | -------- | ---- |
@@ -18,6 +18,31 @@ description: The config file, environment variables, catalogs and upstream provi
 | `FAVICONS_SERVER__PRIVATE_HOSTS` | Hosts that answer from the cache only ([private requests](../api/private.md)) |
 
 The server is the API only. `/` answers with a small JSON pointer; `server.public_url` names the origin used there and in `llms.txt`, `robots.txt`, `sitemap.xml` and `openapi.json`. The old `server.landing` key is still accepted and ignored.
+
+## Environment variables
+
+Use `__` to descend into sections and nested tables. Any list option (`dns.servers`, `policy.deny_suffixes`, `policy.blocklists`, `fetch.allowed_ports`, `tls.domains`, `upstream.providers`, `catalogs`, …) accepts either an inline array or numeric indices (`__0`, `__1`, …), sorted numerically:
+
+```bash
+# Scalars and nested tables
+FAVICONS_FETCH__WORKERS=4
+FAVICONS_CACHE__OPTIONS__AWS_REGION=eu-central-1
+
+# Lists as inline arrays (JSON/TOML syntax; use [] to clear a default list)
+FAVICONS_DNS__PROVIDER=custom
+FAVICONS_DNS__SERVERS='["194.242.2.2","2001:db8::1"]'
+FAVICONS_POLICY__DENY_SUFFIXES='["onion","arpa","i2p"]'
+FAVICONS_FETCH__ALLOWED_PORTS='[80,443]'
+FAVICONS_UPSTREAM__PROVIDERS='["https://icons.example/{domain}"]'
+
+# Or one item per variable with numeric indices
+FAVICONS_DNS__SERVERS__0=194.242.2.2
+FAVICONS_DNS__SERVERS__1=2001:db8::1
+FAVICONS_POLICY__DENY_SUFFIXES__0=onion
+FAVICONS_POLICY__DENY_SUFFIXES__1=arpa
+```
+
+Setting a list through environment variables replaces the corresponding list from the TOML file. Inside inline arrays, quote strings containing `{` or `}` (such as `upstream.providers` templates). See [Catalogs](#catalogs) for `[[catalogs]]`.
 
 ## Policy
 

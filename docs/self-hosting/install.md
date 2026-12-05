@@ -47,12 +47,13 @@ x-icon-vector: original
 | Image | What |
 | ----- | ---- |
 | `favicons/favicons`, `ghcr.io/peleda-app/favicons` | The API alone: a `scratch` image with one static binary for amd64 and arm64, running as uid 65534, about 9 MB to download. |
-| `ghcr.io/peleda-app/favicons.page` | The same API as the base of what runs favicons.page, with every catalog and the [top 100 000 sites](./storage.md#prerendered-icons) prerendered on top. |
+| `ghcr.io/peleda-app/favicons.page` | The same API as the base of what runs favicons.page, with every catalog and the [top 100 000 sites](./storage.md#prerendered-icons) prerendered on top. Its `latest` follows the main branch, as favicons.page does. |
 
 | Tag | Follows |
 | --- | ------- |
-| `latest`, `main` | The main branch |
-| `1.2`, `1.2.3` | Release tags |
+| `latest` | The newest release |
+| `1`, `1.2`, `1.2.3` | Release tags |
+| `main` | The main branch, ahead of the newest release |
 | `sha-<commit>` | One exact build |
 
 Every image is signed; see [Verifying builds](../security/hardening.md#verifying-builds).

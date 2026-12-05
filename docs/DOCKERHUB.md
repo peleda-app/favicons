@@ -69,8 +69,9 @@ Every option of [config.example.toml](https://github.com/peleda-app/favicons/blo
 
 | Tag | Follows |
 |-----|---------|
-| `latest`, `main` | The main branch |
-| `1.5`, `1.5.0` | Releases |
+| `latest` | The newest release |
+| `1`, `1.5`, `1.5.0` | Releases |
+| `main` | The main branch, ahead of the newest release |
 | `sha-<commit>` | One exact build |
 
 Multi-arch (`linux/amd64`, `linux/arm64`), running as uid 65534. Every image is signed with cosign (keyless) and carries a signed build provenance attestation and an SBOM; the same images are on `ghcr.io/peleda-app/favicons`. See [Verifying builds](https://favicons.page/docs/security/hardening#verifying-builds).

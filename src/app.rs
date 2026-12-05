@@ -307,21 +307,17 @@ impl App {
         {
             return (Meta::new(domain, Status::TooNew), vec![]);
         }
-        match self.dns.resolve(domain).await {
-            Err(DnsError::Blocked) => {
+        let dns = &self.dns;
+        match lookup_site(domain, |host| async move { dns.resolve(&host).await }).await {
+            SiteLookup::Blocked => {
                 tracing::info!(domain, "blocked by the filtering DNS resolver");
                 return (Meta::new(domain, Status::Blocked), vec![]);
             }
-            Err(DnsError::NotFound)
-                if matches!(
-                    self.dns.resolve(&format!("www.{domain}")).await,
-                    Err(DnsError::NotFound)
-                ) =>
-            {
+            SiteLookup::NotFound => {
                 tracing::info!(domain, "domain does not resolve");
                 return (Meta::new(domain, Status::NotFound), vec![]);
             }
-            _ => {}
+            SiteLookup::Resolvable => {}
         }
         if let Some(found) = self.try_curated(domain).await {
             return found;
@@ -332,12 +328,7 @@ impl App {
         let mut reachable = false;
         let mut manifest_declared = false;
 
-        let roots = [
-            format!("https://{domain}/"),
-            format!("https://www.{domain}/"),
-            format!("http://{domain}/"),
-        ];
-        for root in roots {
+        for root in site_roots(domain) {
             let Ok(url) = Url::parse(&root) else { continue };
             if !self.client.urls().allows(&url) {
                 continue;
@@ -1116,4 +1107,113 @@ enum Prerendered {
     Kept,
     Rendered,
     Failed,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum SiteLookup {
+    Blocked,
+    NotFound,
+    Resolvable,
+}
+
+async fn lookup_site<F, Fut>(domain: &str, resolve: F) -> SiteLookup
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<std::net::IpAddr>, DnsError>>,
+{
+    match resolve(domain.to_string()).await {
+        Err(DnsError::Blocked) => SiteLookup::Blocked,
+        Err(DnsError::NotFound) => match resolve(format!("www.{domain}")).await {
+            Err(DnsError::NotFound) => SiteLookup::NotFound,
+            _ => SiteLookup::Resolvable,
+        },
+        _ => SiteLookup::Resolvable,
+    }
+}
+
+fn site_roots(domain: &str) -> [String; 3] {
+    [
+        format!("https://{domain}/"),
+        format!("https://www.{domain}/"),
+        format!("http://{domain}/"),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::IpAddr;
+    use std::sync::Mutex;
+
+    async fn lookup(
+        domain: &str,
+        answer: fn(&str) -> Result<Vec<IpAddr>, DnsError>,
+    ) -> (SiteLookup, Vec<String>) {
+        let asked = Mutex::new(Vec::new());
+        let result = lookup_site(domain, |host| {
+            asked.lock().unwrap().push(host.clone());
+            async move { answer(&host) }
+        })
+        .await;
+        (result, asked.into_inner().unwrap())
+    }
+
+    fn public() -> Result<Vec<IpAddr>, DnsError> {
+        Ok(vec!["192.0.2.1".parse().unwrap()])
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_www_when_the_apex_does_not_resolve() {
+        let (r, asked) = lookup("example.com", |h| match h {
+            "www.example.com" => public(),
+            _ => Err(DnsError::NotFound),
+        })
+        .await;
+        assert_eq!(r, SiteLookup::Resolvable);
+        assert_eq!(asked, ["example.com", "www.example.com"]);
+    }
+
+    #[tokio::test]
+    async fn asks_only_the_apex_when_it_resolves() {
+        let (r, asked) = lookup("example.com", |_| public()).await;
+        assert_eq!(r, SiteLookup::Resolvable);
+        assert_eq!(asked, ["example.com"]);
+    }
+
+    #[tokio::test]
+    async fn not_found_only_when_apex_and_www_both_miss() {
+        let (r, asked) = lookup("example.com", |_| Err(DnsError::NotFound)).await;
+        assert_eq!(r, SiteLookup::NotFound);
+        assert_eq!(asked, ["example.com", "www.example.com"]);
+    }
+
+    #[tokio::test]
+    async fn a_blocked_apex_is_never_rescued_by_www() {
+        let (r, asked) = lookup("example.com", |h| match h {
+            "www.example.com" => public(),
+            _ => Err(DnsError::Blocked),
+        })
+        .await;
+        assert_eq!(r, SiteLookup::Blocked);
+        assert_eq!(asked, ["example.com"]);
+    }
+
+    #[tokio::test]
+    async fn transient_apex_failures_still_try_to_fetch() {
+        let (r, asked) = lookup("example.com", |_| Err(DnsError::Timeout)).await;
+        assert_eq!(r, SiteLookup::Resolvable);
+        assert_eq!(asked, ["example.com"]);
+    }
+
+    #[test]
+    fn tries_the_apex_then_www_over_https_before_plain_http() {
+        assert_eq!(
+            site_roots("example.com"),
+            [
+                "https://example.com/",
+                "https://www.example.com/",
+                "http://example.com/",
+            ]
+        );
+    }
 }

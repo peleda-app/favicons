@@ -137,7 +137,8 @@ browser = "no-store"
 cdn = "no-store"
 
 [policy]
-collapse_private_suffixes = true
+# true folds private PSL entries (*.github.io) into their ICANN registrable domain.
+collapse_private_suffixes = false
 deny_suffixes = ["onion", "arpa", "i2p"]
 # Local paths or URLs; hosts, adblock (||domain^) and plain-domain formats.
 blocklists = []

@@ -10,7 +10,7 @@ The main client of this service is a mail client rendering sender avatars. The s
 | Leak | Mitigation |
 | ---- | ---------- |
 | Recipient's IP reaching the sender | Users never contact the sender's server; the service fetches on their behalf. |
-| Per-recipient subdomains (`u-48213.spam.tld`) | Input is collapsed to the **registrable domain** with the Public Suffix List. Subdomains are never resolved or fetched. Private PSL sections (`*.github.io`, `*.workers.dev`, …) are collapsed too (`policy.collapse_private_suffixes`). |
+| Per-recipient subdomains (`u-48213.spam.tld`) | Input is collapsed to the **registrable domain** with the Public Suffix List. Subdomains are never resolved or fetched. Private PSL entries (`github.io`, `workers.dev`, …) count as public suffixes, so `someone.github.io` stays a site of its own and only deeper subdomains collapse to it; `policy.collapse_private_suffixes = true` folds them into `github.io` as well, for instances that prefer one fetch per platform over per-site icons. |
 | One fresh registrable domain per recipient | Domain-age gate and blocklists. The fetch is shared across all users and cached for `cache.ttl_secs`, so at most one request per domain per TTL reaches the sender. |
 | Timing correlation | Queue, shared cache and `stale-while-revalidate` mean origin fetches aren't tied to a user request. A CDN decouples further. |
 | BIMI and catalog | BIMI is a TXT lookup through the DoH resolver plus a download from the host the record names, which passes every foreign-host check. theSVG comes from GitHub and reveals only which brand slug is fetched. |

@@ -1646,6 +1646,7 @@ mod routing_tests {
                 "/color/evil-example.com",
             ),
             ("/color/EXAMPLE.com", "/color/example.com"),
+            ("/color/www.example.com", "/color/example.com"),
             ("/color/example.com.", "/color/example.com"),
             ("/mono/example.com.svg", "/mono/example.com"),
             ("/color/example.com?size=64", "/color/example.com"),

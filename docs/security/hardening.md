@@ -29,9 +29,9 @@ cosign verify ghcr.io/peleda-app/favicons:latest \
 Release binaries come with `SHA256SUMS` and a Sigstore bundle per file:
 
 ```bash
-gh attestation verify favicons-1.5.0-x86_64-linux-musl --repo peleda-app/favicons
-cosign verify-blob favicons-1.5.0-x86_64-linux-musl \
-  --bundle favicons-1.5.0-x86_64-linux-musl.sigstore.json \
+gh attestation verify favicons-1.5.1-x86_64-linux-musl --repo peleda-app/favicons
+cosign verify-blob favicons-1.5.1-x86_64-linux-musl \
+  --bundle favicons-1.5.1-x86_64-linux-musl.sigstore.json \
   --certificate-identity-regexp '^https://github.com/peleda-app/favicons/\.github/workflows/docker\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

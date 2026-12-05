@@ -70,7 +70,7 @@ Every option of [config.example.toml](https://github.com/peleda-app/favicons/blo
 | Tag | Follows |
 |-----|---------|
 | `latest` | The newest release |
-| `1`, `1.5`, `1.5.0` | Releases |
+| `1`, `1.5`, `1.5.1` | Releases |
 | `main` | The main branch, ahead of the newest release |
 | `sha-<commit>` | One exact build |
 

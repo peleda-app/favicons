@@ -43,7 +43,7 @@ impl Spec<'_> {
             "name": "domain",
             "in": "path",
             "required": true,
-            "description": "Registrable domain, e.g. github.com. Any other form gets a 301 to it.",
+            "description": "Registrable domain under the Public Suffix List, private entries included, e.g. github.com or someone.github.io. Any other form gets a 301 to it.",
             "schema": { "type": "string", "examples": ["discord.com"] }
         });
         let shape = enum_param(

@@ -1655,7 +1655,12 @@ mod routing_tests {
                 "/color/https%3A%2F%2Fwww.example.co.uk%2Fpath",
                 "/color/example.co.uk",
             ),
-            ("/color/u-123.github.io", "/color/github.io"),
+            ("/color/u-123.github.io/", "/color/u-123.github.io"),
+            ("/color/tracker.u-123.github.io", "/color/u-123.github.io"),
+            (
+                "/color/a.b.example.workers.dev",
+                "/color/example.workers.dev",
+            ),
         ] {
             let r = get(&app, path).await;
             assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY, "{path}");
@@ -1663,6 +1668,29 @@ mod routing_tests {
             let cc = r.headers().get(CACHE_CONTROL).unwrap().to_str().unwrap();
             assert!(cc.contains("immutable"), "{path}: {cc}");
         }
+    }
+
+    #[tokio::test]
+    async fn private_suffix_sites_are_their_own_registrable_domain() {
+        let app = app();
+        for path in ["/color/u-123.github.io", "/color/github.io"] {
+            let r = get(&app, path).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+            assert_eq!(r.headers().get(H_REASON).unwrap(), "queued", "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn collapses_private_suffixes_when_configured() {
+        let mut cfg = Config::default();
+        cfg.fetch.wait_ms = 0;
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.rate_limit.requests_per_second = 0.0;
+        cfg.policy.collapse_private_suffixes = true;
+        let app = App::new(cfg).unwrap();
+        let r = get(&app, "/color/u-123.github.io").await;
+        assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY);
+        assert_eq!(location(&r), "/color/github.io");
     }
 
     #[tokio::test]

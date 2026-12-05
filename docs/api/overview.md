@@ -28,8 +28,11 @@ Every icon has exactly one URL: `/{style}/{registrable domain}`. Any other form 
 | `/color/EXAMPLE.com`, `…/example.com.` | `/color/example.com` |
 | `/mono/example.com.svg` | `/mono/example.com` |
 | `/color/https%3A%2F%2Fwww.example.co.uk%2Fpath` | `/color/example.co.uk` |
+| `/color/blog.someone.github.io` | `/color/someone.github.io` |
 | `/color/example.com?anything` | `/color/example.com` |
 | `/mono/example.com/` | `/mono/example.com` |
+
+The registrable domain comes from the whole [Public Suffix List](https://publicsuffix.org/), private section included: `github.io`, `workers.dev` and the like count as public suffixes, so `someone.github.io` is a site of its own and its subdomains redirect to it. `policy.collapse_private_suffixes = true` folds them into the ICANN registrable domain instead (`/color/github.io`).
 
 The redirect is `301` with `http_cache.canonical` headers (`immutable`, a month in browsers, a year in CDNs), so caches keep one copy per site instead of one per subdomain or URL variant. The subdomain itself is never resolved or fetched (see [Privacy](../security/privacy.md)).
 

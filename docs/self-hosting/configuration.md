@@ -49,6 +49,7 @@ Setting a list through environment variables replaces the corresponding list fro
 - `policy.blocklists`: local files or URLs in hosts, adblock (`||domain^`) or plain formats, reloaded periodically. Suggested lists: abuse.ch URLhaus / ThreatFox, Phishing Army, OISD; none are bundled.
 - `policy.min_domain_age_days`: domains younger than this (30 by default) are never fetched.
 - `policy.allowlist`: overrides blocklists and domain age.
+- `policy.collapse_private_suffixes`: `false` by default, so private Public Suffix List entries (`github.io`, `workers.dev`, …) are public suffixes and `someone.github.io` is its own site; `true` collapses such hosts to the ICANN registrable domain (`github.io`).
 
 See [Malicious domains](../security/model.md#malicious-or-throw-away-domains).
 

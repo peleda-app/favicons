@@ -134,8 +134,35 @@ mod tests {
     #[test]
     fn collapses_private_suffixes_when_enabled() {
         assert_eq!(reg("tracker-123.github.io").as_deref(), Some("github.io"));
-        let keep = normalize("someone.github.io", false, &[]).map(|n| n.registrable);
-        assert_eq!(keep.as_deref(), Some("someone.github.io"));
+        assert_eq!(
+            reg("a.b.example.workers.dev").as_deref(),
+            Some("workers.dev")
+        );
+    }
+
+    #[test]
+    fn treats_private_suffixes_as_public_by_default() {
+        let keep = |s: &str| normalize(s, false, &[]).map(|n| n.registrable);
+        assert_eq!(
+            keep("someone.github.io").as_deref(),
+            Some("someone.github.io")
+        );
+        assert_eq!(
+            keep("tracker.someone.github.io").as_deref(),
+            Some("someone.github.io")
+        );
+        assert_eq!(
+            keep("a.b.example.workers.dev").as_deref(),
+            Some("example.workers.dev")
+        );
+        assert_eq!(keep("github.io").as_deref(), Some("github.io"));
+        assert_eq!(keep("a.b.example.co.uk").as_deref(), Some("example.co.uk"));
+        assert_eq!(keep("co.uk"), None);
+    }
+
+    #[test]
+    fn default_policy_does_not_collapse_private_suffixes() {
+        assert!(!crate::config::Policy::default().collapse_private_suffixes);
     }
 
     #[test]

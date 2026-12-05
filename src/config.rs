@@ -486,7 +486,7 @@ pub struct Policy {
 impl Default for Policy {
     fn default() -> Self {
         Self {
-            collapse_private_suffixes: true,
+            collapse_private_suffixes: false,
             deny_suffixes: vec!["onion".into(), "arpa".into(), "i2p".into()],
             blocklists: vec![],
             allowlist: vec![],

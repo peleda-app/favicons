@@ -194,4 +194,13 @@ Read it at [favicons.page/docs](https://favicons.page/docs/) or in [docs/](docs/
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
+## Thanks
+
+🥫 A huge thank-you to [selfh.st](https://selfh.st/) for mentioning
+favicons.page <img src="https://cdn.betterttv.net/emote/5eaa12a074046462f768344b/2x" height="20" alt="peepoShy"> Full transparency: one mention from selfh.st turned out to
+be worth about four cans of Monster in motivation, and I've done the math
+twice. The €0.40 server didn't notice a thing; I did. Bonus: selfh.st also
+keeps one of the icon catalogs served here, so they were quietly helping long
+before they said hello. ⚡
+
 [MIT](LICENSE). The banner shows logos of open-source self-hosted projects, each a trademark of its project ([list](docs/brand/LOGOS.md)); page icons by [Phosphor](https://phosphoricons.com) ([MIT](docs/brand/LICENSE-phosphor-icons)) and [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) ([MIT](docs/brand/LICENSE-fluent-emoji)).

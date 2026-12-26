@@ -59,6 +59,10 @@ pub fn router(app: Arc<App>) -> Router {
             get(plated_catalog_icon),
         )
         .route("/catalogs.json", get(catalogs_index))
+        .route(
+            crate::create::PATH,
+            get(crate::create::about).post(crate::create::create),
+        )
         .route("/stats", get(stats))
         .route("/catalogs/{file}", get(catalog_listing))
         .route("/.well-known/acme-challenge/{token}", get(acme_challenge))
@@ -84,16 +88,11 @@ fn own_icon() -> String {
 }
 
 async fn favicon() -> Response {
-    let mut r = StatusCode::MOVED_PERMANENTLY.into_response();
-    let h = r.headers_mut();
-    if let Ok(location) = HeaderValue::from_str(&own_icon()) {
-        h.insert(LOCATION, location);
-    }
-    h.insert(
-        CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400"),
-    );
-    r
+    let headers = [
+        (CONTENT_TYPE, "image/x-icon"),
+        (CACHE_CONTROL, "public, max-age=86400"),
+    ];
+    (headers, include_bytes!("../site/favicon.ico").as_slice()).into_response()
 }
 
 async fn docs(State(app): State<Arc<App>>, uri: Uri, h: HeaderMap) -> Response {
@@ -260,7 +259,11 @@ async fn guard(State(app): State<Arc<App>>, req: Request, next: Next) -> Respons
             .insert(RETRY_AFTER, HeaderValue::from_static("1"));
         return r;
     };
-    let timeout = Duration::from_millis(app.cfg.server.request_timeout_ms);
+    let timeout = if req.uri().path() == crate::create::PATH {
+        crate::create::TIMEOUT
+    } else {
+        Duration::from_millis(app.cfg.server.request_timeout_ms)
+    };
     let start = Instant::now();
     let mut r = match tokio::time::timeout(timeout, next.run(req)).await {
         Ok(r) => r,
@@ -279,7 +282,7 @@ const TIMING_ALLOW_ORIGIN: HeaderName = HeaderName::from_static("timing-allow-or
 const EXPOSED: &str = "etag, server-timing, cdn-cache-control, age, retry-after, x-icon-source, x-icon-domain, x-icon-style, x-icon-vector, \
      x-icon-provenance, x-icon-license, x-icon-upstream, x-icon-mono-source, x-icon-fallback, \
      x-icon-fallback-reason, x-icon-stale, x-icon-blocked, x-icon-shape, x-icon-fill, \
-     x-icon-offset, x-icon-mono-offset, x-icon-accent, \
+     x-icon-offset, x-icon-mono-offset, x-icon-cutout, x-icon-mono-cutout, x-icon-accent, \
      x-icon-light-plate, x-icon-light-text, x-icon-light-mono, x-icon-light-mono-plate, \
      x-icon-dark-plate, x-icon-dark-text, x-icon-dark-mono, x-icon-dark-mono-plate";
 
@@ -307,7 +310,7 @@ async fn security_headers(mut res: Response) -> Response {
     res
 }
 
-fn plain(status: StatusCode, msg: &'static str) -> Response {
+pub(crate) fn plain(status: StatusCode, msg: &'static str) -> Response {
     let mut r = (status, msg).into_response();
     r.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -1834,6 +1837,7 @@ mod routing_tests {
             "/llms.txt",
             "/openapi.json",
             "/catalogs.json",
+            "/create",
             "/catalogs/selfhst.json",
             "/stats",
             "/healthz",
@@ -1855,12 +1859,21 @@ mod routing_tests {
     async fn favicon_ico_is_the_own_icon() {
         let app = app();
         let r = get(&app, "/favicon.ico").await;
-        assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY);
-        assert_eq!(location(&r), "/color/favicons.page/superellipse");
-        assert!(r.headers().get("strict-transport-security").is_none());
-        let r = get(&app, location(&r)).await;
         assert_eq!(r.status(), StatusCode::OK);
-        assert_eq!(r.headers().get(CONTENT_TYPE).unwrap(), SVG_MIME);
+        assert_eq!(r.headers().get(CONTENT_TYPE).unwrap(), "image/x-icon");
+        assert_eq!(
+            r.headers().get(CACHE_CONTROL).unwrap(),
+            "public, max-age=86400"
+        );
+        let body = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(body[..6], [0, 0, 1, 0, 3, 0]);
+        assert_eq!([body[6], body[22], body[38]], [16, 32, 48]);
+        let icon = image::load_from_memory(&body).unwrap().to_rgba8();
+        assert_eq!(icon.dimensions(), (48, 48));
+        assert_eq!(icon.get_pixel(0, 0)[3], 0);
+        assert_eq!(icon.get_pixel(24, 3).0, [0x14, 0x14, 0x16, 255]);
     }
 
     #[tokio::test]
@@ -2885,6 +2898,9 @@ mod routing_tests {
             assert_eq!(h.get("x-icon-shape").unwrap(), "square");
             assert_eq!(h.get("x-icon-fill").unwrap(), "bleed");
             assert!(EXPOSED.contains("x-icon-fill"));
+            for name in ["x-icon-cutout", "x-icon-mono-cutout"] {
+                assert!(EXPOSED.contains(name), "{name} not exposed");
+            }
             for name in ["x-icon-offset", "x-icon-mono-offset"] {
                 let v = h.get(name).unwrap().to_str().unwrap();
                 assert!(crate::palette::Offset::parse(v).is_some(), "{name} = {v}");

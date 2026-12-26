@@ -16,11 +16,21 @@ export interface IconOffset {
   readonly y: number
 }
 
+export interface IconCutout {
+  readonly scale: number
+  readonly window: readonly [x: number, y: number, width: number, height: number]
+  readonly round: boolean
+}
+
 export interface IconPalette {
   readonly shape?: string
   readonly fill?: PaletteFill
   readonly offset?: IconOffset
   readonly monoOffset?: IconOffset
+  readonly scale?: number
+  readonly monoScale?: number
+  readonly cutout?: IconCutout
+  readonly monoCutout?: IconCutout
   readonly accent?: string
   readonly light: PaletteScheme
   readonly dark: PaletteScheme
@@ -63,6 +73,18 @@ function offset(headers: HeaderSource, name: string): IconOffset | undefined {
   return x && y ? { x: Number(x), y: Number(y) } : undefined
 }
 
+const PERCENT = '(\\d{1,2}(?:\\.\\d)?|100)'
+const CUTOUT = new RegExp(`^${PERCENT} ${PERCENT} ${PERCENT} ${PERCENT} ${PERCENT}( round)?$`)
+
+function cutout(headers: HeaderSource, name: string): IconCutout | undefined {
+  const match = CUTOUT.exec(read(headers, name) ?? '')
+  if (!match) return undefined
+  const [scale = 0, x = 0, y = 0, width = 0, height = 0] = match
+    .slice(1, 6)
+    .map((v) => Number(v) / 100)
+  return { scale, window: [x, y, width, height], round: match[6] !== undefined }
+}
+
 export function offsetOf(
   palette: IconPalette | null | undefined,
   style: string | undefined,
@@ -80,6 +102,8 @@ export function parsePalette(headers: HeaderSource): IconPalette | null {
     fill: fill === 'bleed' || fill === 'inset' ? fill : undefined,
     offset: offset(headers, 'x-icon-offset'),
     monoOffset: offset(headers, 'x-icon-mono-offset'),
+    cutout: cutout(headers, 'x-icon-cutout'),
+    monoCutout: cutout(headers, 'x-icon-mono-cutout'),
     accent: read(headers, 'x-icon-accent'),
     light,
     dark,

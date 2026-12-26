@@ -1,4 +1,5 @@
 import type { CatalogSummary } from './catalog-filter.ts'
+import { type CustomColors, customPalette, customPlate, isCustomPlate } from './custom-colors.ts'
 import { iconClass, iconName, iconSlug } from './export-snippets.ts'
 import type { IconPalette } from './icon-meta.ts'
 import { iconUrl, targetOf } from './icon-url.ts'
@@ -87,7 +88,7 @@ export function bundleFiles(
   return [...svgs, ...raster]
 }
 
-function md(value: string): string {
+export function md(value: string): string {
   return value.replace(/[\\`*_{}[\]<>|#]/g, (c) => `\\${c}`).replace(/[\r\n]+/g, ' ')
 }
 
@@ -99,8 +100,13 @@ function relative(root: string, path: string): string {
   return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path
 }
 
-export function tileSource(origin: string, domain: string, tile: StudioVariant): string {
-  if (isComposed(tile)) {
+export function tileSource(
+  origin: string,
+  domain: string,
+  tile: StudioVariant,
+  custom = false,
+): string {
+  if (custom || isComposed(tile)) {
     const bare = iconUrl(origin, targetOf(domain), {
       style: tile.style,
       shape: 'none',
@@ -115,6 +121,7 @@ export interface ReadmeInput {
   readonly origin: string
   readonly domain: string
   readonly palette?: IconPalette | null
+  readonly colors?: CustomColors | null
   readonly files: readonly BundleFile[]
   readonly date: string
 }
@@ -124,7 +131,15 @@ function formatList(values: readonly string[]): string {
   return `${values.slice(0, -1).join(', ')} and ${values.at(-1)}`
 }
 
-export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInput): string {
+export function bundleReadme({
+  origin,
+  domain,
+  palette: site,
+  colors,
+  files,
+  date,
+}: ReadmeInput): string {
+  const palette = customPalette(site ?? null, colors)
   const root = bundleRoot(domain)
   const name = md(iconName(domain))
   const svgFiles = files.filter((f) => f.format === 'svg')
@@ -136,7 +151,7 @@ export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInp
   const firstSize = sizes[0]
   const svgRows = svgFiles.map((file) => {
     const v = canonicalVariant(file.tile)
-    return `| \`${relative(root, file.path)}\` | ${v.style === 'mono' ? 'Mono' : 'Color'} | ${shapeNames[v.shape]} | ${themeNames[v.theme]} | ${tileSource(origin, domain, file.tile)} |`
+    return `| \`${relative(root, file.path)}\` | ${v.style === 'mono' ? 'Mono' : 'Color'} | ${shapeNames[v.shape]} | ${themeNames[v.theme]} | ${tileSource(origin, domain, file.tile, isCustomPlate(v, site ?? null, colors))} |`
   })
   const rasterRows =
     firstSize === undefined
@@ -158,8 +173,17 @@ export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInp
     (size) =>
       `| ${size}×${size} | ${rasters.map((f) => `\`${f}/${size}/\``).join(', ')} | ${sizeUses[size]} |`,
   )
-  const scheme = (key: 'plate' | 'text' | 'mono' | 'monoPlate', label: string) =>
+  const scheme = (key: 'text' | 'mono', label: string) =>
     `| ${label} | ${color(palette?.light[key])} | ${color(palette?.dark[key])} |`
+  const plateRow = (style: 'color' | 'mono', key: 'plate' | 'monoPlate', label: string) => {
+    const cell = (theme: 'light' | 'dark') => {
+      const own = customPlate(colors, site ?? null, style, theme)
+      return own?.to
+        ? `${color(own.from)} to ${color(own.to)}, ${own.angle}°`
+        : color(palette?.[theme][key])
+    }
+    return `| ${label} | ${cell('light')} | ${cell('dark')} |`
+  }
   const sample = svgFiles.find(
     (file) =>
       file.tile.style === 'color' &&
@@ -202,10 +226,10 @@ export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInp
     '',
     '| | Light | Dark |',
     '| --- | --- | --- |',
-    scheme('plate', 'Plate'),
+    plateRow('color', 'plate', 'Plate'),
     scheme('text', 'Text'),
     scheme('mono', 'Mono'),
-    scheme('monoPlate', 'Mono plate'),
+    plateRow('mono', 'monoPlate', 'Mono plate'),
     '',
     `Accent: ${color(palette?.accent)}. Fill: ${palette?.fill ?? '—'}.`,
     '',
@@ -215,7 +239,7 @@ export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInp
     `<img src="${sample ? relative(root, sample.path) : 'svg/icon.svg'}" width="40" height="40" alt="${iconName(domain).replace(/[&"<]/g, '')}">`,
     '```',
     '',
-    `To load the icon live instead of shipping the file, use <${live}> or the snippets in the Studio; the CSS snippets name this icon \`.${iconClass(domain)}\`.`,
+    `To load the icon live instead of shipping the file, use <${live}> or the snippets in the Studio; the CSS snippets name this icon \`.${iconClass(domain)}\`.${colors ? ' The server draws it in the colours of the site, not in yours.' : ''}`,
     '',
   ].join('\n')
 }

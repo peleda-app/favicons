@@ -20,6 +20,7 @@ Icons are often shown for addresses that strangers choose, such as the sender of
 | Upstream providers | Off by default. When enabled, only the registrable domain is sent, never a subdomain, and only for sites with no usable icon of their own. |
 | Our own logs | Raw client IPs are never logged or stored. Rate limiting uses `blake3_keyed(random_per_process_key, subnet)`; the key never leaves memory and changes on restart. |
 | Statistics about visitors | Metrics hold counts under names fixed in advance: no address, domain, path or text of a request. `Referer`, `Origin` and `utm_*` of icon requests are never read. Whether a request came from another website is taken from `Sec-Fetch-Site` alone. |
+| Files uploaded to Create icon | Cleaned in memory and sent back, never stored or logged. The Studio does not send the name of the file. The browser keeps the result in its own storage. |
 | Page views on favicons.page | The page at `/` counts its views by referring site and campaign, but only by names the operator listed; everything else is `other`. Off unless `page_metrics` is configured. The Studio and the JavaScript client ask for icons with `no-referrer`. |
 | Referer and cookies to origins | Outbound requests send no `Referer`, no cookies and a fixed User-Agent. |
 

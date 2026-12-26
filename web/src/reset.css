@@ -37,6 +37,10 @@ ul {
   list-style: none;
 }
 
+summary {
+  display: list-item;
+}
+
 img,
 svg {
   display: block;

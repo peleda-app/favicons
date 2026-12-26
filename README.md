@@ -101,6 +101,31 @@ import { Favicon } from "favicons.page/react";
 <Favicon domain="github.com" mono size="1em" />  {/* a mask in the text colour */}
 ```
 
+## The Studio
+
+Every server comes with a page for people. It does two things.
+
+### Find the icon of a site
+
+Every shape and theme side by side, your own colours, and the code or the files to take away.
+Open [discord.com in the Studio](https://favicons.page/#/color/discord.com/superellipse), or put in another site:
+
+![The Studio with the icon of discord.com on every plate, in colour and mono, its palette and the example sites](docs/brand/studio.png)
+
+### Create icons for your own sites and apps
+
+Pick a symbol from Phosphor, Lucide or an emoji set, or upload your own file. Set its colours, size and background,
+see it in a browser tab, on a phone and in a dock, and download everything the project needs:
+
+- **Website:** `favicon.ico`, `icon.svg`, `apple-touch-icon.png`, PNG, a maskable icon, a web manifest and the HTML
+- **Mobile app:** an Xcode icon set with dark and tinted looks, Android adaptive and themed icons, the Google Play picture
+- **Desktop app:** `.icns`, `.ico` and PNG for macOS, Windows and Linux, with the settings for Tauri and Electron
+
+![The icon editor: a white rocket on a gradient, with previews of a browser tab, a phone and a dock](docs/brand/create-icon.png)
+
+[Create an icon](https://favicons.page/#/create) or [read the guide](docs/guide/create-icon.md).
+On your own server this part is off until you set `FAVICONS_CREATE__ENABLED=true`.
+
 ## Why favicons
 
 - **Vector, always.** Sites that ship SVG keep their exact shapes. Bitmaps are
@@ -129,14 +154,14 @@ import { Favicon } from "favicons.page/react";
 | Format | SVG, any size | PNG, up to 256 px | ICO |
 | Colours for light and dark themes | yes, in headers and ready-made badges | no | no |
 | Monochrome mask | yes | no | no |
-| Icons by app name | about 39,000 | no | no |
+| Icons by app name | about 46,000 | no | no |
 | Self-hostable, open source | yes, MIT | no | no |
 | Unknown site | unique identicon, `X-Icon-Fallback-Reason` says why | `404` and a generic globe | `404` and a generic image |
 
 ## Self-hosted apps by name
 
 Catalogs serve icons by slug, with the same palettes, masks and plates.
-favicons.page carries about 39,000 of them: [Simple Icons](https://simpleicons.org),
+favicons.page carries about 46,000 of them: [Simple Icons](https://simpleicons.org),
 [selfh.st](https://selfh.st/icons/), [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons),
 [Devicon](https://devicon.dev), [theSVG](https://github.com/GLINCKER/thesvg) and a dozen emoji and
 icon sets, each response naming its license:
@@ -170,7 +195,7 @@ Then open `http://localhost:8080/` for the Studio, which writes the code with yo
 Two containers from one image: the API, and a renderer with no network, a
 read-only root and no capabilities. Pick the tag, on GHCR or as `favicons/favicons` on Docker Hub:
 
-- `catalogs`, the default here: 39,000 ready-made icons from 17 catalogs are inside, about 180 MB. A new image brings the new ones.
+- `catalogs`, the default here: 46,000 ready-made icons from 19 catalogs are inside, about 200 MB. A new image brings the new ones.
 - `latest`: the same server without catalogs, a 9 MB download.
 
 Release binaries are on [GitHub Releases](https://github.com/peleda-app/favicons/releases),

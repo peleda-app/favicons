@@ -213,6 +213,7 @@ impl Spec<'_> {
 
         let colour = json!({ "$ref": "#/components/headers/Colour" });
         let offset = json!({ "$ref": "#/components/headers/Offset" });
+        let cutout = json!({ "$ref": "#/components/headers/Cutout" });
         let mut vector: Vec<&str> = VectorOrigin::ALL.iter().map(|v| v.as_str()).collect();
         vector.push("generated");
         let blocked: Vec<&str> = FallbackReason::ALL
@@ -234,6 +235,8 @@ impl Spec<'_> {
             "X-Icon-Fill": { "schema": { "type": "string", "enum": names(&Fill::ALL, Fill::as_str) } },
             "X-Icon-Offset": offset,
             "X-Icon-Mono-Offset": offset,
+            "X-Icon-Cutout": cutout,
+            "X-Icon-Mono-Cutout": cutout,
             "X-Icon-Accent": colour,
             "X-Icon-Light-Plate": colour,
             "X-Icon-Light-Text": colour,
@@ -267,7 +270,8 @@ impl Spec<'_> {
                 },
                 "headers": {
                     "Colour": { "description": "#rrggbb", "schema": { "type": "string", "pattern": "^#[0-9a-f]{6}$" } },
-                    "Offset": { "description": "How far to move an inset icon on a plate, right and down, in percent of the icon's own size.", "schema": { "type": "string", "pattern": "^-?\\d+(\\.\\d)? -?\\d+(\\.\\d)?$", "examples": ["0 7.5"] } }
+                    "Offset": { "description": "How far to move an inset icon on a plate, right and down, in percent of the icon's own size.", "schema": { "type": "string", "pattern": "^-?\\d+(\\.\\d)? -?\\d+(\\.\\d)?$", "examples": ["0 7.5"] } },
+                    "Cutout": { "description": "Only for a tile with the drawing cut out of it: its size on a plate in percent of the plate, then left, top, width and height of the area behind the holes in percent of the icon, then round when that area is a disc.", "schema": { "type": "string", "pattern": "^\\d+(\\.\\d)?( \\d+(\\.\\d)?){4}( round)?$", "examples": ["80 12.5 12.5 75 75 round"] } }
                 },
                 "responses": {
                     "Icon": {

@@ -1,6 +1,6 @@
 [package]
 name = "favicons"
-version = "2.1.1"
+version = "2.2.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -16,6 +16,7 @@ include = [
   "/src/**/*.rs",
   "/site/icon.svg",
   "/site/icon-mono.svg",
+  "/site/favicon.ico",
   "/site/moved.html",
   "/site/robots.txt",
   "/site/llms.txt",

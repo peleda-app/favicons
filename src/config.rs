@@ -23,6 +23,7 @@ pub struct Config {
     pub identicon: Identicon,
     pub upstream: Upstream,
     pub page_metrics: PageMetrics,
+    pub create: Create,
     pub bimi: Bimi,
     pub catalog: CatalogCfg,
     #[serde(deserialize_with = "deserialize_vec")]
@@ -150,12 +151,46 @@ impl Config {
             self.render.max_source_dimension >= 16 && self.render.max_source_dimension <= 4096,
             "render.max_source_dimension must be within 16..=4096"
         );
+        anyhow::ensure!(
+            self.create.concurrency > 0,
+            "create.concurrency must be > 0"
+        );
+        anyhow::ensure!(
+            !self.create.enabled || self.create.concurrency <= self.render.decode_concurrency,
+            "create.concurrency must be at most render.decode_concurrency"
+        );
+        anyhow::ensure!(
+            (1..=3 * 1024 * 1024).contains(&self.create.max_bytes),
+            "create.max_bytes must be within 1..=3145728"
+        );
         self.page_metrics.validate()?;
         anyhow::ensure!(
             self.server.site_dir.is_some() || self.page_metrics.is_empty(),
             "page_metrics counts views of the page in server.site_dir, which is not set"
         );
         Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Create {
+    pub enabled: bool,
+    pub max_bytes: usize,
+    pub per_minute: f64,
+    pub burst: f64,
+    pub concurrency: usize,
+}
+
+impl Default for Create {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_bytes: 1024 * 1024,
+            per_minute: 20.0,
+            burst: 10.0,
+            concurrency: 1,
+        }
     }
 }
 
@@ -768,6 +803,8 @@ pub struct SlugCatalog {
     pub license: String,
     #[serde(default, deserialize_with = "deserialize_vec")]
     pub licenses: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_vec")]
+    pub only_suffixes: Vec<String>,
     #[serde(default)]
     pub attribution: Option<String>,
     #[serde(default = "default_catalog_reload")]

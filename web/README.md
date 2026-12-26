@@ -37,13 +37,13 @@ On favicons.page the sponsor link goes through `https://stats.favicons.page/favi
 ## The self-hosted page
 
 - It only ever talks to the server it came from. A test fails on any other origin, and the content security policy blocks it.
-- `scripts/build.ts` fails when the page grows over 64 KB of brotli.
+- `scripts/build.ts` fails when the page grows over 76 KB of brotli.
 - `src/reset.css` replaces Tailwind's preflight and covers only the elements the pages use; a test fails when a component brings one it does not cover. The bundle also drops Tailwind's `@property` fallback, which only browsers too old for the page need.
 - The build inlines the script and writes its SHA-256 next to it, which the server puts into the policy instead of `'unsafe-inline'`.
 
 ## favicons.page
 
-- The page is one prerendered file: styles in the head, the script at the end of the body, no preloads. The icon comes from the API, like any other. `scripts/site.tsx` fails when it grows over 72 KB of brotli.
+- The page is one prerendered file: styles in the head, the script at the end of the body, no preloads. The icon comes from the API, like any other. `scripts/site.tsx` fails when it grows over 84 KB of brotli.
 - The first render patches the prerendered elements in place, so it must not depend on the address, storage or random values; those are read in effects.
 - The server serves the build at `/` when `server.site_dir` points at `dist-site/`. Its policy allows the inline script by hash, and requests and pictures from the server itself and stats.favicons.page only.
 - The served count and the stars both come from `https://stats.favicons.page/favicons/stats.json`, asked for once and again every 10 minutes while the tab is visible. On an error or an unknown `version` the page shows no numbers: the counter and the star count are left out. The strip of icons above the number reuses pictures the list has already loaded.
@@ -68,6 +68,37 @@ Every tile has an SVG download button next to its title; explicit light, dark an
 WebP is encoded at quality 1, which Chromium and Firefox treat as lossless. Measured with libwebp on 512 px Studio rasters: a plated icon is 4.1 KB as PNG, 1.1 KB as lossless WebP and 4.6 KB at q90; a circle with a detailed colour glyph is 25 KB as PNG, 5.4 KB lossless and 11.8 KB at q90. Flat icons compress better without loss, so lossy WebP would be larger and blurrier.
 
 "Download all (.zip)" builds one archive in the browser: every tile as SVG (including auto SVGs, which follow `prefers-color-scheme`), plus explicit light, dark and bare colour rasters in PNG (and WebP when supported) at 16, 32, 48, 64, 128, 180, 192, 256 and 512 px laid out by size folder (`png/32/…`, `webp/180/…`) with no auto raster duplicates, plus `README.md` (sizes, files with source URLs, palette, usage) and `LICENSE.md`. The licence text never claims a licence favicons.page does not have: a catalog icon gets its catalog name, the SPDX id from `X-Icon-License` (or the catalog's licence from `/catalogs.json`) and the catalog attribution, plus a trademark note; a site favicon is stated to belong to the site owner with no rights granted; the rendering software is named as MIT. The inspector's Response section also displays `X-Icon-License` as `license` whenever the API sends it. The writer is `src/lib/zip.ts` (about 150 lines, STORE plus deflate through the browser's `CompressionStream`, fixed DOS date, UTF-8 names), so no dependency was added. Contents are `src/lib/bundle.ts`, the build is `buildBundle` in `src/data/download.ts`.
+
+## Colors
+
+The "Colors" section recolours the icon: a mono icon and its plate, or only the plate of a colour icon. A plate is one colour or a gradient of two. Each style and each theme has its own colours, so a plate picked for a white glyph does not end up under a black one.
+
+- Only the Studio knows these colours. The server keeps drawing the site's own, because free colours in the address would give every icon endless variants and make its cache and a CDN useless. `customSvg` in `src/lib/custom-colors.ts` puts the bare icon on the plate in the browser, at the place and size the server uses. For a tile with the drawing cut out, as in many mono icons, the plate is the tile and the icon colour fills its holes; `X-Icon-Mono-Cutout` says where they are.
+- They reach the canvas, the downloads, the icon set and embedded HTML and CSS. Other targets load the hosted icon and say that it has the colours of the site.
+- They stay when another site is opened, but only what was edited; the rest comes from the new site.
+- The address keeps them after the path: `#/mono/github.com/rounded?mono-light=ffffff,6366f1,ec4899,135` is the ink, both ends of the gradient and its angle. It is written 250 ms after the last change, because browsers limit how often a page may do that.
+- A colour icon with a background of its own covers the plate, so there the section only offers to switch to Mono.
+
+## Icon set
+
+The "Icon set" section above Export makes a ready set of files from the selected variant, in the browser: for a website, for iOS and Android, and for macOS, Windows and Linux. The list of files is `src/lib/icon-set.ts`, the ICO, ICNS and opaque PNG writers are `src/lib/image-files.ts`, and `src/data/icon-set.ts` draws the pictures and packs them.
+
+- Phones and macOS cut or draw the shape themselves, so iOS, `apple-touch-icon.png`, the maskable icon and Google Play get the square plate, and macOS the superellipse at 824 of 1024 px. The picked shape goes to the browser tab, Windows, Linux and Android before 8.
+- An Android launcher never cuts the inner 66 dp of 108. The glyph is 43% wide, so its corners stay inside that circle; an icon with a background of its own covers the visible 72 dp instead. A gradient plate is a picture there, and runs over the visible part only. The maskable icon follows the same rule with its 80% circle.
+- The App Store refuses icons with an alpha channel, and `canvas.toBlob` always writes one, so pictures with a background are written as RGB by `opaquePng`.
+- Some brands have a white dark plate. Their dark iPhone icon and dark `theme-color` come from the mono plate.
+- An automatic theme stays automatic only in `icon.svg`; pictures use the light plate.
+
+## Create icon
+
+The switch in the header opens the second mode, `src/create.tsx`. It asks `GET /create` first; when the server has the mode off, or is too old to know it, a notice says how to turn it on.
+
+- A project (`src/lib/create.ts`) is an icon, its colours for both themes, the plate, a size and a place in percent of the plate. Without a size or place the icon sits where the server would put it. Dark follows light until it is changed.
+- Everything is drawn in the browser by `customSvg`, so the canvas and the files are the same picture. `IconPalette.scale` is the size a person picked; the maskable and adaptive pictures shrink with it. One-colour layers use `monoScale`, so an icon that fills the plate keeps its margins there.
+- An icon from a set is kept whole in the address (`#/create/phosphor/rocket-launch-fill?…`). An uploaded one is not, so its address is just `#/create`; it has a `localStorage` entry of its own, which only another upload or "Remove" replaces.
+- An upload is served to the download code from memory under `/color/upload` and `/mono/upload` (`uploadFetcher`), so the icon sets need no second path.
+- The browser redraws what the server would refuse: pictures over 1024 px or `max_bytes`, SVG over 256 KiB, and formats only the browser knows. JPEG is always redrawn, because the server ignores its rotation.
+- Sets of brand logos are not offered: a logo of somebody else is not an icon for your app.
 
 ## Export
 

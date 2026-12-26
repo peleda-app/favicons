@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } 
 
 import { cn, Spinner } from '../ui/kit.tsx'
 
-function maskStyle(src: string, color: string): CSSProperties {
+export function maskStyle(src: string, color: string): CSSProperties {
   const value = `url("${src.replace(/["\\\n]/g, encodeURIComponent)}") center / contain no-repeat`
   return { backgroundColor: color, mask: value, WebkitMask: value }
 }
@@ -29,7 +29,7 @@ export function StudioIcon({
   useEffect(() => {
     if (src && image.current?.complete) setLoaded(src)
   }, [src])
-  const waiting = busy || (src !== undefined && loaded !== src)
+  const waiting = busy || (src !== undefined && !src.startsWith('data:') && loaded !== src)
   const settle = () => setLoaded(src)
   return (
     <span

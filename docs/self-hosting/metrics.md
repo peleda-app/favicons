@@ -26,6 +26,7 @@ description: The health check and every Prometheus metric with its labels.
 | `favicons_candidates_total{source,result}` | counter |
 | `favicons_fetch_errors_total{stage,reason}` | counter |
 | `favicons_fetch_results_total{result,refresh}` | counter |
+| `favicons_create_total{result}` | counter |
 | `favicons_page_views_total{referrer}` | counter |
 | `favicons_page_campaigns_total{source,campaign}` | counter |
 
@@ -83,6 +84,10 @@ These count the fetches that requests cause. Prerendered catalogs, overrides rea
 | `bimi`, `thesvg`, `catalog`, `upstream` | The BIMI record, theSVG, an icon catalog, an upstream provider. |
 
 `reason` of `favicons_fetch_errors_total` is `dns`, `connect`, `timeout`, `status_4xx`, `status_5xx`, `too_large`, `redirects`, `forbidden` (an address the fetch policy refuses), `decode` or `other`. Its `stage` is where the error ended the step, so a failed connection counts under `html`, `manifest` or `image`, and a job over `fetch.job_timeout_ms` under `total`.
+
+## Uploads
+
+`favicons_create_total` counts the files sent to [Create icon](./configuration.md#creating-icons): `ok`, `unreadable` (not a picture the server can read), `refused` (too large, too many, or not from the Studio of this server) and `busy` (no free place, or the render server did not answer). Uploads are not part of the request and fetch metrics.
 
 ## Page views
 

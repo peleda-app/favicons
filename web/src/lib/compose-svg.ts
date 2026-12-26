@@ -1,3 +1,4 @@
+import type { IconOffset } from './icon-meta.ts'
 import type { Tint } from './studio.ts'
 
 const SIZE = 64
@@ -55,18 +56,56 @@ export function innerSvg(svg: string, size: number): string | null {
   return `<svg${attrs} width="${size}" height="${size}">${body.slice(open[0].length)}`
 }
 
-export function tintSvg(svg: string, tint: Tint, size = SIZE): string | null {
-  const inner = innerSvg(svg, size)
-  if (!inner) return null
+function tintStyle(id: string, tint: Tint): string {
   const light = safe(tint.light)
   const dark = safe(tint.dark)
-  const id = `c${hash(JSON.stringify([svg, tint, size]))}`
   const rules = [
     light && ink(id, light),
     dark && `@media (prefers-color-scheme:dark){${ink(id, dark)}}`,
   ]
     .filter(Boolean)
     .join('')
-  const style = rules && `<style>${rules}</style>`
+  return rules && `<style>${rules}</style>`
+}
+
+export function tintSvg(svg: string, tint: Tint, size = SIZE): string | null {
+  const inner = innerSvg(svg, size)
+  if (!inner) return null
+  const id = `c${hash(JSON.stringify([svg, tint, size]))}`
+  const style = tintStyle(id, tint)
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${style}<g class="${id}i">${inner}</g></svg>`
+}
+
+export function plateIds(
+  seed: string,
+): Record<'plate' | 'light' | 'dark' | 'glyph' | 'window' | 'mask' | 'clip', string> {
+  const id = hash(seed)
+  return {
+    plate: `p-${id}`,
+    light: `l-${id}`,
+    dark: `d-${id}`,
+    glyph: `c${id}`,
+    window: `w-${id}`,
+    mask: `m-${id}`,
+    clip: `s-${id}`,
+  }
+}
+
+export interface GlyphOptions {
+  readonly id: string
+  readonly scale: number
+  readonly move?: IconOffset
+  readonly tint?: Tint
+}
+
+export function glyphSvg(
+  svg: string,
+  { id, scale, move, tint }: GlyphOptions,
+  size = 128,
+): string | null {
+  const inner = innerSvg(svg, size)
+  if (!inner) return null
+  const at = (percent = 0) =>
+    Number((size * ((1 - scale) / 2 + (scale * percent) / 100)).toFixed(2))
+  return `${tint ? tintStyle(id, tint) : ''}<g class="${id}i" transform="translate(${at(move?.x)} ${at(move?.y)}) scale(${scale})">${inner}</g>`
 }

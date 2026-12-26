@@ -185,6 +185,23 @@ impl Histogram {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum Created {
+    Ok,
+    Unreadable,
+    Refused,
+    Busy,
+}
+
+impl Created {
+    const ALL: [(Self, &'static str); 4] = [
+        (Self::Ok, "ok"),
+        (Self::Unreadable, "unreadable"),
+        (Self::Refused, "refused"),
+        (Self::Busy, "busy"),
+    ];
+}
+
 tokio::task_local! {
     static MEASURED: bool;
 }
@@ -219,6 +236,7 @@ pub struct Stats {
     sources: [AtomicU64; IconSource::ALL.len()],
     candidates: [[AtomicU64; Attempt::ALL.len()]; IconSource::ALL.len()],
     fetch_errors: [[AtomicU64; Reason::ALL.len()]; Stage::ALL.len()],
+    created: [AtomicU64; Created::ALL.len()],
     fetch_results: [[AtomicU64; 2]; RESULTS.len()],
     pub visits: Visits,
     pub requests: AtomicU64,
@@ -254,6 +272,10 @@ impl Stats {
     pub fn response(&self, kind: Kind, client: Client, took: Duration) {
         inc(&self.responses[kind as usize][client as usize]);
         self.response_seconds[kind as usize].record(&RESPONSE_BOUNDS, took);
+    }
+
+    pub fn created(&self, result: Created) {
+        inc(&self.created[result as usize]);
     }
 
     pub fn stage(self: &Arc<Self>, stage: Stage) -> StageTimer {
@@ -337,6 +359,14 @@ impl Stats {
                 "favicons_fallback_total{{reason=\"{}\"}} {}",
                 r.as_str(),
                 g(&self.fallback[i])
+            );
+        }
+        let _ = writeln!(s, "# TYPE favicons_create_total counter");
+        for (result, name) in Created::ALL {
+            let _ = writeln!(
+                s,
+                "favicons_create_total{{result=\"{name}\"}} {}",
+                g(&self.created[result as usize])
             );
         }
         for (name, v) in [

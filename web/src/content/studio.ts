@@ -101,6 +101,8 @@ export const inspectorCopy = {
   maskHint: 'A mask paints the mono glyph with currentColor; set --favicons-ink to change it.',
   ownPlateHint: (move: string) =>
     `On a plate of your own, move the icon by its visual centre: translate: ${move}. Plates from the server do it already.`,
+  siteColorsHint:
+    'This code loads the icon in the colors of the site. HTML and CSS can embed it in yours.',
   composedHint: 'Composed in your browser: the snippet adds the tint in CSS.',
   textOnPlate: 'Text on plate',
   monoOnPlate: 'Mono on plate',

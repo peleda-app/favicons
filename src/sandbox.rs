@@ -22,6 +22,7 @@ pub const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 const MAX_CANDIDATES: usize = 256;
 const STATUS_OK: u8 = 0;
 const STATUS_ERR: u8 = 1;
+const STATUS_BROKEN: u8 = 2;
 const SIGSYS: i32 = 31;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -144,9 +145,43 @@ pub fn encode_response(result: &anyhow::Result<Output>) -> Vec<u8> {
     })
 }
 
+#[derive(Debug)]
+pub struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+fn refused(msg: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Refused(msg.into()))
+}
+
+pub fn accepted<T>(result: anyhow::Result<T>) -> anyhow::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.is::<Refused>() => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn broken(e: &anyhow::Error) -> Vec<u8> {
+    let mut out = vec![STATUS_BROKEN];
+    out.extend_from_slice(format!("{e:#}").as_bytes());
+    out
+}
+
 fn decode_frames(buf: &[u8]) -> anyhow::Result<(WireMeta, Vec<&[u8]>)> {
     let (&status, mut rest) = buf.split_first().context("empty worker response")?;
     if status == STATUS_ERR {
+        return Err(refused(String::from_utf8_lossy(
+            &rest[..rest.len().min(512)],
+        )));
+    }
+    if status == STATUS_BROKEN {
         bail!("{}", String::from_utf8_lossy(&rest[..rest.len().min(512)]));
     }
     anyhow::ensure!(status == STATUS_OK, "bad worker status");
@@ -277,20 +312,29 @@ pub fn execute(job: &Job, payload: &[u8]) -> anyhow::Result<Output> {
     }
 }
 
+fn failed(e: anyhow::Error) -> (Vec<u8>, bool) {
+    (encode_response(&Err(e)), false)
+}
+
 pub fn worker_main() -> ExitCode {
     let mut input = Vec::new();
     let read = std::io::stdin()
         .take(MAX_REQUEST as u64 + 1)
         .read_to_end(&mut input);
-    let result = match read {
-        Ok(_) if input.len() > MAX_REQUEST => Err(anyhow::anyhow!("request too large")),
-        Ok(_) => decode_request(&input).and_then(|(job, payload)| {
-            confine(&job.cfg).context("sandbox setup failed")?;
-            execute(&job, payload)
-        }),
-        Err(e) => Err(e.into()),
+    let (out, done) = match read {
+        Ok(_) if input.len() > MAX_REQUEST => failed(anyhow::anyhow!("request too large")),
+        Ok(_) => match decode_request(&input) {
+            Ok((job, payload)) => match confine(&job.cfg).context("sandbox setup failed") {
+                Ok(()) => {
+                    let result = execute(&job, payload);
+                    (encode_response(&result), result.is_ok())
+                }
+                Err(e) => (broken(&e), false),
+            },
+            Err(e) => failed(e),
+        },
+        Err(e) => failed(e.into()),
     };
-    let out = encode_response(&result);
     let mut stdout = std::io::stdout().lock();
     if stdout
         .write_all(&out)
@@ -299,7 +343,7 @@ pub fn worker_main() -> ExitCode {
     {
         return ExitCode::from(3);
     }
-    if result.is_ok() {
+    if done {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
@@ -595,19 +639,21 @@ pub async fn run_worker(exe: &Path, request: &[u8], timeout: Duration) -> anyhow
     };
     let (status, out) = match tokio::time::timeout(timeout, exchange).await {
         Ok(r) => r.context("talking to render worker")?,
-        Err(_) => bail!("render worker timed out and was killed"),
+        Err(_) => return Err(refused("render worker timed out and was killed")),
     };
     if out.len() > MAX_RESPONSE {
-        bail!("render worker response too large");
+        return Err(refused("render worker response too large"));
     }
     #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
         if status.signal() == Some(SIGSYS) {
-            bail!("render worker killed by seccomp (forbidden syscall)");
+            return Err(refused(
+                "render worker killed by seccomp (forbidden syscall)",
+            ));
         }
         if let Some(sig) = status.signal() {
-            bail!("render worker killed by signal {sig}");
+            return Err(refused(format!("render worker killed by signal {sig}")));
         }
     }
     Ok(out)
@@ -755,9 +801,13 @@ impl Renderer {
 }
 
 pub async fn serve(socket: &Path, cfg: RenderCfg) -> anyhow::Result<()> {
+    let exe = std::env::current_exe().context("locating own executable")?;
+    serve_with(exe, socket, cfg).await
+}
+
+async fn serve_with(exe: PathBuf, socket: &Path, cfg: RenderCfg) -> anyhow::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
-    let exe = std::env::current_exe().context("locating own executable")?;
     let _ = std::fs::remove_file(socket);
     let listener = tokio::net::UnixListener::bind(socket)
         .with_context(|| format!("binding {}", socket.display()))?;
@@ -790,7 +840,8 @@ pub async fn serve(socket: &Path, cfg: RenderCfg) -> anyhow::Result<()> {
                         };
                         match run_worker(&exe, &encode_request(&local, payload)?, timeout).await {
                             Ok(out) => out,
-                            Err(e) => encode_response(&Err(e)),
+                            Err(e) if e.is::<Refused>() => encode_response(&Err(e)),
+                            Err(e) => return Err(e),
                         }
                     }
                     Err(e) => encode_response(&Err(e)),
@@ -799,8 +850,10 @@ pub async fn serve(socket: &Path, cfg: RenderCfg) -> anyhow::Result<()> {
                 stream.shutdown().await?;
                 Ok::<_, anyhow::Error>(())
             };
-            if let Err(e) = tokio::time::timeout(timeout + Duration::from_secs(2), handle).await {
-                tracing::warn!(error = %e, "render request timed out");
+            match tokio::time::timeout(timeout + Duration::from_secs(2), handle).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "render request failed"),
+                Err(e) => tracing::warn!(error = %e, "render request timed out"),
             }
         });
     }
@@ -952,6 +1005,37 @@ mod tests {
         assert!(decode_page(&forged, &scope(), &HTML_SOURCES).is_err());
         let older = decode_page(&rewrite(b""), &scope(), &MANIFEST_SOURCES).unwrap();
         assert_eq!(older.icons[0].source, IconSource::Manifest);
+    }
+
+    #[tokio::test]
+    async fn a_render_server_without_workers_does_not_blame_the_file() {
+        let name = format!("favicons-r{}.sock", std::process::id());
+        let socket = std::env::temp_dir().join(name);
+        let missing = std::env::temp_dir().join("favicons-no-such-program");
+        let cfg = RenderCfg::default();
+        let server = {
+            let (socket, cfg) = (socket.clone(), cfg.clone());
+            tokio::spawn(async move { serve_with(missing, &socket, cfg).await })
+        };
+        while tokio::net::UnixStream::connect(&socket).await.is_err() {
+            tokio::task::yield_now().await;
+        }
+        let renderer = Renderer::Socket {
+            path: Arc::new(socket.clone()),
+        };
+        let error = renderer.render(&cfg, b"<svg/>".to_vec()).await.unwrap_err();
+        assert!(!error.is::<Refused>(), "{error:#}");
+        server.abort();
+        let _ = std::fs::remove_file(socket);
+    }
+
+    #[test]
+    fn only_a_refusal_blames_the_file() {
+        let refusal = decode_palette(&encode_response(&Err(anyhow::anyhow!("not an image"))));
+        assert!(accepted(refusal).unwrap().is_none());
+        let setup = decode_palette(&broken(&anyhow::anyhow!("sandbox setup failed")));
+        let error = accepted(setup).unwrap_err();
+        assert_eq!(error.to_string(), "sandbox setup failed");
     }
 
     #[test]

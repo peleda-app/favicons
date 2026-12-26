@@ -272,16 +272,11 @@ jobs:
         run: bun install --frozen-lockfile && bun run build
       - id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-        continue-on-error: true
       - name: publish to crates.io
         env:
           REQUIRE_STUDIO: "1"
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
-            echo "::warning::no trusted publishing and no CARGO_REGISTRY_TOKEN; skipping crates.io"
-            exit 0
-          fi
           tag="${GITHUB_REF_NAME#v}"
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
           [ "$tag" = "$version" ] || { echo "tag $tag does not match Cargo.toml version $version"; exit 1; }

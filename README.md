@@ -101,9 +101,16 @@ import { Favicon } from "favicons.page/react";
 <Favicon domain="github.com" mono size="1em" />  {/* a mask in the text colour */}
 ```
 
-## Make your own icon
+## The Studio
 
-The Studio is a favicon and app icon generator too: pick a symbol from Phosphor, Lucide or an emoji set,
+Every server has a page that shows an icon in all its shapes and themes, lets you recolour it, and gives you the code or the files.
+Open [discord.com in the Studio](https://favicons.page/#/color/discord.com/superellipse), or put in a site of your own:
+
+![The Studio with the icon of discord.com on every plate, in colour and mono, its palette and the example sites](docs/brand/studio.png)
+
+### Make your own icon
+
+It is a favicon and app icon generator too: pick a symbol from Phosphor, Lucide or an emoji set,
 or upload your own file, set the colours and download the files for a website, iOS, Android, macOS, Windows and Linux.
 [Try it](https://favicons.page/#/create), or [read how](docs/guide/create-icon.md). On your own server it is off until you turn it on.
 

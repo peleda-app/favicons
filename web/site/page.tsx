@@ -2,12 +2,11 @@ import { useMemo } from 'react'
 
 import { Studio } from '../src/app.tsx'
 import { SponsorLink } from '../src/blocks/sponsor-link.tsx'
-import { blogUrl, machineLinks, repoLink, sponsorCopy, sponsorLink } from '../src/content/studio.ts'
+import { blogUrl, repoLink, sponsorCopy, sponsorLink } from '../src/content/studio.ts'
 import type { Fetcher } from '../src/data/probe.ts'
 import { iconUrl, listPlate } from '../src/lib/icon-url.ts'
 import {
   docsUrl,
-  selfHostUrl,
   servedCopy,
   servedDomains,
   siteOrigin,
@@ -46,9 +45,7 @@ export function SitePage({ fetch }: { fetch?: Fetcher }) {
   const links = useMemo(
     () => [
       { href: docsUrl, label: 'Docs' },
-      { href: selfHostUrl, label: 'Self-host' },
       { href: blogUrl, label: 'Blog' },
-      ...machineLinks,
       {
         href: repoLink('favicons-page'),
         label: 'GitHub',

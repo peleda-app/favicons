@@ -126,16 +126,12 @@ describe('prerendered page', () => {
 })
 
 describe('favicons.page edition', () => {
-  test('links to the docs, self-hosting and the starred repository', async () => {
+  test('links to the docs, the blog and the starred repository', async () => {
     await start()
     const links = [...document.querySelectorAll('header nav a')].map((a) => a.getAttribute('href'))
     expect(links).toEqual([
       'https://favicons.page/docs/',
-      'https://favicons.page/docs/self-hosting/install',
       'https://favicons.page/blog/',
-      'https://www.npmjs.com/package/favicons.page',
-      '/llms.txt',
-      '/openapi.json',
       'https://github.com/peleda-app/favicons?utm_source=favicons-page&utm_medium=web&utm_campaign=favicons',
     ])
     expect(text('[data-slot="star-count"]')).toContain('1.2k')

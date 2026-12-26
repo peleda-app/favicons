@@ -11,6 +11,7 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ### Changed
 
+- The header links only to the docs, the blog and GitHub.
 - The HTML of "Create icon" has `sizes="any"` on the SVG, so Chrome on Android takes it instead of the small ICO.
 - Sites that resolve to the Azure platform address `168.63.129.16` are refused like private addresses.
 - `top-100k.txt` is sorted by name instead of popularity. Put `top-1k.txt` in front of it to fetch the most popular sites first.

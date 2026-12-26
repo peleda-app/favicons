@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { Doc } from '../docs/markdown.ts'
 import { BarLinks, StudioBar, StudioBrand } from '../src/blocks/studio-bar.tsx'
-import { docsUrl, machineLinks, repoLink } from '../src/content/studio.ts'
+import { docsUrl, repoLink } from '../src/content/studio.ts'
 import { cn, focusRing } from '../src/ui/kit.tsx'
 import { BANNER, licenseUrl, type Post, readableDate, related, THUMBNAIL } from './posts.ts'
 
@@ -20,9 +20,8 @@ function Shell({ base, children }: { base: string; children: ReactNode }) {
         <BarLinks
           className="md:ms-auto"
           links={[
-            { href: base, label: 'Blog', current: true },
             { href: new URL(docsUrl).pathname, label: 'Docs' },
-            ...machineLinks,
+            { href: base, label: 'Blog', current: true },
             { href: repoLink('favicons-docs'), label: 'GitHub' },
           ]}
         />

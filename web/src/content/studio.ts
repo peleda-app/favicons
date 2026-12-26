@@ -1,7 +1,6 @@
 export const docsUrl = 'https://favicons.page/docs/'
 export const blogUrl = 'https://favicons.page/blog/'
 export const repoUrl = 'https://github.com/peleda-app/favicons'
-export const npmUrl = 'https://www.npmjs.com/package/favicons.page'
 export const sponsorUrl = 'https://github.com/sponsors/kriakiku'
 
 const countedSponsorUrl = 'https://stats.favicons.page/favicons/go/sponsor'
@@ -26,16 +25,10 @@ export const sponsorCopy = {
   action: 'I run on energy drinks.',
 }
 
-export const machineLinks = [
-  { href: npmUrl, label: 'npm', wide: true },
-  { href: '/llms.txt', label: 'llms.txt', wide: true },
-  { href: '/openapi.json', label: 'openapi.json', wide: true },
-]
-
 export function barLinks(edition: Edition) {
   return [
     { href: docsUrl, label: 'Docs' },
-    ...machineLinks,
+    { href: blogUrl, label: 'Blog' },
     { href: repoLink(edition), label: 'GitHub' },
   ]
 }

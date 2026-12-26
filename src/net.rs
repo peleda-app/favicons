@@ -165,11 +165,23 @@ pub fn crypto_provider() -> rustls::crypto::CryptoProvider {
     rustls::crypto::aws_lc_rs::default_provider()
 }
 
-pub fn tls_config() -> anyhow::Result<rustls::ClientConfig> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyExchange {
+    PostQuantumFirst,
+    ClassicalFirst,
+}
+
+pub fn tls_config(order: KeyExchange) -> anyhow::Result<rustls::ClientConfig> {
+    let mut provider = crypto_provider();
+    if order == KeyExchange::ClassicalFirst {
+        provider
+            .kx_groups
+            .sort_by_key(|group| group.name() == rustls::NamedGroup::X25519MLKEM768);
+    }
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
+    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .context("tls protocol versions")?
         .with_root_certificates(roots)
@@ -183,6 +195,7 @@ impl HttpClient {
         cfg: &Fetch,
         dns: Arc<SafeDns>,
         redirects: Redirects,
+        key_exchange: KeyExchange,
         on_connect: Option<OnConnect>,
     ) -> anyhow::Result<Self> {
         let max_redirects = cfg.max_redirects;
@@ -217,7 +230,7 @@ impl HttpClient {
             .pool_idle_timeout(Duration::from_secs(15))
             .https_only(!urls.allow_http)
             .referer(false)
-            .tls_backend_preconfigured(tls_config()?)
+            .tls_backend_preconfigured(tls_config(key_exchange)?)
             .connector_layer(tower::layer::layer_fn(move |inner| TimedConnect {
                 inner,
                 started: on_connect.clone(),

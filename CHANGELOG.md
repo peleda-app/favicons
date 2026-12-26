@@ -6,7 +6,7 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ### Added
 
-- Post-quantum key exchange (`X25519MLKEM768`) in outgoing HTTPS, encrypted DNS and the built-in HTTPS. Sides that do not support it still connect with `X25519`. Stored certificates and Let's Encrypt accounts keep working.
+- Post-quantum key exchange (`X25519MLKEM768`) in the built-in HTTPS, encrypted DNS, object storage, and downloads of catalogs and blocklists. Sides that do not support it still connect with `X25519`. Requests to sites for their icons use it only when the site asks for it, because some bot protection refuses clients that offer it first. Stored certificates and Let's Encrypt accounts keep working.
 
 ### Changed
 

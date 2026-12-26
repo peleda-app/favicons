@@ -435,10 +435,26 @@ mod tests {
     }
 
     fn key_exchange(client: rustls::ClientConfig) -> rustls::NamedGroup {
+        key_exchange_with(client, None)
+    }
+
+    fn key_exchange_with(
+        client: rustls::ClientConfig,
+        only: Option<rustls::NamedGroup>,
+    ) -> rustls::NamedGroup {
         let name = "favicons.example.com";
         let cert = rcgen::generate_simple_self_signed(vec![name.to_string()]).unwrap();
         let key = certified_key(&cert.cert.pem(), &cert.signing_key.serialize_pem()).unwrap();
-        let config = server_config(CertStore::new(key, None)).unwrap();
+        let mut config = server_config(CertStore::new(key, None)).unwrap();
+        if let Some(only) = only {
+            let mut provider = crate::net::crypto_provider();
+            provider.kx_groups.retain(|group| group.name() == only);
+            config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_cert_resolver(config.cert_resolver);
+        }
         let mut server = rustls::ServerConnection::new(Arc::new(config)).unwrap();
         let mut roots = rustls::RootCertStore::empty();
         roots.add(cert.cert.der().clone()).unwrap();
@@ -473,9 +489,11 @@ mod tests {
 
     #[test]
     fn both_sides_agree_on_a_post_quantum_key_and_old_clients_still_connect() {
+        use crate::net::KeyExchange;
         use rustls::NamedGroup::{X25519, X25519MLKEM768};
+        let config = |order| crate::net::tls_config(order).unwrap();
         assert_eq!(
-            key_exchange(crate::net::tls_config().unwrap()),
+            key_exchange(config(KeyExchange::PostQuantumFirst)),
             X25519MLKEM768
         );
         let mut provider = crate::net::crypto_provider();
@@ -487,6 +505,25 @@ mod tests {
             .with_root_certificates(rustls::RootCertStore::empty())
             .with_no_client_auth();
         assert_eq!(key_exchange(old), X25519);
+        let site = || config(KeyExchange::ClassicalFirst);
+        let offered: Vec<_> = site()
+            .crypto_provider()
+            .kx_groups
+            .iter()
+            .map(|group| group.name())
+            .collect();
+        assert_eq!(offered.last(), Some(&X25519MLKEM768));
+        let mut library = crate::net::crypto_provider().kx_groups;
+        library.rotate_left(1);
+        assert_eq!(
+            offered,
+            library.iter().map(|group| group.name()).collect::<Vec<_>>()
+        );
+        assert_eq!(key_exchange_with(site(), Some(X25519)), X25519);
+        assert_eq!(
+            key_exchange_with(site(), Some(X25519MLKEM768)),
+            X25519MLKEM768
+        );
     }
 
     #[test]

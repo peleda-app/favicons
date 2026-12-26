@@ -166,6 +166,8 @@ The price is that the two lists have to agree. Whoever adds an element or attrib
 
 ## AWS-LC instead of ring
 
-*ring* has no post-quantum algorithms, and `rustls` deprecated it for that reason. All TLS now uses AWS-LC and offers `X25519MLKEM768` first, so traffic recorded today cannot be read later with a quantum computer. The hybrid includes `X25519`, so it is never weaker than before, and the other side may still choose plain `X25519`. Certificates are still classical: public authorities do not issue post-quantum ones.
+*ring* has no post-quantum algorithms, and `rustls` deprecated it for that reason. All TLS now uses AWS-LC. Except for requests to sites, it offers `X25519MLKEM768` first, so traffic recorded today cannot be read later with a quantum computer. The hybrid includes `X25519`, so it is never weaker than before, and the other side may still choose plain `X25519`. Certificates are still classical: public authorities do not issue post-quantum ones.
+
+Requests to sites for their icons offer it last. With it first, npmjs.com, which is behind bot protection, refused 15 of 46 fetches; with it last, none of 52. The classical groups keep the order of the library: with `X25519` moved to the front, 3 of 20 were refused. The protection is not ours and may change, so measure again before touching the order. Little is lost: icons are public, and the name of the site is usually readable at the start of the connection anyway. A site that insists on the post-quantum exchange still gets it.
 
 The price is a longer build with more C code and a larger binary. *ring* is gone completely, because two crypto libraries in one binary would be more to audit and update.

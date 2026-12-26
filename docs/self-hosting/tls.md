@@ -18,7 +18,7 @@ It listens on `:443` and `:80`. Port 80 answers `http-01` challenges and redirec
 
 Set `tls.cert` and `tls.key` to use a fixed certificate instead, for example a Cloudflare Origin CA certificate.
 
-Browsers that support it get a post-quantum key exchange (`X25519MLKEM768`), and older ones use `X25519`. The requests favicons makes to sites, catalogs and encrypted DNS offer the same. Behind a proxy, the proxy decides what visitors get.
+Browsers that support it get a post-quantum key exchange (`X25519MLKEM768`), and older ones use `X25519`. Encrypted DNS, object storage and downloads of catalogs and blocklists offer the same. Requests to sites for their icons use it only when the site asks for it. Behind a proxy, the proxy decides what visitors get.
 
 ## Behind Cloudflare
 

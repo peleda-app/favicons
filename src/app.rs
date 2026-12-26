@@ -17,7 +17,7 @@ use crate::dns::{DnsError, SafeDns};
 use crate::domain::{Normalized, normalize};
 use crate::limiter::{ClientKeyer, RateLimiter};
 use crate::metrics::{Attempt, Reason, Stage, Stats, inc, measured};
-use crate::net::{FetchError, Fetched, HttpClient, Redirects};
+use crate::net::{FetchError, Fetched, HttpClient, KeyExchange, Redirects};
 use crate::palette::Palette;
 use crate::policy::Policy;
 use crate::queue::FairQueue;
@@ -85,6 +85,7 @@ impl App {
             &cfg.fetch,
             dns.clone(),
             Redirects::Manual,
+            KeyExchange::ClassicalFirst,
             Some(Arc::new(move || Box::new(timed.stage(Stage::Connect)))),
         )?;
         let list_client = HttpClient::new(
@@ -94,6 +95,7 @@ impl App {
             },
             dns.clone(),
             Redirects::Follow,
+            KeyExchange::PostQuantumFirst,
             None,
         )?;
         let baked = cfg.cache.seed_dir().map(crate::baked::load);

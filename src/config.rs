@@ -1191,6 +1191,27 @@ mod tests {
     }
 
     #[test]
+    fn release_notes_are_the_whole_section_of_the_changelog() {
+        let workflow = include_str!("../.github/workflows/docker.yml");
+        let line = workflow
+            .lines()
+            .find(|l| l.contains("awk -v head="))
+            .unwrap();
+        let program = line.split('\'').nth(1).unwrap();
+        let out = std::process::Command::new("awk")
+            .args(["-v", "head=## [2.0.0]", program, "CHANGELOG.md"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap();
+        let notes = String::from_utf8(out.stdout).unwrap();
+        let changelog = include_str!("../CHANGELOG.md");
+        let (_, rest) = changelog.split_once("## [2.0.0] - 2026-12-26\n").unwrap();
+        let (section, _) = rest.split_once("\n## [").unwrap();
+        assert_eq!(notes.trim(), section.trim());
+        assert_eq!(notes.matches("```").count() % 2, 0);
+    }
+
+    #[test]
     fn the_catalogs_of_the_image_are_valid() {
         let bundled = include_str!("../catalogs/catalogs.toml");
         let cfg: Config = Figment::new()

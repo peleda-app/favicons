@@ -144,7 +144,7 @@ pub fn inline_script_hashes(html: &str) -> Vec<String> {
 }
 
 fn script_hash(script: &str) -> String {
-    let digest = ring::digest::digest(&ring::digest::SHA256, script.as_bytes());
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, script.as_bytes());
     let digest = base64::engine::general_purpose::STANDARD.encode(digest);
     format!("'sha256-{digest}'")
 }
@@ -295,7 +295,7 @@ pub mod tests {
         let (script, tail) = rest.split_once("</script>").unwrap();
         assert!(!tail.contains("<script"));
         assert!(html.contains("<meta name=\"robots\" content=\"noindex\">"));
-        let digest = ring::digest::digest(&ring::digest::SHA256, script.as_bytes());
+        let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, script.as_bytes());
         assert_eq!(
             base64::engine::general_purpose::STANDARD.encode(digest),
             studio.script_sha256

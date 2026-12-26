@@ -8,7 +8,7 @@ favicons is a single binary crate with no library target, and turning it into a 
 
 ## Toolchain pinned to 1.99
 
-`rust-toolchain.toml` and `mise.toml` pin Rust 1.99 like the other repositories of the workspace (WORK-2). `rust-version` in `Cargo.toml` stays 1.88: it is the minimum for crates.io users, not the development toolchain.
+`rust-toolchain.toml` and `mise.toml` pin Rust 1.99 like the other repositories of the workspace (WORK-2). `rust-version` in `Cargo.toml` is 1.95: it is the minimum for crates.io users, not the development toolchain. It follows what the dependencies need, here `object_store`, so that their updates are not held back.
 
 ## One Studio in `web/`, built twice
 
@@ -163,3 +163,11 @@ The server already builds every SVG from paths and gradients, so on a normal day
 It reads the text with a strict tokenizer instead of the browser's parser, because it also runs in Node and at the edge, and refuses what the server never writes, such as comments, entities and unquoted attributes. Guessing there is how filters get bypassed. A general sanitizer such as DOMPurify needs a DOM, is several times larger than the client and allows far more than an icon needs.
 
 The price is that the two lists have to agree. Whoever adds an element or attribute to `src/vector.rs` or `src/plate.rs` has to add it to the client and release that first, or older clients drop it.
+
+## AWS-LC instead of ring
+
+*ring* has no post-quantum algorithms, and `rustls` deprecated it for that reason. All TLS now uses AWS-LC. Except for requests to sites, it offers `X25519MLKEM768` first, so traffic recorded today cannot be read later with a quantum computer. The hybrid includes `X25519`, so it is never weaker than before, and the other side may still choose plain `X25519`. Certificates are still classical: public authorities do not issue post-quantum ones.
+
+Requests to sites for their icons offer it last. With it first, npmjs.com, which is behind bot protection, refused 15 of 46 fetches; with it last, none of 52. The classical groups keep the order of the library: with `X25519` moved to the front, 3 of 20 were refused. The protection is not ours and may change, so measure again before touching the order. Little is lost: icons are public, and the name of the site is usually readable at the start of the connection anyway. A site that insists on the post-quantum exchange still gets it.
+
+The price is a longer build with more C code and a larger binary. *ring* is gone completely, because two crypto libraries in one binary would be more to audit and update.

@@ -103,18 +103,28 @@ import { Favicon } from "favicons.page/react";
 
 ## The Studio
 
-Every server has a page that shows an icon in all its shapes and themes, lets you recolour it, and gives you the code or the files.
-Open [discord.com in the Studio](https://favicons.page/#/color/discord.com/superellipse), or put in a site of your own:
+Every server comes with a page for people. It does two things.
+
+### Find the icon of a site
+
+Every shape and theme side by side, your own colours, and the code or the files to take away.
+Open [discord.com in the Studio](https://favicons.page/#/color/discord.com/superellipse), or put in another site:
 
 ![The Studio with the icon of discord.com on every plate, in colour and mono, its palette and the example sites](docs/brand/studio.png)
 
-### Make your own icon
+### Create icons for your own sites and apps
 
-It is a favicon and app icon generator too: pick a symbol from Phosphor, Lucide or an emoji set,
-or upload your own file, set the colours and download the files for a website, iOS, Android, macOS, Windows and Linux.
-[Try it](https://favicons.page/#/create), or [read how](docs/guide/create-icon.md). On your own server it is off until you turn it on.
+Pick a symbol from Phosphor, Lucide or an emoji set, or upload your own file. Set its colours, size and background,
+see it in a browser tab, on a phone and in a dock, and download everything the project needs:
+
+- **Website:** `favicon.ico`, `icon.svg`, `apple-touch-icon.png`, PNG, a maskable icon, a web manifest and the HTML
+- **Mobile app:** an Xcode icon set with dark and tinted looks, Android adaptive and themed icons, the Google Play picture
+- **Desktop app:** `.icns`, `.ico` and PNG for macOS, Windows and Linux, with the settings for Tauri and Electron
 
 ![The icon editor: a white rocket on a gradient, with previews of a browser tab, a phone and a dock](docs/brand/create-icon.png)
+
+[Create an icon](https://favicons.page/#/create) or [read the guide](docs/guide/create-icon.md).
+On your own server this part is off until you set `FAVICONS_CREATE__ENABLED=true`.
 
 ## Why favicons
 

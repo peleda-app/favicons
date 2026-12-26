@@ -4,6 +4,8 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-26
+
 ### Added
 
 - The Studio makes a ready icon set from any variant: `favicon.ico`, SVG, PNG, a web manifest and the HTML for a website; an Xcode icon set with dark and tinted looks and Android adaptive and themed icons; `.icns`, `.ico` and PNG for desktop apps, with the settings for Tauri and Electron. Everything is made in the browser.
@@ -219,7 +221,8 @@ min_domain_age_days = 30
 
 - Fallbacks that may soon be replaced by a real icon are cached for a short time only.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/peleda-app/favicons/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/peleda-app/favicons/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/peleda-app/favicons/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/peleda-app/favicons/compare/v1.5.1...v2.0.0

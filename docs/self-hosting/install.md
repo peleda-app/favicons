@@ -12,7 +12,7 @@ curl -O https://raw.githubusercontent.com/peleda-app/favicons/main/docker-compos
 docker compose up -d
 ```
 
-This uses the `catalogs` image: the server together with 39,000 ready-made icons. For a 9 MB download without them, change the tag to `latest` in both places; see [Images](#images).
+This uses the `catalogs` image: the server together with 46,000 ready-made icons. For a 9 MB download without them, change the tag to `latest` in both places; see [Images](#images).
 
 It starts `api` and an isolated `renderer` with no network, a read-only root, no capabilities and a seccomp-confined worker process per image. See [Render sandbox](../security/sandbox.md).
 
@@ -50,7 +50,7 @@ Open `http://localhost:8080/` in a browser for the Studio: look a site up, pick 
 
 `ghcr.io/peleda-app/favicons`, also on Docker Hub as `favicons/favicons`, is a `scratch` image with one static binary, running as uid 65534.
 
-- **`catalogs`** is the one to start with. It adds [17 icon catalogs](../guide/catalogs.md), already rendered: the server reads them from the image and downloads nothing for them. They take about 180 MB of disk and 10 MB of memory. To get new icons, update the image.
+- **`catalogs`** is the one to start with. It adds [19 icon catalogs](../guide/catalogs.md), already rendered: the server reads them from the image and downloads nothing for them. They take about 200 MB of disk and 10 MB of memory. To get new icons, update the image.
 - **`latest`** is the server alone, about 9 MB to download, for small machines or when icons of sites are all you need.
 
 Both take [catalogs of your own](./configuration.md#catalogs).

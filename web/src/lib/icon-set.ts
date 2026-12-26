@@ -49,6 +49,8 @@ export interface IconSetInput {
   readonly colors: CustomColors | null
   readonly name: string
   readonly folder: string
+  readonly file?: string
+  readonly own?: boolean
 }
 
 type Theme = 'light' | 'dark'
@@ -145,8 +147,18 @@ function safeDecode(part: string): string {
   }
 }
 
+const FULL = 0.95
+
 const fillsPlate = (palette: IconPalette | null, style: StudioVariant['style']): boolean =>
-  coversPlate(palette, style) || monoCutout(palette, style) !== undefined
+  coversPlate(palette, style) ||
+  monoCutout(palette, style) !== undefined ||
+  (palette?.scale ?? 0) >= FULL
+
+const glyphScale = (palette: IconPalette | null) => palette?.scale ?? GLYPH_SCALE
+
+const monoScale = (palette: IconPalette | null) => palette?.monoScale ?? glyphScale(palette)
+
+const adaptiveGlyph = (scale: number) => (scale / GLYPH_SCALE) * ADAPTIVE_GLYPH
 
 const bare = (style: StudioVariant['style']): StudioVariant => ({
   style,
@@ -255,7 +267,7 @@ function websiteFiles(input: IconSetInput): SetFile[] {
   const square: Layer = { variant: phoneVariant(variant), scale: 1 }
   const maskable =
     palette && !fillsPlate(palette, variant.style)
-      ? glyphOf(input, GLYPH_SCALE * MASKABLE_SCALE)
+      ? glyphOf(input, glyphScale(palette) * MASKABLE_SCALE)
       : square
   return [
     { path: 'favicon.ico', kind: 'ico', picture: picked, sizes: [16, 32, 48] },
@@ -319,7 +331,10 @@ function mobileFiles(input: IconSetInput): SetFile[] {
   const foreground: Picture = {
     layer: monoCutout(palette, variant.style)
       ? { variant: phoneVariant(variant), scale: ADAPTIVE_TILE }
-      : glyphOf(input, coversPlate(palette, variant.style) ? ADAPTIVE_TILE : ADAPTIVE_GLYPH),
+      : glyphOf(
+          input,
+          coversPlate(palette, variant.style) ? ADAPTIVE_TILE : adaptiveGlyph(glyphScale(palette)),
+        ),
   }
   const plated = (shape: 'rounded' | 'circle'): Picture => ({
     layer: { variant: { style: variant.style, shape, theme }, scale: 1 },
@@ -328,7 +343,11 @@ function mobileFiles(input: IconSetInput): SetFile[] {
     ['ic_launcher', plated('rounded'), 48],
     ['ic_launcher_round', plated('circle'), 48],
     ['ic_launcher_foreground', foreground, 108],
-    ['ic_launcher_monochrome', { layer: single('#000000', ADAPTIVE_GLYPH) }, 108],
+    [
+      'ic_launcher_monochrome',
+      { layer: single('#000000', adaptiveGlyph(monoScale(palette))) },
+      108,
+    ],
   ]
   if (ground.to) {
     layers.push(['ic_launcher_background', { ground, groundSpan: ADAPTIVE_TILE }, 108])
@@ -343,7 +362,7 @@ function mobileFiles(input: IconSetInput): SetFile[] {
       path: `${ios}/tinted.png`,
       kind: 'png',
       picture: {
-        layer: single('#ffffff', GLYPH_SCALE),
+        layer: single('#ffffff', monoScale(palette)),
         ground: { from: '#000000', angle: DEFAULT_ANGLE },
       },
       size: 1024,
@@ -440,12 +459,11 @@ export function setFiles(input: IconSetInput): SetFile[] {
     input,
   )
   const readme = [
-    `# ${md(iconName(input.domain))} ${titles[input.set]}`,
+    `# ${md(input.file ? input.name : iconName(input.domain))} ${titles[input.set]}`,
     '',
     ...guides[input.set](input),
     '',
-    'See `LICENSE.md` for the terms of the icon.',
-    '',
+    ...(input.own ? [] : ['See `LICENSE.md` for the terms of the icon.', '']),
   ].join('\n')
   return [...files, { path: 'README.md', kind: 'text', text: readme }]
 }

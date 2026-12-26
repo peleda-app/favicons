@@ -15,7 +15,7 @@ One URL per site, no key, no query parameters and open CORS:
 - **Vector output.** Sites that publish SVG keep their exact shapes. Bitmaps are traced, so even a 32 px `favicon.ico` scales to any size.
 - **Colours for both themes.** Every response names a badge fill, a readable text colour and a mask tint for light and dark.
 - **Badges and masks.** The server draws the icon on a plate, or returns a single-colour shape for CSS.
-- **Icons by name.** About 39,000 self-hosted apps and brands from open catalogs.
+- **Icons by name.** About 46,000 self-hosted apps, brands and symbols from open catalogs.
 - **Hardened.** Every image is decoded in a sandbox and rebuilt by an allowlist writer.
 
 Start with the [Quick start](guide/quick-start.md), or [run your own server](self-hosting/install.md).
@@ -23,6 +23,8 @@ Start with the [Quick start](guide/quick-start.md), or [run your own server](sel
 ## Guide
 
 - [Quick start](guide/quick-start.md)
+- [Get the favicon of any website](guide/get-favicon.md)
+- [Create a favicon or app icon](guide/create-icon.md)
 - [Where icons come from](guide/sources.md)
 - [Themes and palettes](guide/themes.md)
 - [Monochrome masks](guide/monochrome.md)

@@ -152,3 +152,24 @@ index_url = "https://cdn.jsdelivr.net/npm/@iconify-json/token-branded/icons.json
 base_url = "https://cdn.jsdelivr.net/npm/@iconify-json/token-branded/"
 license = "MIT"
 attribution = "https://github.com/0xa3k5/web3icons"
+
+[[catalogs]]
+id = "phosphor"
+name = "Phosphor"
+format = "iconify"
+index_url = "https://cdn.jsdelivr.net/npm/@iconify-json/ph/icons.json"
+mono_index_url = "https://cdn.jsdelivr.net/npm/@iconify-json/ph/icons.json"
+base_url = "https://cdn.jsdelivr.net/npm/@iconify-json/ph/"
+only_suffixes = ["-fill", "-duotone", "-bold"]
+license = "MIT"
+attribution = "https://phosphoricons.com"
+
+[[catalogs]]
+id = "lucide"
+name = "Lucide"
+format = "iconify"
+index_url = "https://cdn.jsdelivr.net/npm/@iconify-json/lucide/icons.json"
+mono_index_url = "https://cdn.jsdelivr.net/npm/@iconify-json/lucide/icons.json"
+base_url = "https://cdn.jsdelivr.net/npm/@iconify-json/lucide/"
+license = "ISC"
+attribution = "https://lucide.dev"

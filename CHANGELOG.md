@@ -8,7 +8,19 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 - The Studio makes a ready icon set from any variant: `favicon.ico`, SVG, PNG, a web manifest and the HTML for a website; an Xcode icon set with dark and tinted looks and Android adaptive and themed icons; `.icns`, `.ico` and PNG for desktop apps, with the settings for Tauri and Electron. Everything is made in the browser.
 - The Studio can recolour an icon: your own colour for a mono icon and your own plate, plain or a gradient, for each theme. They go into downloads, icon sets and embedded code, and into the address, so a link shows the same icon.
+- "Create icon" in the Studio: pick an icon from a set or upload your own SVG or picture, change its colours, size, place and background, and download it as an icon set for a website, phones or desktop apps. It is off by default; `FAVICONS_CREATE__ENABLED=true` turns it on. Uploaded files are cleaned in the sandbox and not stored.
+- `/llms.txt` teaches AI assistants to make an icon: they pick a symbol and colours and answer with a link to the Studio.
+- A guide to [getting the favicon of any website](https://favicons.page/docs/guide/get-favicon) from HTML, JavaScript, Python and curl.
+- The `catalogs` image has two more catalogs: Phosphor (Fill, Duotone and Bold) and Lucide.
+- `only_suffixes` for a catalog keeps only the slugs that end in one of them.
+- `favicons_create_total` counts uploaded files by result.
 - `X-Icon-Cutout` and `X-Icon-Mono-Cutout`: how a plate shows a tile with the drawing cut out of it.
+
+### Changed
+
+- `/favicon.ico` is a real icon file of 16, 32 and 48 px instead of a redirect to an SVG, so search engines and other programs that cannot read SVG show it.
+- A separate render server that cannot start a worker logs it, instead of reporting the image as broken.
+- The page and the documentation of favicons.page describe themselves better to search engines.
 
 ## [2.1.1] - 2026-12-26
 

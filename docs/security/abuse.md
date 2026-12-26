@@ -16,4 +16,13 @@ Defense in depth, cheapest first:
 7. **Negative caching.** Failures and missing icons are cached (`*_ttl_secs`) and storage misses are remembered for `cache.absent_ttl_secs`.
 8. **Generated icons** are cached in a bounded in-memory LRU.
 
+## Uploaded files
+
+`/create` takes a file only when [the operator turned it on](../self-hosting/configuration.md#creating-icons), and then:
+
+- Other websites cannot use it: `Sec-Fetch-Site` must be `same-origin`, or `Origin` must match `Host` or `server.public_url`. A script can invent these headers; the limits below are for it.
+- It has a rate limit of its own per subnet. At most 16 uploads are received at once, each within 15 seconds and `create.max_bytes`.
+- Files wait for `create.concurrency` places in the sandbox. Keep it below `render.decode_concurrency`, as by default, and one decoder is always left for the icons of websites. A place stays taken until the file is done, even when the client leaves.
+- The file goes through the same [checks](./images.md) as an icon of a website, and the answer is `no-store`. The server keeps nothing.
+
 The [k6 suite](../performance/load-testing.md) checks that honest clients keep getting real icons during an attack.

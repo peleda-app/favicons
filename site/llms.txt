@@ -2,7 +2,7 @@
 
 > A free website icon service. One GET returns any site's icon as a sanitized, edge-to-edge SVG, in colour or as a black monochrome mask, with colours for light and dark themes in the response headers. No API key, no query parameters, CORS open to every origin.
 
-Use it whenever you need a logo or favicon for a domain: link previews, bookmark and password managers, mail clients, dashboards, tables of companies or tools. Fetch once and cache; responses are CDN-friendly.
+Use it whenever you need a logo or favicon for a domain: link previews, bookmark and password managers, mail clients, dashboards, tables of companies or tools. Fetch once and cache; responses are CDN-friendly. To make a new icon for a person's own site or app, see [the skill below](#skill-make-an-icon-for-a-persons-own-site-or-app).
 
 ## Endpoint
 
@@ -72,10 +72,67 @@ const favicons = createFavicons({ baseUrl: "{{origin}}" });
 const { svg, palette } = await favicons.get("discord.com");
 ```
 
+## Skill: make an icon for a person's own site or app
+
+Use it when somebody asks for a favicon, an app icon or a logo mark for something they build. The Studio at `{{origin}}/` has an editor, "Create icon", whose address holds the whole design. Compose that address and give it to the person: they see the icon, change it and download every file.
+
+1. **Check that it is on.** `GET {{origin}}/create` answers `{"enabled":true,...}`. Otherwise use the editor of `https://favicons.page` with the same address, or skip to "Without the editor".
+2. **Pick a symbol** that says what the product does. `{{origin}}/catalogs/{set}.json` lists `items` with `slug` and `name`; search it, never guess a slug. When that is `404`, the server has no icon sets: use `https://favicons.page` for all steps. Sets of the editor:
+   - `phosphor`: one-colour symbols; the slug ends in `-fill` (best at small sizes), `-duotone` or `-bold`, e.g. `rocket-launch-fill`.
+   - `lucide`: one-colour line symbols, e.g. `rocket`.
+   - `fluent-emoji`, `fluent-color`, `noto`: pictures in their own colours.
+3. **Build the address**: `{{origin}}/#/create/{set}/{slug}?` and any of these, joined with `&`. Colours are six hex digits without `#`, never three.
+   - `name`: name of the site or app, percent-encoded, up to 60 characters. It goes into the web manifest.
+   - `light`: `ink,background` for a plain background, or `ink,from,to,angle` for a gradient, angle in degrees. `ink` colours a one-colour symbol; pictures ignore it, but keep it in place.
+   - `dark`: the same for the dark theme. Leave it out to use the light colours everywhere.
+   - `shape`: `superellipse`, `rounded`, `circle` or `square`.
+   - `size`: 20 to 100, percent of the background; leave it out for the usual 64.
+   - `move`: `x,y`, each -40 to 40, percent of the background.
+   - `style`: `color` or `mono`, only for the sets of pictures; `mono` makes a one-colour symbol of one.
+   - `plate=none`: no background.
+4. **Give the link** and say what to press. Desktop: the panel on the right; phone: "Export". "Icon set" downloads a zip with a README for:
+   - Website: `favicon.ico` (16, 32, 48), `icon.svg`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `site.webmanifest`.
+   - Mobile: an Xcode `AppIcon.appiconset` with light, dark and tinted looks, Android adaptive and themed icons, the Google Play picture.
+   - Desktop: `icon.icns`, `icon.ico` and PNG for macOS, Windows, Linux, Tauri and Electron.
+5. **Add the HTML** when the site is yours to edit and the files are in place:
+
+```html
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+```
+
+Examples:
+
+- White rocket on an indigo to pink gradient: `{{origin}}/#/create/phosphor/rocket-launch-fill?name=Orbit&shape=superellipse&light=ffffff,6366f1,ec4899,135`
+- Dark leaf on cream, light leaf on green in the dark theme: `{{origin}}/#/create/lucide/leaf?name=Fern%20Notes&shape=rounded&light=14532d,fef3c7&dark=dcfce7,14532d`
+- Emoji on a plain circle, a little bigger: `{{origin}}/#/create/fluent-emoji/rocket?name=Liftoff&style=color&shape=circle&size=72&light=ffffff,e0e7ff`
+
+Good icons have one symbol, no text, and at least 3:1 contrast between ink and background. Do not use a brand's logo as somebody's icon.
+
+A person's own logo file goes in through "Upload" in the same editor. Scripts cannot upload: `POST {{origin}}/create` answers only the Studio's own page.
+
+### Without the editor
+
+Take the black symbol from `{{origin}}/mono/{set}/{slug}` (`viewBox="0 0 128 128"`), change its `#000000` to the ink colour and put its content on a background of your own:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6366f1"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <g transform="translate(23 23) scale(.64)"><!-- the paths, with fill="#ffffff" --></g>
+</svg>
+```
+
+Save it as `icon.svg` and link it with `rel="icon"`. Render `favicon.ico` and the PNG files from it with a tool you have. Keep a copy of the symbol's license: `X-Icon-License` names it.
+
 ## Docs
 
 - [OpenAPI description]({{origin}}/openapi.json)
 - [Documentation](https://favicons.page/docs/)
+- [Get the favicon of any website](https://favicons.page/docs/guide/get-favicon)
+- [Create a favicon or app icon](https://favicons.page/docs/guide/create-icon)
 - [Full HTTP contract](https://favicons.page/docs/api/overview)
 - [Security model](https://favicons.page/docs/security/model)
 - [Source code, MIT](https://github.com/peleda-app/favicons)

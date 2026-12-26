@@ -5,7 +5,7 @@ description: Icons of self-hosted apps and brands by name.
 
 # Catalogs
 
-Catalogs serve icons by slug instead of by domain, with the same palettes, masks and badges. favicons.page carries about 39,000 of them, each response naming its license:
+Catalogs serve icons by slug instead of by domain, with the same palettes, masks and badges. favicons.page carries about 46,000 of them, each response naming its license:
 
 ```html
 <img src="https://favicons.page/color/simple-icons/github" width="32" height="32" alt="" />
@@ -19,6 +19,8 @@ Catalogs serve icons by slug instead of by domain, with the same palettes, masks
 | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Apache-2.0 |
 | [Devicon](https://devicon.dev) | MIT |
 | [theSVG](https://github.com/GLINCKER/thesvg) | per icon |
+| [Phosphor](https://phosphoricons.com): Fill, Duotone and Bold | MIT |
+| [Lucide](https://lucide.dev) | ISC |
 | [Iconify](https://github.com/iconify/icon-sets) sets such as Fluent Emoji | per set |
 
 `/catalogs.json` lists the catalogs and `/catalogs/{id}.json` their slugs. The route, statuses and index formats are in [Catalog API](../api/catalogs.md).

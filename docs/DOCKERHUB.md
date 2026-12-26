@@ -2,7 +2,7 @@
 
 # favicons
 
-**Any website's icon as a clean, safe SVG, with colours that fit every theme.** Self-hosted, with 39,000 ready-made icons included or as a 9 MB image without them.
+**Any website's icon as a clean, safe SVG, with colours that fit every theme.** Self-hosted, with 46,000 ready-made icons included or as a 9 MB image without them.
 
 | [![version](https://img.shields.io/github/v/release/peleda-app/favicons?color=ffb38a&label=version)](https://github.com/peleda-app/favicons/releases) | [![image size](https://img.shields.io/docker/image-size/favicons/favicons/latest?color=ffb38a&label=image)](https://hub.docker.com/r/favicons/favicons/tags) | ![platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-ffb38a) | [![license](https://img.shields.io/badge/license-MIT-ffb38a)](https://github.com/peleda-app/favicons/blob/main/LICENSE) | [![stars](https://img.shields.io/github/stars/peleda-app/favicons?color=ffb38a&label=stars)](https://github.com/peleda-app/favicons) |
 |---|---|---|---|---|
@@ -71,7 +71,7 @@ Every option of [config.example.toml](https://github.com/peleda-app/favicons/blo
 
 | Tag | Follows |
 |-----|---------|
-| `catalogs` | Start here: the newest release with 17 icon catalogs inside, updated when they get new icons |
+| `catalogs` | Start here: the newest release with 19 icon catalogs inside, updated when they get new icons |
 | `catalogs-<version>` | The same for one release |
 | `latest` | The newest release without catalogs, a 9 MB download |
 | `2`, `2.1`, `2.1.1` | Releases without catalogs |

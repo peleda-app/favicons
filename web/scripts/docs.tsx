@@ -10,7 +10,7 @@ import { docsUrl } from '../src/content/studio.ts'
 import { bundle, digest, fill } from './bundle.ts'
 
 const base = new URL(docsUrl).pathname
-const TITLE = 'favicons docs'
+const TITLE = 'favicons.page docs'
 const DESCRIPTION = 'The HTTP API, the JavaScript client, self-hosting and the security model'
 
 const missing: Doc = {
@@ -34,6 +34,32 @@ export function deadLinks(docs: ReadonlyMap<string, Doc>): string[] {
     }
   }
   return dead
+}
+
+const jsonLd = (value: unknown) =>
+  `<script type="application/ld+json">${JSON.stringify(value).replaceAll('<', '\\u003c')}</script>`
+
+function structuredData(page: string, doc: Doc): string {
+  const url = `${docsUrl}${page}`
+  const trail = [
+    { name: 'favicons.page', item: new URL('/', docsUrl).href },
+    { name: 'Docs', item: docsUrl },
+    ...(page ? [{ name: doc.title, item: url }] : []),
+  ]
+  return jsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'TechArticle', headline: doc.title, description: doc.description, url },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: trail.map((step, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          ...step,
+        })),
+      },
+    ],
+  })
 }
 
 export async function buildDocs(out: string): Promise<{ pages: number; css: number; js: number }> {
@@ -78,23 +104,27 @@ export async function buildDocs(out: string): Promise<{ pages: number; css: numb
     await mkdir(dirname(join(out, name)), { recursive: true })
     await Bun.write(join(out, name), body)
   }
-  const html = (page: string, doc: Doc, canonical: string, markdown: string) =>
+  const html = (page: string, doc: Doc, canonical: string, data: string, markdown: string) =>
     fill('docs/index.html', {
       title: Bun.escapeHTML(page === '' ? TITLE : `${doc.title} · ${TITLE}`),
       description: Bun.escapeHTML(doc.description),
       canonical,
+      data,
       markdown,
       css,
       js,
       html: renderToString(<DocsPage page={page} base={base} nav={nav} doc={doc} />),
     })
   for (const [page, doc] of docs) {
-    const canonical = `<link rel="canonical" href="${docsUrl}${page}">`
+    const canonical = `<link rel="canonical" href="${docsUrl}${page}"><meta property="og:url" content="${docsUrl}${page}">`
     const alternate = `<link rel="alternate" href="${base}${page || 'index'}.md" type="text/markdown" title="This page as Markdown">`
-    await write(`${page || 'index'}.html`, await html(page, doc, canonical, alternate))
+    await write(
+      `${page || 'index'}.html`,
+      await html(page, doc, canonical, structuredData(page, doc), alternate),
+    )
     await write(`${page || 'index'}.md`, plain.get(page)!)
   }
-  await write('404.html', await html('404', missing, '', ''))
+  await write('404.html', await html('404', missing, '', '', ''))
   for (const [name, body] of assets) await write(name, body)
 
   const list = [...docs].map(

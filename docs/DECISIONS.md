@@ -62,6 +62,8 @@ An override matches the exact host before the name is reduced to the registrable
 
 The icon of favicons.page is the one built-in override (`site/icon.svg`). The pages use `/color/favicons.page/superellipse` as their own favicon, so every server has to answer it at once and offline. The server would also fetch favicons.page, find that address as the site's icon, and draw its own output again.
 
+`/favicon.ico` was a redirect to that address. DuckDuckGo had no icon for favicons.page, and it and other programs expect a bitmap there, so it is a real ICO now (`site/favicon.ico`), drawn from the same icon with 16, 32 and 48 px. Its pictures are plain bitmaps, not PNG, because old readers know only those. When `site/icon.svg` changes, draw this file again.
+
 ## Self-hosted Studios are `noindex`, without a canonical link
 
 Copies of the page must not compete with favicons.page in search results. `rel="canonical"` across domains is only a signal that a search engine may overrule, and Google [advises against it for copies on other sites](https://developers.google.com/search/docs/crawling-indexing/canonicalization-troubleshooting), recommending that the copy blocks indexing. The page carries `X-Robots-Tag: noindex` and repeats it as a `robots` meta tag in case a proxy drops the header. A canonical link next to `noindex` would send two contradicting signals, so there is none. `robots.txt` keeps `/` crawlable, because a crawler has to read the page to see `noindex`.
@@ -179,3 +181,13 @@ The price is that the two lists have to agree. Whoever adds an element or attrib
 Requests to sites for their icons offer it last. With it first, npmjs.com, which is behind bot protection, refused 15 of 46 fetches; with it last, none of 52. The classical groups keep the order of the library: with `X25519` moved to the front, 3 of 20 were refused. The protection is not ours and may change, so measure again before touching the order. Little is lost: icons are public, and the name of the site is usually readable at the start of the connection anyway. A site that insists on the post-quantum exchange still gets it.
 
 The price is a longer build with more C code and a larger binary. *ring* is gone completely, because two crypto libraries in one binary would be more to audit and update.
+
+## Uploads are cleaned and handed back, not kept
+
+"Create icon" needs the server only for what the browser cannot do safely: read a hostile file and trace a bitmap. So `/create` is one request without state. It answers with the clean colour and mono SVG and the palette, and the browser draws everything else. Stored projects would need accounts, deletion, quotas and moderation, and would make every server a file host.
+
+It is off by default, because it lets strangers spend CPU time and most servers only show icons. Turned on, it has its own rate limit and its own place in front of the sandbox, so uploads cannot starve the icons of websites. Other websites cannot use it; otherwise it would become their free tracing API. It is not in `openapi.json` for the same reason: it belongs to the page and may change with it.
+
+The Studio shows the mode even when it is off, with a notice how to turn it on. A hidden mode would never be found by the people who run the server.
+
+Phosphor and Lucide were added as the sets to pick from. Phosphor Fill reads best at 16 px, Duotone and Bold give two other moods, and Lucide covers thin outlines. Tabler looks too close to Lucide to be worth another 6,000 files. The thin styles of Phosphor are left out, because they disappear in a browser tab. Catalogs of brands stay out of the mode.

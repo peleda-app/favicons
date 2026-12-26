@@ -26,7 +26,7 @@ import { CodeView } from './code-view.tsx'
 import { ChoiceRow, InspectorHint, InspectorSection } from './inspector.tsx'
 import { maskStyle } from './studio-icon.tsx'
 
-function Glyph({
+export function Glyph({
   src,
   ink,
   move,
@@ -55,7 +55,7 @@ function Glyph({
   )
 }
 
-function Scene({
+export function Scene({
   caption,
   className,
   wide = false,
@@ -80,7 +80,7 @@ function Scene({
   )
 }
 
-function Tab({
+export function Tab({
   dark = false,
   name,
   children,
@@ -108,7 +108,7 @@ function Tab({
   )
 }
 
-function HomeScreen({
+export function HomeScreen({
   caption,
   className,
   name,
@@ -130,9 +130,9 @@ function HomeScreen({
   )
 }
 
-const iosMask = 'size-12.5 overflow-hidden rounded-[22.5%]'
+export const iosMask = 'size-12.5 overflow-hidden rounded-[22.5%]'
 
-function Neighbour({ className }: { className: string }) {
+export function Neighbour({ className }: { className: string }) {
   return <span className={cn('shrink-0', className)} />
 }
 
@@ -155,6 +155,8 @@ export interface IconSetSectionProps {
   traced?: boolean
   busy?: boolean
   error?: string
+  title?: string
+  lostHint?: string
   onDownload: (input: IconSetInput) => void
 }
 
@@ -168,6 +170,8 @@ export function IconSetSection({
   traced = false,
   busy = false,
   error,
+  title,
+  lostHint,
   onDownload,
 }: IconSetSectionProps) {
   const [set, setSet] = useState<IconSet>('website')
@@ -178,8 +182,9 @@ export function IconSetSection({
   const nameId = useId()
   const folderId = useId()
 
+  const given = title?.trim() || iconName(domain)
   const typed = named.domain === domain ? named.name : iconName(domain)
-  const name = typed.trim() || iconName(domain)
+  const name = title === undefined ? typed.trim() || given : given
   const input: IconSetInput = { set, domain, variant, palette, colors, name, folder }
   const text = setCopy[set]
   const lost = lostOn(set, variant, palette)
@@ -296,21 +301,27 @@ export function IconSetSection({
         onValueChange={setSet}
         columns={3}
       />
-      <div className="grid grid-cols-2 gap-1.5">{scenes[set]()}</div>
-      {lost && <Warning>{variant.style === 'mono' ? copy.lostMono : copy.lost[lost]}</Warning>}
+      {title === undefined && <div className="grid grid-cols-2 gap-1.5">{scenes[set]()}</div>}
+      {lost && (
+        <Warning>
+          {lostHint ?? (variant.style === 'mono' ? copy.lostMono : copy.lost[lost])}
+        </Warning>
+      )}
       {traced && set !== 'website' && <Warning>{copy.traced}</Warning>}
       <InspectorHint>{text.hint}</InspectorHint>
       {set === 'website' && (
         <>
           <div className="flex min-w-0 gap-2">
-            <TextField
-              id={nameId}
-              label={copy.name}
-              value={typed}
-              maxLength={60}
-              onValueChange={(value) => setNamed({ domain, name: value })}
-              className="flex-1"
-            />
+            {title === undefined && (
+              <TextField
+                id={nameId}
+                label={copy.name}
+                value={typed}
+                maxLength={60}
+                onValueChange={(value) => setNamed({ domain, name: value })}
+                className="flex-1"
+              />
+            )}
             <TextField
               id={folderId}
               label={copy.folder}
@@ -319,7 +330,7 @@ export function IconSetSection({
               maxLength={200}
               spellCheck={false}
               onValueChange={setFolder}
-              className="w-24"
+              className={title === undefined ? 'w-24' : 'flex-1'}
             />
           </div>
           <ChoiceRow

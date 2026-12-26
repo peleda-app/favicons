@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { isCreateHash } from '../lib/create.ts'
 import { type CustomColors, parseColors, writeColors } from '../lib/custom-colors.ts'
 import { normalizeTarget } from '../lib/domain.ts'
 import { type IconStyle, isStyle, type PlateTheme, targetOf } from '../lib/icon-url.ts'
 import { isStudioShape, type StudioShape } from '../lib/studio.ts'
+import { FLUSH, type StudioSession } from './mode.ts'
 
 export interface ProbeQuery {
   readonly domain: string
@@ -109,11 +111,13 @@ export function sameQuery(a: ProbeQuery, b: ProbeQuery): boolean {
 export interface UseProbeQueryOptions {
   readonly defaults?: ProbeQuery
   readonly sync?: boolean
+  readonly session?: StudioSession
 }
 
 export function useProbeQuery({
   defaults = defaultProbeQuery,
   sync = true,
+  session,
 }: UseProbeQueryOptions = {}): readonly [ProbeQuery, (next: Partial<ProbeQuery>) => void] {
   const [query, setQuery] = useState(defaults)
   const [mounted, setMounted] = useState(false)
@@ -121,6 +125,7 @@ export function useProbeQuery({
   useEffect(() => {
     if (sync) {
       const read = () => {
+        if (isCreateHash(window.location.hash)) return
         const next = parseProbeQuery(window.location.hash, defaults)
         setQuery((current) => (sameQuery(current, next) ? current : next))
       }
@@ -140,8 +145,10 @@ export function useProbeQuery({
   useEffect(() => {
     if (!sync || !mounted) return undefined
     const nextHash = writeProbeQuery(query, defaults)
+    if (session) session.hashes.sites = nextHash
     const write = () => {
       const { pathname, search, hash } = window.location
+      if (isCreateHash(hash)) return
       if (nextHash !== hash)
         window.history.replaceState(window.history.state, '', `${pathname}${search}${nextHash}`)
     }
@@ -150,8 +157,12 @@ export function useProbeQuery({
       return undefined
     }
     const timer = setTimeout(write, COLORS_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [sync, mounted, query, defaults])
+    window.addEventListener(FLUSH, write)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener(FLUSH, write)
+    }
+  }, [sync, mounted, query, defaults, session])
 
   const update = useCallback((next: Partial<ProbeQuery>) => {
     setQuery((current) => {

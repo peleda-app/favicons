@@ -94,6 +94,7 @@ fn definition(cfg: &SlugCatalog) -> String {
         &cfg.license,
         &cfg.licenses,
         &cfg.attribution,
+        &cfg.only_suffixes,
     );
     blake3::hash(format!("{parts:?}").as_bytes()).to_hex()[..20].to_string()
 }
@@ -191,6 +192,16 @@ mod tests {
         let ids = load(&seed).iter().map(|b| b.id().to_string()).collect();
         std::fs::remove_dir_all(seed).unwrap();
         ids
+    }
+
+    #[test]
+    fn other_suffixes_are_another_catalog() {
+        let cfg = crate::slugs::tests::cfg();
+        let bold = SlugCatalog {
+            only_suffixes: vec!["-bold".into()],
+            ..cfg.clone()
+        };
+        assert_ne!(definition(&cfg), definition(&bold));
     }
 
     #[test]

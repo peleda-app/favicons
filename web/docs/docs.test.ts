@@ -135,7 +135,9 @@ test('the build has everything the server needs', async () => {
     for (const name of html) {
       const text = await Bun.file(join(out, name)).text()
       expect(text.match(/<h1/g)).toHaveLength(1)
-      expect(text).not.toMatch(/<script(?! type="module" src="\/docs\/assets\/)/)
+      expect(text).not.toMatch(
+        /<script(?! type="(?:module" src="\/docs\/assets\/|application\/ld\+json"))/,
+      )
       expect(text).not.toContain('="undefined"')
       for (const [, asset] of text.matchAll(/(?:src|href)="\/docs\/(assets\/[^"]+)"/g)) {
         expect(files).toContain(asset!)
@@ -181,7 +183,15 @@ test('the build has everything the server needs', async () => {
     const home = await Bun.file(join(out, 'index.html')).text()
     expect(home).toContain('<link rel="canonical" href="https://favicons.page/docs/">')
     expect(home).toContain('<link rel="alternate" href="/docs/index.md" type="text/markdown"')
-    expect(await Bun.file(join(out, '404.html')).text()).not.toContain('canonical')
+    const notFound = await Bun.file(join(out, '404.html')).text()
+    expect(notFound).not.toContain('canonical')
+    expect(notFound).not.toContain('ld+json')
+    const guide = await Bun.file(join(out, 'guide/get-favicon.html')).text()
+    const url = 'https://favicons.page/docs/guide/get-favicon'
+    expect(guide).toContain(`<meta property="og:url" content="${url}">`)
+    const data = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(guide)![1]!)
+    expect(data['@graph'][0]).toMatchObject({ '@type': 'TechArticle', url })
+    expect(data['@graph'][1].itemListElement.at(-1)).toMatchObject({ position: 3, item: url })
     const list = await Bun.file(join(out, 'llms.txt')).text()
     for (const [, path] of list.matchAll(/favicons\.page\/docs\/([^)]+\.md)/g)) {
       expect(files).toContain(path!)

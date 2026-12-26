@@ -112,7 +112,7 @@ export async function buildIconSet(
         size,
       ),
     )
-  const root = setRoot(domain, set)
+  const root = setRoot(input.file ?? domain, set)
   const entries: ZipEntry[] = []
   const add = (path: string, data: Uint8Array) => entries.push({ name: `${root}/${path}`, data })
   const text = async (path: string, value: string) => {
@@ -139,8 +139,10 @@ export async function buildIconSet(
       add(file.path, icnsFile(images))
     }
   }
-  const catalog = await catalogSummary(origin, domain, fetch)
-  await text('LICENSE.md', bundleLicense({ domain, license: color.meta.license, catalog }))
+  if (!input.own) {
+    const catalog = await catalogSummary(origin, domain, fetch)
+    await text('LICENSE.md', bundleLicense({ domain, license: color.meta.license, catalog }))
+  }
   return zipArchive(entries, {
     year: now.getUTCFullYear(),
     month: now.getUTCMonth() + 1,

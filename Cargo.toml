@@ -16,6 +16,7 @@ include = [
   "/src/**/*.rs",
   "/site/icon.svg",
   "/site/icon-mono.svg",
+  "/site/favicon.ico",
   "/site/moved.html",
   "/site/robots.txt",
   "/site/llms.txt",

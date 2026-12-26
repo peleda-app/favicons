@@ -67,7 +67,11 @@ const server = Bun.serve({
       const file = await docsFile(pathname.slice('/docs/'.length))
       return file ?? new Response(Bun.file(`${dist}/docs/404.html`), { status: 404 })
     }
-    const answer = await fetch(`${api}${pathname}${search}`)
+    const answer = await fetch(`${api}${pathname}${search}`, {
+      method: request.method,
+      headers: request.method === 'POST' ? { origin: new URL(api).origin } : {},
+      body: request.method === 'POST' ? await request.arrayBuffer() : undefined,
+    })
     const headers = new Headers(answer.headers)
     headers.delete('content-encoding')
     headers.delete('content-length')

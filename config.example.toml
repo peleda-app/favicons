@@ -96,6 +96,17 @@ allow_http = false            # plain http:// at all
 allowed_ports = [443]         # e.g. [80, 443] together with allow_http = true
 allow_ip_hosts = false        # links or redirects to https://203.0.113.7/; public addresses only even when true
 
+[create]
+# "Create icon" in the Studio: makes an icon for your own site or app from an
+# icon set or an uploaded file. Files are cleaned in the sandbox and not stored.
+enabled = false
+max_bytes = 1048576
+# Uploads per client subnet, and how many may come at once.
+per_minute = 20
+burst = 10
+# Files in the sandbox at the same time, at most render.decode_concurrency.
+concurrency = 1
+
 [render]
 # process  each image is decoded in a fresh seccomp-confined child process (default)
 # socket   send images to `favicons render-server` (e.g. a container with no network)

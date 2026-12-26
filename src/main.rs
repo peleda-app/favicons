@@ -8,6 +8,7 @@ mod catalog;
 mod catalogs;
 mod config;
 mod contract;
+mod create;
 mod discover;
 mod disk;
 mod dns;

@@ -200,8 +200,11 @@ function gradient(id: string, fill: Fill): string {
 
 type Ids = ReturnType<typeof plateIds>
 
+const clipPath = (ids: Ids, path: string) =>
+  `<clipPath id="${ids.clip}"><path d="${path}"/></clipPath>`
+
 function holes(ids: Ids, glyph: string, path: string): string {
-  return `<clipPath id="${ids.clip}"><path d="${path}"/></clipPath><mask id="${ids.mask}" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0h128v128H0Z"/>${glyph}</mask>`
+  return `${clipPath(ids, path)}<mask id="${ids.mask}" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0h128v128H0Z"/>${glyph}</mask>`
 }
 
 function windowSvg(ids: Ids, { scale, window, round }: IconCutout, ink: string): string {
@@ -228,25 +231,30 @@ export function customSvg(
   const cut = monoCutout(palette, style)
   const glyph = glyphSvg(bare, {
     id: ids.glyph,
-    scale: cut?.scale ?? GLYPH_SCALE,
+    scale: cut?.scale ?? palette?.scale ?? GLYPH_SCALE,
     move: cut ? undefined : offsetOf(palette, style),
     tint: style === 'mono' && !cut ? { light: first.ink, dark: second?.ink } : undefined,
   })
   if (!glyph) return null
   const path = platePath(shape)
+  const clip = palette?.scale !== undefined ? 'clip' : ''
   const dark = second
     ? `<style>@media (prefers-color-scheme:dark){.${ids.plate}{fill:${paint(ids.dark, second.plate)}}${cut ? `.${ids.window}{fill:${second.ink}}` : ''}}</style>`
     : ''
-  const defs = `${gradient(ids.light, first.plate)}${second ? gradient(ids.dark, second.plate) : ''}${cut ? holes(ids, glyph, path) : ''}`
-  const icon = cut ? windowSvg(ids, cut, first.ink) : glyph
+  const defs = `${gradient(ids.light, first.plate)}${second ? gradient(ids.dark, second.plate) : ''}${cut ? holes(ids, glyph, path) : clip && clipPath(ids, path)}`
+  const icon = cut
+    ? windowSvg(ids, cut, first.ink)
+    : clip
+      ? `<g clip-path="url(#${ids.clip})">${glyph}</g>`
+      : glyph
   return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">${dark}${defs && `<defs>${defs}</defs>`}<path class="${ids.plate}" fill="${paint(ids.light, first.plate)}" d="${path}"/>${icon}</svg>`
 }
 
 const COLOR = '[0-9a-f]{6}'
 const SCHEME = new RegExp(`^(${COLOR})?(?:,(${COLOR})(?:,(${COLOR}),(\\d{1,3}))?)?$`)
 
-function readScheme(value: string | null): SchemeColors {
-  const [, ink, from, to, angle] = SCHEME.exec(value ?? '') ?? []
+export function readScheme(value: string | null): SchemeColors {
+  const [, ink, from, to, angle] = SCHEME.exec(value?.toLowerCase() ?? '') ?? []
   return {
     ...(ink ? { ink: `#${ink}` } : {}),
     ...(from
@@ -261,7 +269,7 @@ function readScheme(value: string | null): SchemeColors {
   }
 }
 
-function writeScheme({ ink, plate }: SchemeColors): string {
+export function writeScheme({ ink, plate }: SchemeColors): string {
   const parts = [ink ?? '', ...(plate ? fillEnds(plate) : []), ...(plate?.to ? [plate.angle] : [])]
   return parts.join(',').replaceAll('#', '')
 }

@@ -27,7 +27,7 @@ import type { StudioVariant } from '../lib/studio.ts'
 import { Button, cn, focusRing, IconButton } from '../ui/kit.tsx'
 import { ChoiceRow, ContrastLine, InspectorHint, InspectorSection } from './inspector.tsx'
 
-function ColorField({
+export function ColorField({
   label,
   value,
   disabled,
@@ -35,7 +35,7 @@ function ColorField({
 }: {
   label: string
   value: string
-  disabled: boolean
+  disabled?: boolean
   onChange: (value: string) => void
 }) {
   const [draft, setDraft] = useState(value)
@@ -76,7 +76,7 @@ function ColorField({
   )
 }
 
-function Row({ label, children }: { label?: string; children: ReactNode }) {
+export function Row({ label, children }: { label?: string; children: ReactNode }) {
   return (
     <div className="flex min-h-7 min-w-0 items-center gap-2.5">
       <span aria-hidden="true" className="w-11 shrink-0 text-xs text-fg-subtle">
@@ -84,6 +84,88 @@ function Row({ label, children }: { label?: string; children: ReactNode }) {
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-1">{children}</span>
     </div>
+  )
+}
+
+export interface PlateFieldsProps {
+  plate: Fill
+  disabled?: boolean
+  onFill: (next: Partial<Fill>) => void
+  onReady: (fill: Fill) => void
+}
+
+export function fillKind(plate: Fill, value: string): Partial<Fill> | null {
+  if ((value === 'gradient') === Boolean(plate.to)) return null
+  return { to: value === 'gradient' ? secondColor(plate.from) : undefined }
+}
+
+export function PlateFields({ plate, disabled = false, onFill, onReady }: PlateFieldsProps) {
+  return (
+    <>
+      <Row>
+        <ColorField
+          label={plate.to ? copy.from : copy.plateColor}
+          value={plate.from}
+          disabled={disabled}
+          onChange={(from) => onFill({ from })}
+        />
+        {plate.to && (
+          <>
+            <IconButton
+              size="xs"
+              label={copy.swap}
+              onClick={() => onFill({ from: plate.to, to: plate.from })}
+            >
+              <ArrowLeftRightIcon aria-hidden="true" />
+            </IconButton>
+            <ColorField
+              label={copy.to}
+              value={plate.to}
+              disabled={disabled}
+              onChange={(to) => onFill({ to })}
+            />
+          </>
+        )}
+      </Row>
+      {plate.to && (
+        <>
+          <Row label={copy.angle}>
+            <input
+              type="range"
+              min={0}
+              max={360 - ANGLE_STEP}
+              step={ANGLE_STEP}
+              value={plate.angle}
+              aria-label={copy.angle}
+              aria-valuetext={`${plate.angle}°`}
+              onInput={(event) => onFill({ angle: Number(event.currentTarget.value) })}
+              className={cn('min-w-0 flex-1 rounded-xs accent-fg-muted', focusRing)}
+            />
+            <span
+              aria-hidden="true"
+              className="w-9 text-end font-mono text-2xs text-fg-muted tabular-nums"
+            >
+              {plate.angle}°
+            </span>
+          </Row>
+          <div role="group" aria-label={copy.ready} className="grid grid-cols-8 gap-1.5">
+            {readyGradients.map(([from, to]) => {
+              const next = { from, to, angle: plate.angle }
+              return (
+                <button
+                  key={from}
+                  type="button"
+                  aria-label={`${from} – ${to}`}
+                  onClick={() => onReady(next)}
+                  style={{ background: fillCss(next) }}
+                  className={cn('aspect-square rounded-md border border-border-strong', focusRing)}
+                />
+              )
+            })}
+          </div>
+        </>
+      )}
+    </>
   )
 }
 
@@ -153,79 +235,17 @@ export function ColorsSection({ variant, palette, colors, onChange }: ColorsSect
               value={plate.to ? 'gradient' : 'solid'}
               disabled={disabled}
               onValueChange={(value) => {
-                if ((value === 'gradient') === Boolean(plate.to)) return
-                fill({ to: value === 'gradient' ? secondColor(plate.from) : undefined })
+                const next = fillKind(plate, value)
+                if (next) fill(next)
               }}
             />
           </Row>
-          <Row>
-            <ColorField
-              label={plate.to ? copy.from : copy.plateColor}
-              value={plate.from}
-              disabled={disabled}
-              onChange={(from) => fill({ from })}
-            />
-            {plate.to && (
-              <>
-                <IconButton
-                  size="xs"
-                  label={copy.swap}
-                  onClick={() => fill({ from: plate.to, to: plate.from })}
-                >
-                  <ArrowLeftRightIcon aria-hidden="true" />
-                </IconButton>
-                <ColorField
-                  label={copy.to}
-                  value={plate.to}
-                  disabled={disabled}
-                  onChange={(to) => fill({ to })}
-                />
-              </>
-            )}
-          </Row>
-          {plate.to && (
-            <>
-              <Row label={copy.angle}>
-                <input
-                  type="range"
-                  min={0}
-                  max={360 - ANGLE_STEP}
-                  step={ANGLE_STEP}
-                  value={plate.angle}
-                  aria-label={copy.angle}
-                  aria-valuetext={`${plate.angle}°`}
-                  onInput={(event) => fill({ angle: Number(event.currentTarget.value) })}
-                  className={cn('min-w-0 flex-1 rounded-xs accent-fg-muted', focusRing)}
-                />
-                <span
-                  aria-hidden="true"
-                  className="w-9 text-end font-mono text-2xs text-fg-muted tabular-nums"
-                >
-                  {plate.angle}°
-                </span>
-              </Row>
-              <div role="group" aria-label={copy.ready} className="grid grid-cols-8 gap-1.5">
-                {readyGradients.map(([from, to]) => {
-                  const next = { from, to, angle: plate.angle }
-                  return (
-                    <button
-                      key={from}
-                      type="button"
-                      aria-label={`${from} – ${to}`}
-                      onClick={() =>
-                        change({ plate: next, ...(mono ? { ink: inkFor(next) } : {}) })
-                      }
-                      style={{ background: fillCss(next) }}
-                      className={cn(
-                        'aspect-square rounded-md border border-border-strong',
-                        focusRing,
-                      )}
-                    />
-                  )
-                })}
-              </div>
-            </>
-          )}
+          <PlateFields
+            plate={plate}
+            disabled={disabled}
+            onFill={fill}
+            onReady={(next) => change({ plate: next, ...(mono ? { ink: inkFor(next) } : {}) })}
+          />
         </>
       )}
       {ratio !== null && (

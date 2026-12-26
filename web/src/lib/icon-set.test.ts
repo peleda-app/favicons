@@ -320,3 +320,27 @@ describe('warning', () => {
     expect(lostOn('desktop', mono, github)).toBe('dark')
   })
 })
+
+describe('an icon made in the editor', () => {
+  const made = (scale: number, set: IconSetInput['set']) =>
+    setFiles(
+      input({ set, palette: { ...palette, scale }, file: 'orbit', own: true, name: 'Orbit' }),
+    )
+
+  test('keeps its size on every surface', () => {
+    expect(layerOf(made(0.32, 'website'), 'icon-maskable-512.png').scale).toBeCloseTo(0.2816)
+    const adaptive = 'android/res/mipmap-mdpi/ic_launcher_foreground.png'
+    expect(layerOf(made(0.32, 'mobile'), adaptive).scale).toBeCloseTo(0.215)
+    expect(layerOf(made(0.32, 'mobile'), 'ios/AppIcon.appiconset/tinted.png').scale).toBe(0.32)
+  })
+
+  test('fills the maskable picture when it fills the plate', () => {
+    expect(layerOf(made(1, 'website'), 'icon-maskable-512.png').variant.shape).toBe('square')
+  })
+
+  test('is called by its name and has no licence when it is yours', () => {
+    const readme = content(made(0.64, 'website'), 'README.md')
+    expect(readme).toStartWith('# Orbit website icons')
+    expect(readme).not.toContain('LICENSE.md')
+  })
+})

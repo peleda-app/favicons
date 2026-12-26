@@ -37,13 +37,13 @@ On favicons.page the sponsor link goes through `https://stats.favicons.page/favi
 ## The self-hosted page
 
 - It only ever talks to the server it came from. A test fails on any other origin, and the content security policy blocks it.
-- `scripts/build.ts` fails when the page grows over 64 KB of brotli.
+- `scripts/build.ts` fails when the page grows over 76 KB of brotli.
 - `src/reset.css` replaces Tailwind's preflight and covers only the elements the pages use; a test fails when a component brings one it does not cover. The bundle also drops Tailwind's `@property` fallback, which only browsers too old for the page need.
 - The build inlines the script and writes its SHA-256 next to it, which the server puts into the policy instead of `'unsafe-inline'`.
 
 ## favicons.page
 
-- The page is one prerendered file: styles in the head, the script at the end of the body, no preloads. The icon comes from the API, like any other. `scripts/site.tsx` fails when it grows over 72 KB of brotli.
+- The page is one prerendered file: styles in the head, the script at the end of the body, no preloads. The icon comes from the API, like any other. `scripts/site.tsx` fails when it grows over 84 KB of brotli.
 - The first render patches the prerendered elements in place, so it must not depend on the address, storage or random values; those are read in effects.
 - The server serves the build at `/` when `server.site_dir` points at `dist-site/`. Its policy allows the inline script by hash, and requests and pictures from the server itself and stats.favicons.page only.
 - The served count and the stars both come from `https://stats.favicons.page/favicons/stats.json`, asked for once and again every 10 minutes while the tab is visible. On an error or an unknown `version` the page shows no numbers: the counter and the star count are left out. The strip of icons above the number reuses pictures the list has already loaded.
@@ -88,6 +88,17 @@ The "Icon set" section above Export makes a ready set of files from the selected
 - The App Store refuses icons with an alpha channel, and `canvas.toBlob` always writes one, so pictures with a background are written as RGB by `opaquePng`.
 - Some brands have a white dark plate. Their dark iPhone icon and dark `theme-color` come from the mono plate.
 - An automatic theme stays automatic only in `icon.svg`; pictures use the light plate.
+
+## Create icon
+
+The switch in the header opens the second mode, `src/create.tsx`. It asks `GET /create` first; when the server has the mode off, or is too old to know it, a notice says how to turn it on.
+
+- A project (`src/lib/create.ts`) is an icon, its colours for both themes, the plate, a size and a place in percent of the plate. Without a size or place the icon sits where the server would put it. Dark follows light until it is changed.
+- Everything is drawn in the browser by `customSvg`, so the canvas and the files are the same picture. `IconPalette.scale` is the size a person picked; the maskable and adaptive pictures shrink with it. One-colour layers use `monoScale`, so an icon that fills the plate keeps its margins there.
+- An icon from a set is kept whole in the address (`#/create/phosphor/rocket-launch-fill?…`). An uploaded one is not, so its address is just `#/create`; it has a `localStorage` entry of its own, which only another upload or "Remove" replaces.
+- An upload is served to the download code from memory under `/color/upload` and `/mono/upload` (`uploadFetcher`), so the icon sets need no second path.
+- The browser redraws what the server would refuse: pictures over 1024 px or `max_bytes`, SVG over 256 KiB, and formats only the browser knows. JPEG is always redrawn, because the server ignores its rotation.
+- Sets of brand logos are not offered: a logo of somebody else is not an icon for your app.
 
 ## Export
 

@@ -19,7 +19,7 @@ console.log(
   `site: ${kb(html.length)} html (js ${kb(js.length)}, css ${kb(css.length)}), ${kb(size)} brotli`,
 )
 
-const LIMIT = 72 * 1024
+const LIMIT = 84 * 1024
 if (size > LIMIT) throw new Error(`the page is over ${kb(LIMIT)} of brotli`)
 
 const docs = await buildDocs(`${out}/docs`)

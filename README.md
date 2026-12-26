@@ -101,6 +101,14 @@ import { Favicon } from "favicons.page/react";
 <Favicon domain="github.com" mono size="1em" />  {/* a mask in the text colour */}
 ```
 
+## Make your own icon
+
+The Studio is a favicon and app icon generator too: pick a symbol from Phosphor, Lucide or an emoji set,
+or upload your own file, set the colours and download the files for a website, iOS, Android, macOS, Windows and Linux.
+[Try it](https://favicons.page/#/create), or [read how](docs/guide/create-icon.md). On your own server it is off until you turn it on.
+
+![The icon editor: a white rocket on a gradient, with previews of a browser tab, a phone and a dock](docs/brand/create-icon.png)
+
 ## Why favicons
 
 - **Vector, always.** Sites that ship SVG keep their exact shapes. Bitmaps are
@@ -129,14 +137,14 @@ import { Favicon } from "favicons.page/react";
 | Format | SVG, any size | PNG, up to 256 px | ICO |
 | Colours for light and dark themes | yes, in headers and ready-made badges | no | no |
 | Monochrome mask | yes | no | no |
-| Icons by app name | about 39,000 | no | no |
+| Icons by app name | about 46,000 | no | no |
 | Self-hostable, open source | yes, MIT | no | no |
 | Unknown site | unique identicon, `X-Icon-Fallback-Reason` says why | `404` and a generic globe | `404` and a generic image |
 
 ## Self-hosted apps by name
 
 Catalogs serve icons by slug, with the same palettes, masks and plates.
-favicons.page carries about 39,000 of them: [Simple Icons](https://simpleicons.org),
+favicons.page carries about 46,000 of them: [Simple Icons](https://simpleicons.org),
 [selfh.st](https://selfh.st/icons/), [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons),
 [Devicon](https://devicon.dev), [theSVG](https://github.com/GLINCKER/thesvg) and a dozen emoji and
 icon sets, each response naming its license:
@@ -170,7 +178,7 @@ Then open `http://localhost:8080/` for the Studio, which writes the code with yo
 Two containers from one image: the API, and a renderer with no network, a
 read-only root and no capabilities. Pick the tag, on GHCR or as `favicons/favicons` on Docker Hub:
 
-- `catalogs`, the default here: 39,000 ready-made icons from 17 catalogs are inside, about 180 MB. A new image brings the new ones.
+- `catalogs`, the default here: 46,000 ready-made icons from 19 catalogs are inside, about 200 MB. A new image brings the new ones.
 - `latest`: the same server without catalogs, a 9 MB download.
 
 Release binaries are on [GitHub Releases](https://github.com/peleda-app/favicons/releases),

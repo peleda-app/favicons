@@ -1,5 +1,5 @@
 import { ShieldCheckIcon, ZapIcon } from 'lucide-react'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
 import { ColorsSection } from './blocks/colors-section.tsx'
@@ -39,6 +39,7 @@ import {
   VariantTile,
 } from './blocks/variant-grid.tsx'
 import { MarqueeArt, MarqueeRow, WelcomeDialog } from './blocks/welcome-dialog.tsx'
+import { createCopy, type Mode, modes } from './content/create.ts'
 import { iconSetCopy } from './content/icon-set.ts'
 import { layerGroups, marqueeDomains } from './content/layers.ts'
 import {
@@ -56,11 +57,13 @@ import {
   welcomeCopy,
   welcomeSlides,
 } from './content/studio.ts'
+import { CreateStudio } from './create.tsx'
 import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import { useDownload, useWebpSupport } from './data/download.ts'
 import { buildIconSet } from './data/icon-set.ts'
 import { useMarquee } from './data/marquee.ts'
+import { type StudioSession, useMode } from './data/mode.ts'
 import { useOnboarding } from './data/onboarding.ts'
 import { type Fetcher, svgDataUri, useProbe } from './data/probe.ts'
 import { useProbeQuery } from './data/query.ts'
@@ -109,7 +112,7 @@ import {
   tintOf,
   tintOn,
 } from './lib/studio.ts'
-import { cn } from './ui/kit.tsx'
+import { cn, SegmentedControl, SegmentedControlItem } from './ui/kit.tsx'
 
 const groups = variantGroups()
 
@@ -159,7 +162,59 @@ const defaultFooter = (
   />
 )
 
-export function Studio({
+function ModeSwitch({
+  mode,
+  onChange,
+  session,
+}: {
+  mode: Mode
+  onChange: (mode: Mode) => void
+  session: StudioSession
+}) {
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (session.switched && document.activeElement === document.body)
+      bar.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+  }, [session])
+  return (
+    <div ref={bar} className="flex shrink-0">
+      <SegmentedControl
+        data-slot="mode-switch"
+        aria-label={createCopy.mode}
+        value={mode}
+        onValueChange={(next) => onChange(next === 'create' ? 'create' : 'sites')}
+        className="flex shrink-0"
+      >
+        {modes.map(({ value, label }) => (
+          <SegmentedControlItem key={value} value={value}>
+            {label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </div>
+  )
+}
+
+export function Studio(props: StudioProps) {
+  const [mode, setMode, session] = useMode()
+  const modeSwitch = <ModeSwitch mode={mode} onChange={setMode} session={session} />
+  if (mode === 'sites') return <SiteStudio {...props} modeSwitch={modeSwitch} session={session} />
+  const { origin, fetch, homeHref, links = defaultLinks, catalogsOffer } = props
+  return (
+    <CreateStudio
+      origin={origin}
+      fetch={fetch}
+      homeHref={homeHref}
+      links={links}
+      catalogsOffer={catalogsOffer}
+      modeSwitch={modeSwitch}
+      session={session}
+      onBack={() => setMode('sites')}
+    />
+  )
+}
+
+function SiteStudio({
   origin,
   fetch,
   homeHref,
@@ -168,9 +223,11 @@ export function Studio({
   footer = defaultFooter,
   inspectorFooter,
   catalogsOffer,
-}: StudioProps) {
+  modeSwitch,
+  session,
+}: StudioProps & { modeSwitch: ReactNode; session: StudioSession }) {
   const host = new URL(origin).host
-  const [query, update] = useProbeQuery()
+  const [query, update] = useProbeQuery({ session })
   const variant = canonicalVariant({ style: query.style, shape: query.shape, theme: query.theme })
   const probe = useProbe({ origin, domain: query.domain, variant: apiVariant(variant), fetch })
   const catalogs = useCatalogList({ origin, fetch })
@@ -293,6 +350,7 @@ export function Studio({
       <div className="relative isolate flex min-h-dvh flex-col bg-bg font-sans text-base text-fg lg:h-dvh lg:overflow-hidden">
         <StudioBar>
           <StudioBrand homeHref={homeHref} />
+          {modeSwitch}
           <QueryField
             prefix={`GET ${origin}/${variant.style}/`}
             value={query.domain}

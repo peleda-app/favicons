@@ -27,6 +27,8 @@ export interface IconPalette {
   readonly fill?: PaletteFill
   readonly offset?: IconOffset
   readonly monoOffset?: IconOffset
+  readonly scale?: number
+  readonly monoScale?: number
   readonly cutout?: IconCutout
   readonly monoCutout?: IconCutout
   readonly accent?: string

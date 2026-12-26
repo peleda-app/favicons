@@ -58,6 +58,13 @@ pub struct App {
     pub started_at: u64,
     decode_slots: Arc<Semaphore>,
     pub request_slots: Arc<Semaphore>,
+    pub create: crate::create::Create,
+}
+
+pub struct Made {
+    pub color: Vector,
+    pub mono: String,
+    pub palette: Palette,
 }
 
 enum Parent {
@@ -148,6 +155,7 @@ impl App {
                 .build(),
             decode_slots: Arc::new(Semaphore::new(cfg.render.decode_concurrency)),
             request_slots: Arc::new(Semaphore::new(cfg.server.max_concurrent_requests)),
+            create: crate::create::Create::new(&cfg.create),
             client,
             list_client,
             cfg,
@@ -206,6 +214,36 @@ impl App {
     async fn decode_slot(&self) -> anyhow::Result<tokio::sync::OwnedSemaphorePermit> {
         let _timer = self.stats.stage(Stage::DecodeWait);
         Ok(self.decode_slots.clone().acquire_owned().await?)
+    }
+
+    pub async fn create_icon(&self, image: Vec<u8>) -> anyhow::Result<Made> {
+        let color = {
+            let _permit = self.decode_slot().await?;
+            self.renderer.render(&self.cfg.render, image).await?
+        };
+        let palette = {
+            let _permit = self.decode_slot().await?;
+            self.renderer.analyze(&self.cfg.render, &color.svg).await?
+        };
+        let drawn = color.svg.clone().into_bytes();
+        let mono = match crate::sandbox::accepted(self.mono_job(MonoSource::Derived, drawn).await)?
+        {
+            Some(mono) => mono.svg,
+            None => color.svg.clone(),
+        };
+        let own = {
+            let _permit = self.decode_slot().await?;
+            crate::sandbox::accepted(self.renderer.analyze(&self.cfg.render, &mono).await)?
+        };
+        let palette = match own {
+            Some(own) => palette.with_mono(&own),
+            None => palette,
+        };
+        Ok(Made {
+            color,
+            mono,
+            palette,
+        })
     }
 
     async fn palette_of(&self, images: &[(Slot, Vec<u8>)]) -> Option<Palette> {

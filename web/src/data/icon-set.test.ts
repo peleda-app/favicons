@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { CustomColors } from '../lib/custom-colors.ts'
 import type { IconPalette } from '../lib/icon-meta.ts'
-import type { IconSet } from '../lib/icon-set.ts'
+import type { IconSet, IconSetInput } from '../lib/icon-set.ts'
 import { buildIconSet, type Drawing } from './icon-set.ts'
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>'
@@ -23,7 +23,11 @@ function names(archive: Uint8Array): string[] {
   return out
 }
 
-async function build(set: IconSet, colors: CustomColors | null = null) {
+async function build(
+  set: IconSet,
+  colors: CustomColors | null = null,
+  more: Partial<IconSetInput> = {},
+) {
   const requests: string[] = []
   const drawings: (Drawing & { size: number })[] = []
   const archive = await buildIconSet(
@@ -35,6 +39,7 @@ async function build(set: IconSet, colors: CustomColors | null = null) {
       colors,
       name: 'Discord',
       folder: '/',
+      ...more,
     },
     {
       origin: 'https://icons.example',
@@ -100,5 +105,11 @@ describe('buildIconSet', () => {
     })
     expect(drawings.every(({ glyph }) => glyph?.svg.includes('stop-color="#ec4899"'))).toBe(true)
     expect(new Set(requests)).toEqual(new Set(['https://icons.example/color/discord.com']))
+  })
+
+  test('an uploaded icon is packed under its name without a licence', async () => {
+    const { files } = await build('website', null, { file: 'orbit', own: true })
+    expect(files).toContain('orbit-website/icon.svg')
+    expect(files.join()).not.toContain('LICENSE')
   })
 })

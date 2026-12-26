@@ -29,6 +29,7 @@ export interface VariantSource {
   readonly variant: StudioVariant
   readonly palette?: IconPalette | null
   readonly colors?: CustomColors | null
+  readonly file?: string
 }
 
 export async function variantSvg(
@@ -334,14 +335,18 @@ export function useDownload({
     ) =>
       run(async () => {
         if (format === 'svg') {
-          const name = fileName(source.domain, canonicalVariant(source.variant), 'svg')
+          const name = fileName(
+            source.file ?? source.domain,
+            canonicalVariant(source.variant),
+            'svg',
+          )
           save(
             new Blob([await variantSvg(source, { origin, fetch })], { type: 'image/svg+xml' }),
             name,
           )
           return
         }
-        const items = rasterDownloadPlan(source.domain, source.variant, format, size)
+        const items = rasterDownloadPlan(source.file ?? source.domain, source.variant, format, size)
         for (const item of items) {
           const svg = await variantSvg(
             { ...source, variant: item.variant },

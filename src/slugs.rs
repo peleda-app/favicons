@@ -279,6 +279,13 @@ impl Catalog {
         })
     }
 
+    fn keep_wanted(&self, items: &mut HashMap<String, Item>) {
+        let wanted = &self.cfg.only_suffixes;
+        if !wanted.is_empty() {
+            items.retain(|slug, _| wanted.iter().any(|end| slug.ends_with(end.as_str())));
+        }
+    }
+
     pub async fn reload(self: &Arc<Self>, client: &HttpClient) {
         let id = self.cfg.id.as_str();
         let max = self.cfg.max_index_bytes;
@@ -291,7 +298,8 @@ impl Catalog {
         };
         let catalog = self.clone();
         let parsed = blocking(move || {
-            let items = parse_index(catalog.cfg.format, &json, &catalog.cfg.licenses)?;
+            let mut items = parse_index(catalog.cfg.format, &json, &catalog.cfg.licenses)?;
+            catalog.keep_wanted(&mut items);
             anyhow::ensure!(!items.is_empty(), "the index is empty");
             Ok(items)
         });
@@ -335,7 +343,8 @@ impl Catalog {
 
     #[cfg(test)]
     pub fn load(&self, json: &[u8]) {
-        let items = parse_index(self.cfg.format, json, &self.cfg.licenses).unwrap();
+        let mut items = parse_index(self.cfg.format, json, &self.cfg.licenses).unwrap();
+        self.keep_wanted(&mut items);
         let listing = self.render_listing(items.values());
         *self.index.write().unwrap() = Arc::new(Index { items, listing });
     }
@@ -789,6 +798,7 @@ pub mod tests {
             base_url: "https://cdn.example/selfhst/".into(),
             license: "CC-BY-4.0".into(),
             licenses: vec![],
+            only_suffixes: Vec::new(),
             attribution: Some("https://selfh.st/icons/".into()),
             reload_secs: 86_400,
             max_index_bytes: 1 << 20,
@@ -814,6 +824,20 @@ pub mod tests {
         .unwrap();
         c.load(json.as_bytes());
         c
+    }
+
+    #[test]
+    fn keeps_only_the_wanted_styles_of_a_set() {
+        let set = r#"{"icons":{"cat":{"body":"<path/>"},"cat-fill":{"body":"<path/>"},"cat-thin":{"body":"<path/>"}}}"#;
+        let c = Catalog::new(SlugCatalog {
+            format: IndexFormat::Iconify,
+            only_suffixes: vec!["-fill".into()],
+            ..cfg()
+        })
+        .unwrap();
+        c.load(set.as_bytes());
+        assert!(c.contains("cat-fill"));
+        assert!(!c.contains("cat") && !c.contains("cat-thin"));
     }
 
     #[test]

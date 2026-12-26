@@ -71,7 +71,7 @@ min_domain_age_days = 30
 
 ## Catalogs
 
-The `catalogs` image comes with [17 catalogs](../guide/catalogs.md) that need no configuration. Each `[[catalogs]]` entry adds one more, served at `/{style}/{id}/{slug}`; in the `latest` image it works the same way:
+The `catalogs` image comes with [19 catalogs](../guide/catalogs.md) that need no configuration. Each `[[catalogs]]` entry adds one more, served at `/{style}/{id}/{slug}`; in the `latest` image it works the same way:
 
 ```toml
 [[catalogs]]
@@ -86,9 +86,39 @@ attribution = "https://selfh.st/icons/"
 
 An entry with the `id` of a built-in catalog replaces it. An entry that defines the same catalog as the built-in one, as in the example above, changes nothing: its icons still come from the image.
 
+`only_suffixes = ["-fill", "-bold"]` keeps only the slugs that end in one of these, for a set that has every icon in several styles.
+
 In the environment, number the entries (`FAVICONS_CATALOGS__0__ID=selfhst`, `FAVICONS_CATALOGS__0__FORMAT=selfhst`, …) or put a JSON array of them into `FAVICONS_CATALOGS`. Either replaces `[[catalogs]]` from the TOML file; built-in catalogs stay.
 
 The server downloads the list of a configured catalog at start and once a day (`reload_secs`). Its icons go through the same checks, sanitizer, palettes and caches as domains. Iconify catalogs are prerendered into the cache in the background when a storage is configured; `prerender = false` renders on first request instead. Formats are listed in [Catalog API](../api/catalogs.md#index-formats).
+
+## Creating icons
+
+[Create icon](../guide/create-icon.md) in the Studio is off by default, and the Studio shows this instead:
+
+![A notice that creating icons is turned off, with the setting that turns it on](../brand/create-icon-off.png)
+
+This turns it on:
+
+```yaml
+environment:
+  FAVICONS_CREATE__ENABLED: "true"
+```
+
+or in `config.toml`:
+
+```toml
+[create]
+enabled = true
+```
+
+| Key | Default | Meaning |
+| --- | ------- | ------- |
+| `max_bytes` | `1048576` | The largest file, up to 3 MiB. The Studio shrinks bigger pictures before it sends them. |
+| `per_minute`, `burst` | `20`, `10` | Uploads per client subnet; `per_minute = 0` lifts the limit. |
+| `concurrency` | `1` | Files in the sandbox at once, at most `render.decode_concurrency`. When they are equal, icons of websites may have to wait for an upload. |
+
+Other websites cannot send files, and nothing is stored: see [Abuse resistance](../security/abuse.md#uploaded-files). Icon sets such as Phosphor and Lucide come with the `catalogs` image; without them the Studio offers only the upload. A proxy in front of the server has to let `POST /create` through with a body of `max_bytes`. Without HTTPS it also has to keep the `Host` header with its port (nginx: `proxy_set_header Host $http_host`), or set `server.public_url`.
 
 ## Upstream providers
 

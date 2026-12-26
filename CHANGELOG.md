@@ -4,6 +4,10 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+
+- Building from source and `cargo install favicons` need Rust 1.95 or newer. Images and release binaries are not affected.
+
 ## [2.0.0] - 2026-12-26
 
 ### Upgrading from 1.5

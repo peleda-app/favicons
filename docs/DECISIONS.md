@@ -8,7 +8,7 @@ favicons is a single binary crate with no library target, and turning it into a 
 
 ## Toolchain pinned to 1.99
 
-`rust-toolchain.toml` and `mise.toml` pin Rust 1.99 like the other repositories of the workspace (WORK-2). `rust-version` in `Cargo.toml` stays 1.88: it is the minimum for crates.io users, not the development toolchain.
+`rust-toolchain.toml` and `mise.toml` pin Rust 1.99 like the other repositories of the workspace (WORK-2). `rust-version` in `Cargo.toml` is 1.95: it is the minimum for crates.io users, not the development toolchain. It follows what the dependencies need, here `object_store`, so that their updates are not held back.
 
 ## One Studio in `web/`, built twice
 

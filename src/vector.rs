@@ -562,15 +562,17 @@ pub fn path_data(path: &tsp::Path) -> String {
 }
 
 pub fn parse(svg: &[u8]) -> anyhow::Result<usvg::Tree> {
-    let opt = usvg::Options {
+    let options = usvg::Options {
         resources_dir: None,
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _| None),
-            resolve_string: Box::new(|_, _| None),
-        },
         ..usvg::Options::default()
     };
-    usvg::Tree::from_data(svg, &opt).context("parsing svg")
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
+        },
+    };
+    usvg::Tree::from_data(svg, &options, &resolvers).context("parsing svg")
 }
 
 pub fn render(tree: &usvg::Tree, side: u32) -> anyhow::Result<RgbaImage> {
@@ -933,6 +935,35 @@ mod tests {
 
     fn clean(svg: &str) -> Clean {
         clean_tree(&parse(svg.as_bytes()).unwrap(), false, false).unwrap()
+    }
+
+    #[test]
+    fn images_inside_an_svg_are_never_loaded() {
+        let file =
+            std::env::temp_dir().join(format!("favicons-href-{}.png", rand::random::<u64>()));
+        RgbaImage::from_pixel(2, 2, image::Rgba([255, 0, 0, 255]))
+            .save(&file)
+            .unwrap();
+        let png = base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            std::fs::read(&file).unwrap(),
+        );
+        for href in [
+            file.display().to_string(),
+            format!("data:image/png;base64,{png}"),
+        ] {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="{href}" width="10" height="10"/><rect width="10" height="10" fill="#0f0"/></svg>"##
+            );
+            let default = usvg::Tree::from_data(
+                svg.as_bytes(),
+                &usvg::Options::default(),
+                &usvg::Resolvers::default(),
+            );
+            assert_eq!(default.unwrap().root().children().len(), 2);
+            assert_eq!(parse(svg.as_bytes()).unwrap().root().children().len(), 1);
+        }
+        std::fs::remove_file(file).unwrap();
     }
 
     #[test]

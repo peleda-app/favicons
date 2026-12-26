@@ -18,6 +18,8 @@ It listens on `:443` and `:80`. Port 80 answers `http-01` challenges and redirec
 
 Set `tls.cert` and `tls.key` to use a fixed certificate instead, for example a Cloudflare Origin CA certificate.
 
+Browsers that support it get a post-quantum key exchange (`X25519MLKEM768`), and older ones use `X25519`. The requests favicons makes to sites, catalogs and encrypted DNS offer the same. Behind a proxy, the proxy decides what visitors get.
+
 ## Behind Cloudflare
 
 With **Full (strict)**, the first certificate needs the challenge to reach the origin over plain HTTP: if **Always Use HTTPS** is on, add a rule that turns it off for `/.well-known/acme-challenge/*`. Once a valid certificate exists, renewals work through either port.

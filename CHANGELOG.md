@@ -4,6 +4,10 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- Post-quantum key exchange (`X25519MLKEM768`) in outgoing HTTPS, encrypted DNS and the built-in HTTPS. Sides that do not support it still connect with `X25519`. Stored certificates and Let's Encrypt accounts keep working.
+
 ### Changed
 
 - Building from source and `cargo install favicons` need Rust 1.95 or newer. Images and release binaries are not affected.

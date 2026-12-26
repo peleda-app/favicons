@@ -163,3 +163,9 @@ The server already builds every SVG from paths and gradients, so on a normal day
 It reads the text with a strict tokenizer instead of the browser's parser, because it also runs in Node and at the edge, and refuses what the server never writes, such as comments, entities and unquoted attributes. Guessing there is how filters get bypassed. A general sanitizer such as DOMPurify needs a DOM, is several times larger than the client and allows far more than an icon needs.
 
 The price is that the two lists have to agree. Whoever adds an element or attribute to `src/vector.rs` or `src/plate.rs` has to add it to the client and release that first, or older clients drop it.
+
+## AWS-LC instead of ring
+
+*ring* has no post-quantum algorithms, and `rustls` deprecated it for that reason. All TLS now uses AWS-LC and offers `X25519MLKEM768` first, so traffic recorded today cannot be read later with a quantum computer. The hybrid includes `X25519`, so it is never weaker than before, and the other side may still choose plain `X25519`. Certificates are still classical: public authorities do not issue post-quantum ones.
+
+The price is a longer build with more C code and a larger binary. *ring* is gone completely, because two crypto libraries in one binary would be more to audit and update.

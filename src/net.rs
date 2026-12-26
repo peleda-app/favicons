@@ -161,12 +161,11 @@ pub struct HttpClient {
     urls: Arc<UrlPolicy>,
 }
 
-#[allow(deprecated)]
 pub fn crypto_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
 }
 
-fn tls_config() -> anyhow::Result<rustls::ClientConfig> {
+pub fn tls_config() -> anyhow::Result<rustls::ClientConfig> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };

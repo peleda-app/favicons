@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use crate::config::Policy as PolicyCfg;
@@ -9,6 +10,7 @@ pub struct Policy {
     cfg: PolicyCfg,
     allow: HashSet<String>,
     blocked: RwLock<Arc<HashSet<String>>>,
+    ready: AtomicBool,
 }
 
 impl Policy {
@@ -19,6 +21,7 @@ impl Policy {
             .map(|d| d.trim().to_ascii_lowercase())
             .collect();
         Self {
+            ready: AtomicBool::new(cfg.blocklists.is_empty()),
             cfg,
             allow,
             blocked: RwLock::new(Arc::new(HashSet::new())),
@@ -40,6 +43,10 @@ impl Policy {
             .any(|d| blocked.contains(d))
     }
 
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::Acquire)
+    }
+
     pub fn blocked_count(&self) -> usize {
         self.blocked().len()
     }
@@ -59,6 +66,7 @@ impl Policy {
         if let Ok(mut g) = self.blocked.write() {
             *g = Arc::new(next);
         }
+        self.ready.store(true, Ordering::Release);
     }
 }
 

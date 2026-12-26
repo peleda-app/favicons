@@ -105,6 +105,19 @@ impl FairQueue {
         None
     }
 
+    pub fn claim<'a>(&'a self, domain: &'a str) -> Option<Claim<'a>> {
+        let mut g = self.inner.lock().ok()?;
+        if g.queued.contains_key(domain) || g.running.contains_key(domain) {
+            return None;
+        }
+        g.running
+            .insert(domain.to_string(), watch::channel(false).0);
+        Some(Claim {
+            queue: self,
+            domain,
+        })
+    }
+
     pub fn complete(&self, domain: &str) {
         let tx = self
             .inner
@@ -114,6 +127,17 @@ impl FairQueue {
         if let Some(tx) = tx {
             let _ = tx.send(true);
         }
+    }
+}
+
+pub struct Claim<'a> {
+    queue: &'a FairQueue,
+    domain: &'a str,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.queue.complete(self.domain);
     }
 }
 
@@ -172,6 +196,22 @@ mod tests {
         for expected in ["spam0.com", "honest.com", "spam1.com"] {
             assert_eq!(q.try_pop().unwrap().0, expected);
         }
+    }
+
+    #[test]
+    fn a_visitor_waits_for_a_claimed_domain_instead_of_fetching_it_twice() {
+        let q = FairQueue::new(10, 10);
+        let claim = q.claim("a.com").unwrap();
+        assert!(q.claim("a.com").is_none());
+        let Enqueue::Pending(rx) = q.push("a.com", 1) else {
+            panic!("the queue is empty");
+        };
+        assert_eq!((q.len(), q.running()), (0, 1));
+        drop(claim);
+        assert!(*rx.borrow());
+        assert_eq!(q.running(), 0);
+        q.push("b.com", 1);
+        assert!(q.claim("b.com").is_none());
     }
 
     #[test]

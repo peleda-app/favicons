@@ -59,6 +59,16 @@ pub struct Meta {
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inherited: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub failures: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub upstream_skipped: bool,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl Meta {
@@ -79,6 +89,9 @@ impl Meta {
             mono_rev: 0,
             source: None,
             inherited: false,
+            failures: 0,
+            failed_at: None,
+            upstream_skipped: false,
         }
     }
 }
@@ -438,16 +451,20 @@ impl Store {
     }
 
     pub async fn peek_meta(&self, domain: &str) -> Option<Meta> {
+        self.try_meta(domain).await.ok()?
+    }
+
+    pub async fn try_meta(&self, domain: &str) -> anyhow::Result<Option<Meta>> {
         if let Some(own) = self.overrides.get(domain) {
-            return Some((*own.meta).clone());
+            return Ok(Some((*own.meta).clone()));
         }
         if let Some(m) = self.meta_mem.get(domain) {
-            return Some((*m).clone());
+            return Ok(Some((*m).clone()));
         }
-        let bytes = self.read_object(domain, "meta.json").await.ok()??;
-        serde_json::from_slice::<Meta>(&bytes)
-            .ok()
-            .filter(|m| m.domain == domain)
+        let bytes = self.read_object(domain, "meta.json").await?;
+        Ok(bytes
+            .and_then(|b| serde_json::from_slice::<Meta>(&b).ok())
+            .filter(|m| m.domain == domain))
     }
 
     pub async fn seed_source(&self, domain: &str) -> Option<String> {
@@ -612,13 +629,13 @@ impl Store {
             }
         }
         if let Some(disk) = &self.disk {
-            disk.added(sizes, new_entry);
+            disk.added(&domain, sizes, new_entry);
         }
         self.absent.invalidate(&domain);
         if warm {
             self.meta_mem.insert(domain, Arc::new(meta));
         } else {
-            self.meta_mem.invalidate(&domain);
+            self.forget(&[domain]);
         }
         saved
     }

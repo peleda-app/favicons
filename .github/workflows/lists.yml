@@ -1,0 +1,73 @@
+name: lists
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - lists/**
+      - .github/workflows/lists.yml
+
+permissions: {}
+
+concurrency:
+  group: lists
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          known=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/lists" -q '[.[] | select(.ref == "refs/heads/lists")] | length')
+          previous=()
+          if [ "$known" != 0 ]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/top-100k.txt?ref=lists" -H 'Accept: application/vnd.github.raw+json' > previous.txt
+            previous=(--previous previous.txt)
+          fi
+          python3 lists/top.py --out out/top-100k.txt --readme out/README.md "${previous[@]}"
+          head -5 out/top-100k.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: list
+          path: out
+          retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: list
+          path: out
+      - name: replace the lists branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/git"
+          entries='[]'
+          for file in README.md top-100k.txt; do
+            blob=$(base64 -w0 "out/$file" | jq -Rs '{content: ., encoding: "base64"}' | gh api "$api/blobs" --input - -q .sha)
+            entries=$(jq -c --arg path "$file" --arg sha "$blob" '. + [{path: $path, mode: "100644", type: "blob", sha: $sha}]' <<< "$entries")
+          done
+          tree=$(jq -c '{tree: .}' <<< "$entries" | gh api "$api/trees" --input - -q .sha)
+          commit=$(jq -nc --arg tree "$tree" '{message: "chore: update the list of popular sites", tree: $tree, parents: []}' | gh api "$api/commits" --input - -q .sha)
+          if [ "$(gh api "$api/matching-refs/heads/lists" -q '[.[] | select(.ref == "refs/heads/lists")] | length')" = 0 ]; then
+            gh api "$api/refs" -f ref=refs/heads/lists -f sha="$commit" -q .ref
+          else
+            gh api -X PATCH "$api/refs/heads/lists" -f sha="$commit" -F force=true -q .ref
+          fi

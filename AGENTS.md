@@ -13,6 +13,7 @@ Status: in production at favicons.page as one Rust binary crate (`src/`), with a
 - `clients/js`: the npm client `favicons.page`
 - `site/`: `robots.txt`, `llms.txt`, `sitemap.xml` and the icon of favicons.page, embedded in the binary
 - `web/`: the Studio page (Preact, built with bun). `mise run web` builds the page that `build.rs` embeds when `web/dist` exists; `bun run build:site` builds favicons.page from the same source plus `web/site/` and `web/docs/`, which `src/` never imports but serves from `server.site_dir`
+- `lists/`: builds the list of popular sites that `.github/workflows/lists.yml` publishes in the `lists` branch
 - `catalogs/`, `compare/`, `loadtest/`: catalog builders, comparison and load scripts. `.birdcount/` holds the SVG templates of the README banner and the social picture, and the card of this project for "More projects" on other sites; [birdcount](https://github.com/kriakiku/birdcount) fills in the numbers and serves them at stats.favicons.page
 - `docs/`: the documentation, plain Markdown. `web/docs/` turns it into the HTML pages of favicons.page/docs during `bun run build:site`; the server reads them from `docs/` in `server.site_dir`. The menu comes from the lists in `docs/README.md`, so a new page is added there; a dead link or a missing page fails the build. Top-level files other than `README.md` are not published. `mise run docs` serves it
 

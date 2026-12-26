@@ -54,6 +54,7 @@ Start with the [Quick start](guide/quick-start.md), or [run your own server](sel
 - [Install](self-hosting/install.md)
 - [Configuration](self-hosting/configuration.md)
 - [Your own icons](self-hosting/overrides.md)
+- [Keep sites ready](self-hosting/sites.md)
 - [Storage and cache](self-hosting/storage.md)
 - [HTTPS](self-hosting/tls.md)
 - [Small servers](self-hosting/small-server.md)

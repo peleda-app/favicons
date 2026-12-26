@@ -32,6 +32,7 @@ let upload: () => Response | Promise<Response>
 let sets: string[]
 let requests: string[]
 let broken: boolean
+let more: string[]
 
 const headers = {
   'content-type': 'image/svg+xml',
@@ -50,7 +51,7 @@ const fetcher = async (input: string, init?: RequestInit) => {
   if (pathname.startsWith('/catalogs/')) {
     const slugs = pathname.includes('phosphor')
       ? ['rocket-launch-fill', 'rocket-launch-bold', 'cat-fill']
-      : ['rocket', 'cat']
+      : ['rocket', 'cat', ...more]
     return Response.json({ items: slugs.map((slug) => ({ slug, name: slug })) })
   }
   return broken ? new Response('', { status: 404 }) : new Response(SVG, { headers })
@@ -118,6 +119,7 @@ beforeEach(() => {
   sets = ['phosphor', 'lucide', 'fluent-emoji', 'simple-icons']
   requests = []
   broken = false
+  more = []
   localStorage.clear()
   localStorage.setItem(ONBOARDING_KEY, 'done')
   document.body.innerHTML = '<div id="app"></div>'
@@ -385,6 +387,52 @@ describe('the editor', () => {
     expect(board.textContent).toContain(copy.noIcon)
     expect(board.getAttribute('role')).toBeNull()
     expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  test('scrolling to the end of the icons shows more of them', async () => {
+    const watching = new Set<() => void>()
+    class Observer {
+      seen: () => void
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        this.seen = () => callback([{ isIntersecting: true }])
+      }
+      observe() {
+        watching.add(this.seen)
+      }
+      disconnect() {
+        watching.delete(this.seen)
+      }
+    }
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver')
+    Object.defineProperty(globalThis, 'IntersectionObserver', {
+      value: Observer,
+      configurable: true,
+    })
+    const scroll = async () => {
+      expect(watching.size).toBe(1)
+      await act(async () => [...watching][0]!())
+      await flush()
+    }
+    try {
+      more = Array.from({ length: 298 }, (_, i) => `shape-${i}`)
+      await open('#/create/lucide/cat')
+      const cells = () => all('[data-slot="icon-grid"] button').length
+      expect(cells()).toBe(120)
+      await scroll()
+      expect(cells()).toBe(240)
+      await scroll()
+      expect(cells()).toBe(300)
+      expect(watching.size).toBe(0)
+      expect(all('button').some((b) => b.textContent === copy.more)).toBe(false)
+      await type(copy.search, 'shape')
+      await flush()
+      expect(cells()).toBe(120)
+      await click(copy.more)
+      expect(cells()).toBe(240)
+    } finally {
+      if (own) Object.defineProperty(globalThis, 'IntersectionObserver', own)
+      else Reflect.deleteProperty(globalThis, 'IntersectionObserver')
+    }
   })
 
   test('one icon of the grid is always reachable with the keyboard', async () => {

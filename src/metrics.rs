@@ -9,6 +9,7 @@ use http::{HeaderMap, StatusCode};
 use crate::contract::{FallbackReason, H_FALLBACK, IconSource};
 use crate::dns::DnsError;
 use crate::net::FetchError;
+use crate::sites::{State, is_background};
 use crate::store::Status;
 use crate::visits::Visits;
 
@@ -238,6 +239,7 @@ pub struct Stats {
     fetch_errors: [[AtomicU64; Reason::ALL.len()]; Stage::ALL.len()],
     created: [AtomicU64; Created::ALL.len()],
     fetch_results: [[AtomicU64; 2]; RESULTS.len()],
+    site_results: [AtomicU64; RESULTS.len()],
     pub visits: Visits,
     pub requests: AtomicU64,
     pub served_cache: AtomicU64,
@@ -303,6 +305,13 @@ impl Stats {
     }
 
     pub fn fetched(&self, status: Status, refresh: bool, source: Option<IconSource>) {
+        let result = RESULTS.iter().position(|(s, _)| *s == status);
+        if is_background() {
+            if let Some(i) = result {
+                inc(&self.site_results[i]);
+            }
+            return;
+        }
         inc(match status {
             Status::Ok => &self.fetch_ok,
             Status::NotFound => &self.fetch_not_found,
@@ -310,7 +319,7 @@ impl Stats {
             Status::TooNew => &self.fetch_too_new,
             Status::Blocked => &self.fetch_blocked,
         });
-        if let Some(i) = RESULTS.iter().position(|(s, _)| *s == status) {
+        if let Some(i) = result {
             inc(&self.fetch_results[i][usize::from(refresh)]);
         }
         if let Some(source) = source {
@@ -330,6 +339,7 @@ impl Stats {
         running: usize,
         blocked: usize,
         catalog: usize,
+        sites: &crate::sites::Sites,
     ) -> String {
         let g = get;
         let mut s = String::new();
@@ -376,6 +386,22 @@ impl Stats {
             ("favicons_catalog_entries", catalog),
         ] {
             let _ = writeln!(s, "# TYPE {name} gauge\n{name} {v}");
+        }
+        let _ = writeln!(s, "# TYPE favicons_sites gauge");
+        for (state, name) in State::ALL {
+            let _ = writeln!(
+                s,
+                "favicons_sites{{state=\"{name}\"}} {}",
+                sites.count(state)
+            );
+        }
+        let _ = writeln!(s, "# TYPE favicons_sites_fetched_total counter");
+        for (count, (_, result)) in self.site_results.iter().zip(RESULTS) {
+            let _ = writeln!(
+                s,
+                "favicons_sites_fetched_total{{result=\"{result}\"}} {}",
+                g(count)
+            );
         }
         self.render_labelled(&mut s);
         self.visits.render(&mut s);
@@ -514,13 +540,16 @@ pub mod tests {
     #[test]
     fn renders_valid_exposition_text() {
         let stats = Stats::default();
-        assert_well_formed(&stats.render(1, 2, 3, 4));
+        assert_well_formed(&stats.render(1, 2, 3, 4, &Default::default()));
         for name in [
             "favicons_requests_total",
             "favicons_fetch_ok_total",
             "favicons_queue_length",
         ] {
-            assert!(sample(&stats.render(1, 2, 3, 4), name).is_some(), "{name}");
+            assert!(
+                sample(&stats.render(1, 2, 3, 4, &Default::default()), name).is_some(),
+                "{name}"
+            );
         }
     }
 
@@ -531,7 +560,7 @@ pub mod tests {
             stats.stage_took(Stage::Html, Duration::from_millis(ms));
         }
         stats.response(Kind::Icon, Client::Unknown, Duration::from_micros(250));
-        let text = stats.render(0, 0, 0, 0);
+        let text = stats.render(0, 0, 0, 0, &Default::default());
         let bucket = |le| {
             let series =
                 format!("favicons_fetch_stage_seconds_bucket{{stage=\"html\",le=\"{le}\"}}");
@@ -599,7 +628,7 @@ pub mod tests {
     async fn only_measured_work_is_counted_and_a_cancelled_stage_still_is() {
         let stats = Arc::new(Stats::default());
         let count = |stats: &Stats| {
-            let text = stats.render(0, 0, 0, 0);
+            let text = stats.render(0, 0, 0, 0, &Default::default());
             sample(
                 &text,
                 "favicons_fetch_stage_seconds_count{stage=\"render\"}",
@@ -613,10 +642,14 @@ pub mod tests {
         assert_eq!(count(&stats), 0.0);
         assert!(
             !stats
-                .render(0, 0, 0, 0)
+                .render(0, 0, 0, 0, &Default::default())
                 .contains("source=\"bimi\",result=\"ok\"} 1")
         );
-        assert!(!stats.render(0, 0, 0, 0).contains("reason=\"dns\"} 1"));
+        assert!(
+            !stats
+                .render(0, 0, 0, 0, &Default::default())
+                .contains("reason=\"dns\"} 1")
+        );
         let stuck = measured(true, async {
             let _timer = stats.stage(Stage::Render);
             std::future::pending::<()>().await;

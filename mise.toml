@@ -7,6 +7,7 @@ description = "Everything CI runs on every push, plus the fuzz workspace and doj
 run = [
   { task = "web-check" },
   "bash scripts/check-unsafe.sh",
+  "python3 lists/test_top.py",
   "cargo fmt --check",
   "cargo fmt --check --manifest-path fuzz/Cargo.toml",
   "cargo check --manifest-path fuzz/Cargo.toml --bins",

@@ -24,6 +24,7 @@ pub struct Config {
     pub upstream: Upstream,
     pub page_metrics: PageMetrics,
     pub create: Create,
+    pub sites: Sites,
     pub bimi: Bimi,
     pub catalog: CatalogCfg,
     #[serde(deserialize_with = "deserialize_vec")]
@@ -95,6 +96,7 @@ impl Config {
             .blocklists
             .iter()
             .map(|s| ("policy.blocklists", s.as_str()))
+            .chain(self.sites.lists.iter().map(|s| ("sites.lists", s.as_str())))
             .chain([
                 (
                     "policy.rdap_bootstrap_url",
@@ -163,6 +165,7 @@ impl Config {
             (1..=3 * 1024 * 1024).contains(&self.create.max_bytes),
             "create.max_bytes must be within 1..=3145728"
         );
+        self.sites.validate(&self.cache)?;
         self.page_metrics.validate()?;
         anyhow::ensure!(
             self.server.site_dir.is_some() || self.page_metrics.is_empty(),
@@ -191,6 +194,75 @@ impl Default for Create {
             burst: 10.0,
             concurrency: 1,
         }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Sites {
+    #[serde(deserialize_with = "deserialize_vec")]
+    pub domains: Vec<String>,
+    #[serde(deserialize_with = "deserialize_vec")]
+    pub lists: Vec<String>,
+    pub max: usize,
+    pub workers: usize,
+    pub per_minute: u32,
+    pub reload_secs: u64,
+}
+
+impl Default for Sites {
+    fn default() -> Self {
+        Self {
+            domains: vec![],
+            lists: vec![],
+            max: 200_000,
+            workers: 2,
+            per_minute: 60,
+            reload_secs: 86_400,
+        }
+    }
+}
+
+impl Sites {
+    pub fn is_on(&self) -> bool {
+        !self.domains.is_empty() || !self.lists.is_empty()
+    }
+
+    fn validate(&self, cache: &Cache) -> anyhow::Result<()> {
+        if !self.is_on() {
+            return Ok(());
+        }
+        anyhow::ensure!(
+            cache.is_persistent(),
+            "sites.domains and sites.lists need cache.storage: without it every icon would be \
+             downloaded again after a restart"
+        );
+        anyhow::ensure!(
+            (1..=1_000_000).contains(&self.max),
+            "sites.max must be within 1..=1000000"
+        );
+        anyhow::ensure!(
+            (1..=16).contains(&self.workers),
+            "sites.workers must be within 1..=16"
+        );
+        anyhow::ensure!(
+            (1..=60_000).contains(&self.per_minute),
+            "sites.per_minute must be within 1..=60000"
+        );
+        anyhow::ensure!(
+            (300..=31_536_000).contains(&self.reload_secs),
+            "sites.reload_secs must be within 300..=31536000"
+        );
+        for list in &self.lists {
+            anyhow::ensure!(
+                !list.contains("://")
+                    || ["https://", "http://", "file://"]
+                        .iter()
+                        .any(|scheme| list.starts_with(scheme)),
+                "sites.lists {list:?} must be a file or an https address"
+            );
+        }
+        Ok(())
     }
 }
 
@@ -486,11 +558,15 @@ pub struct Cache {
 impl Cache {
     pub fn is_local_dir(&self) -> bool {
         let s = self.storage.trim();
-        s.starts_with("file://")
-            || !(s.contains("://")
-                || s.is_empty()
-                || s.eq_ignore_ascii_case("none")
-                || s.eq_ignore_ascii_case("memory"))
+        s.starts_with("file://") || (!s.contains("://") && self.is_persistent())
+    }
+
+    pub fn is_persistent(&self) -> bool {
+        let s = self.storage.trim();
+        !(s.is_empty()
+            || s.starts_with("memory://")
+            || s.eq_ignore_ascii_case("none")
+            || s.eq_ignore_ascii_case("memory"))
     }
 }
 
@@ -1011,6 +1087,37 @@ mod tests {
         cfg.validate().unwrap();
         cfg.fetch.allowed_ports = vec![];
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn lists_of_sites_need_a_storage_and_sane_limits() {
+        let mut cfg = Config::default();
+        assert!(!cfg.sites.is_on());
+        cfg.sites.lists = vec!["https://lists.example/top.txt".into()];
+        assert!(cfg.validate().is_err());
+        for storage in ["memory", "memory://", ""] {
+            cfg.cache.storage = storage.into();
+            assert!(cfg.validate().is_err(), "{storage}");
+        }
+        for storage in ["/var/cache/favicons", "s3://bucket/icons"] {
+            cfg.cache.storage = storage.into();
+            cfg.validate().unwrap();
+        }
+        let broken: [fn(&mut Sites); 8] = [
+            |s| s.per_minute = 0,
+            |s| s.workers = 0,
+            |s| s.workers = 17,
+            |s| s.reload_secs = 0,
+            |s| s.reload_secs = u64::MAX,
+            |s| s.lists.push("s3://bucket/top.txt".into()),
+            |s| s.max = 0,
+            |s| s.lists.push("http://lists.example/top.txt".into()),
+        ];
+        for change in broken {
+            let mut cfg = cfg.clone();
+            change(&mut cfg.sites);
+            assert!(cfg.validate().is_err());
+        }
     }
 
     #[test]

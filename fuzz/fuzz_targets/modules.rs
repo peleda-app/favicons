@@ -8,6 +8,8 @@ mod discover;
 mod dns;
 #[path = "../../src/domain.rs"]
 mod domain;
+#[path = "../../src/lists.rs"]
+mod lists;
 #[path = "../../src/net.rs"]
 mod net;
 #[path = "../../src/palette.rs"]

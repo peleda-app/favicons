@@ -1,6 +1,6 @@
 [tools]
 rust = "1.99"
-bun = "1.4.4"
+bun = "1.5.0"
 
 [tasks.check]
 description = "Everything CI runs on every push, plus the fuzz workspace and dojo"

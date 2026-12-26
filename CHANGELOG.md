@@ -4,6 +4,8 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
 ### Upgrading from 1.5
 
 For most setups nothing has to change in the config, and the cache volume and the icon addresses stay as they are. Go through the points that fit your setup.
@@ -79,6 +81,10 @@ min_domain_age_days = 30
 - Catalogs that are in `cache.seed` no longer keep a second copy of their icons in memory when `cache.storage` is not set.
 - Reading a large catalog list no longer holds up requests.
 - A failed refresh that kept the old icon was counted in `favicons_fetch_ok_total`; it now counts as the failure it was.
+
+### Security
+
+- Dependencies are up to date, among them `serde_json` with fixes for three advisories.
 
 ### Removed
 
@@ -175,7 +181,8 @@ min_domain_age_days = 30
 
 - Fallbacks that may soon be replaced by a real icon are cached for a short time only.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/peleda-app/favicons/compare/v1.5.1...v2.0.0
 [1.5.1]: https://github.com/peleda-app/favicons/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/peleda-app/favicons/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/peleda-app/favicons/compare/v1.3.0...v1.4.0

@@ -120,7 +120,7 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         std::process::exit(1);
     }
 
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = net::crypto_provider().install_default();
     let cfg = config::Config::load(config_path.as_deref())?;
     if check_only {
         println!("config ok");

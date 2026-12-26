@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
 ### Added
 
 - `circle` and `square` plates.
@@ -28,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 - Icon addresses, the SVG with its palette and catalogs, React and Vue components, a Svelte action and a web component.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/js-v0.1.1...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/js-v1.0.0...HEAD
+[1.0.0]: https://www.npmjs.com/package/favicons.page/v/1.0.0
 [0.1.1]: https://www.npmjs.com/package/favicons.page/v/0.1.1
 [0.1.0]: https://www.npmjs.com/package/favicons.page/v/0.1.0

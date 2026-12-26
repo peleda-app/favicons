@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import type { Fetcher } from '../src/data/probe.ts'
+import { shuffled } from '../src/lib/studio.ts'
 import { count } from './counts.ts'
 import { readJson } from './stats.ts'
 
@@ -84,7 +85,7 @@ export function useProjects(fetcher?: Fetcher): readonly Project[] | undefined {
     const controller = new AbortController()
     const run = fetcher ?? globalThis.fetch.bind(globalThis)
     void readJson(run, PROJECTS_URL, controller.signal)
-      .then(parseProjects)
+      .then((value) => shuffled(parseProjects(value)))
       .catch(() => [])
       .then((next) => {
         if (!controller.signal.aborted) setProjects(next)

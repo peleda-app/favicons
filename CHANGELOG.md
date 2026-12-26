@@ -4,6 +4,16 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-26
+
+### Changed
+
+- favicons.page shows the other projects in a random order each time it is opened.
+
+### Fixed
+
+- favicons.page loads the icon of a project again when it fails, instead of showing a letter until the page is reloaded.
+
 ## [2.1.0] - 2026-12-26
 
 ### Added
@@ -191,7 +201,8 @@ min_domain_age_days = 30
 
 - Fallbacks that may soon be replaced by a real icon are cached for a short time only.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/peleda-app/favicons/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/peleda-app/favicons/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/peleda-app/favicons/compare/v1.5.1...v2.0.0
 [1.5.1]: https://github.com/peleda-app/favicons/compare/v1.5.0...v1.5.1

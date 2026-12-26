@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { render } from 'preact'
 import { renderToString } from 'preact-render-to-string'
@@ -13,6 +13,7 @@ import { PROJECTS_URL } from './projects.ts'
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>'
 const view = installWindow('https://favicons.page/')
 const html = renderToString(<SitePage />)
+const random = spyOn(Math, 'random')
 let requests: string[] = []
 let stats = async () => Response.json({ version: 1, icons_served: 1007, stars: 1290 })
 const healthy = stats
@@ -78,6 +79,7 @@ async function start() {
 }
 
 beforeEach(() => {
+  random.mockReturnValue(0.999)
   requests = []
   stats = healthy
   projects = healthyProjects
@@ -90,6 +92,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => render(null, app()))
 })
+
+afterAll(() => random.mockRestore())
 
 describe('prerendered page', () => {
   test('has the content, but no styles or preloads of its own', () => {
@@ -176,6 +180,21 @@ describe('favicons.page edition', () => {
     expect(last()?.getAttribute('data-slot')).toBe('more-projects')
     expect(last()?.className).toContain('lg:sticky')
     expect(last()?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
+  })
+
+  test('shuffles the projects every time the page is opened', async () => {
+    const order = () =>
+      [...document.querySelectorAll('[data-slot="project-card"]')].map((card) =>
+        card.querySelector('img')?.src.split('/').at(-2),
+      )
+    await start()
+    expect(order()).toEqual(['holtdroid', 'birdcount'])
+    await act(async () => render(null, app()))
+    document.body.innerHTML = `<div id="app">${html}</div>`
+    let next = 0.9
+    random.mockImplementation(() => (next -= 0.0001))
+    await start()
+    expect(order()).toEqual(['birdcount', 'holtdroid'])
   })
 
   test('has no block of projects when the list is down, broken or empty', async () => {

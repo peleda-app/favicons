@@ -247,7 +247,7 @@ jobs:
       - name: create release
         run: |
           gh api "repos/$GH_REPO/contents/CHANGELOG.md?ref=$GITHUB_REF_NAME" -H 'Accept: application/vnd.github.raw' \
-            | awk -v head="## [${GITHUB_REF_NAME#v}]" 'index($0, "## ") == 1 { on = index($0, head) == 1; next } /^\[/ { on = 0 } on' > notes.md
+            | awk -v head="## [${GITHUB_REF_NAME#v}]" 'index($0, "## ") == 1 { on = index($0, head) == 1; next } /^\[[^]]+\]: / { on = 0 } on' > notes.md
           grep -q . notes.md || { echo "CHANGELOG.md has no section for $GITHUB_REF_NAME"; exit 1; }
           gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md --generate-notes dist/*
         env:

@@ -15,7 +15,7 @@ Every response is a 128×128 SVG fitted edge to edge, so set the size you need.
 
 ## A badge
 
-The server can draw the icon on a rounded square or an iOS-style superellipse. Without a theme the badge follows the viewer's light or dark scheme; add `/light` or `/dark` to pin one.
+The server can draw the icon on a square, a rounded square, an iOS-style superellipse or a circle. Without a theme the badge follows the viewer's light or dark scheme; add `/light` or `/dark` to pin one.
 
 ```html
 <img src="https://favicons.page/color/discord.com/superellipse" width="40" height="40" alt="" />

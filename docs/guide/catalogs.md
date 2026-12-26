@@ -5,7 +5,7 @@ description: Icons of self-hosted apps and brands by name.
 
 # Catalogs
 
-Optional catalogs serve icons by slug instead of by domain, with the same palettes, masks and badges. favicons.page carries about 17 000 of them, each response naming its license:
+Catalogs serve icons by slug instead of by domain, with the same palettes, masks and badges. favicons.page carries about 39,000 of them, each response naming its license:
 
 ```html
 <img src="https://favicons.page/color/simple-icons/github" width="32" height="32" alt="" />
@@ -21,7 +21,9 @@ Optional catalogs serve icons by slug instead of by domain, with the same palett
 | [theSVG](https://github.com/GLINCKER/thesvg) | per icon |
 | [Iconify](https://github.com/iconify/icon-sets) sets such as Fluent Emoji | per set |
 
-`/catalogs.json` lists the configured catalogs and `/catalogs/{id}.json` their slugs. The route, statuses and index formats are in [Catalog API](../api/catalogs.md); adding catalogs to your own server is in [Configuration](../self-hosting/configuration.md#catalogs).
+`/catalogs.json` lists the catalogs and `/catalogs/{id}.json` their slugs. The route, statuses and index formats are in [Catalog API](../api/catalogs.md).
+
+On your own server, the [`catalogs` image](../self-hosting/install.md#images) has all of them built in, and [`[[catalogs]]`](../self-hosting/configuration.md#catalogs) adds others.
 
 ## Dashboards
 

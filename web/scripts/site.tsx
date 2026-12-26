@@ -1,0 +1,26 @@
+import { mkdir, rm } from 'node:fs/promises'
+
+import { renderToString } from 'preact-render-to-string'
+
+import { SitePage } from '../site/page.tsx'
+import { brotli, bundle, fill, kb, root } from './bundle.ts'
+import { buildDocs } from './docs.tsx'
+
+const out = `${root}dist-site`
+
+await rm(out, { recursive: true, force: true })
+await mkdir(out, { recursive: true })
+const { js, css } = await bundle('site')
+const html = await fill('site/index.html', { css, js, html: renderToString(<SitePage />) })
+await Bun.write(`${out}/index.html`, html)
+
+const size = brotli(html).length
+console.log(
+  `site: ${kb(html.length)} html (js ${kb(js.length)}, css ${kb(css.length)}), ${kb(size)} brotli`,
+)
+
+const LIMIT = 72 * 1024
+if (size > LIMIT) throw new Error(`the page is over ${kb(LIMIT)} of brotli`)
+
+const docs = await buildDocs(`${out}/docs`)
+console.log(`docs: ${docs.pages} pages, css ${kb(docs.css)}, js ${kb(docs.js)}`)

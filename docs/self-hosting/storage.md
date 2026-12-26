@@ -23,9 +23,18 @@ On a local disk, cap the cache with `cache.max_disk_bytes` or `cache.max_disk_en
 
 ## Prerendered icons
 
-`cache.seed` points at a read-only directory consulted when the working cache has no entry: `.pack` files made by `favicons pack DIR OUT.pack`, then a `v4/` tree. Entries there are pinned: never refreshed, re-rendered or evicted, and they win over a copy of the same domain in the working cache.
+`cache.seed` points at a read-only directory consulted when the working cache has no entry: `.pack` files made by `favicons pack DIR OUT.pack`, then a `v4/` tree. The directory is never written to or evicted. For sites, a copy of the same entry in the working cache wins.
 
-The `favicons.page` image ships the icons of the 100 000 most popular sites, combined from Majestic Million, the Cisco Umbrella list and the Chrome UX Report ([catalogs/sites.py](../../catalogs/sites.py), sources and licenses in `/catalogs/SOURCES.md` inside the image). A few `.pack` files, one sorted index plus the data each, hold them in a few hundred megabytes and a handful of inodes. A weekly workflow renders the list again in 20 parallel jobs, without the domain-age check. Only sites with an icon are kept; the rest are left to the server.
+The `favicons:catalogs` image has its icon catalogs in `/catalogs`, in one `.pack` file: a sorted index plus the data, instead of tens of thousands of small files. Sites are not prerendered; the server fetches each one on its first request.
+
+The lists of those catalogs are next to the pack, in `lists/`. The server reads them at start and serves their icons only from the image: it never downloads, renders or refreshes them, and an old copy in the cache volume is ignored. So an updated image shows its new icons at once.
+
+`FAVICONS_CACHE__SEED=/catalogs` is set in the image, so a config file of your own does not switch the catalogs off. An empty `FAVICONS_CACHE__SEED=` does. A bundle of your own comes from the same two commands the image is built with:
+
+```bash
+favicons prerender --config catalogs.toml   # writes v4/ and lists/ into cache.storage
+favicons pack DIR DIR/catalogs.pack         # then v4/ can be deleted
+```
 
 ## Layout
 
@@ -48,4 +57,4 @@ A new layout version starts with an empty cache. On a local directory the server
 }
 ```
 
-`status` is one of `ok`, `not-found`, `fetch-failed`, `too-new`, `blocked`. Each slot holds the vector origin (`original` / `traced`) or `null`. Prerendered entries carry `"pinned": true`. The service always serves icons itself; storage is never exposed to clients.
+`status` is one of `ok`, `not-found`, `fetch-failed`, `too-new`, `blocked`. Each slot holds the vector origin (`original` / `traced`) or `null`. The service always serves icons itself; storage is never exposed to clients.

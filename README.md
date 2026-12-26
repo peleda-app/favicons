@@ -1,6 +1,6 @@
 <div align="center">
 
-![favicons.page](https://stats.favicons.page/banner.png)
+[![favicons.page: any website's icon as a clean, safe SVG](https://stats.favicons.page/favicons/banner.png)](https://stats.favicons.page/favicons/go/website?utm_source=github)
 
 **Any website's icon as a clean, safe SVG, with colours that fit every theme.**
 
@@ -29,9 +29,9 @@ x-icon-fill: bleed              x-icon-dark-plate:  #181b3f
 x-icon-accent: #5a67f2          x-icon-dark-text:   #6b77f3
 ```
 
-Or let the server draw the badge for you, on a rounded square or an iOS-style
-superellipse. It follows the viewer's light or dark theme by itself; add
-`/light` or `/dark` to pin one:
+Or let the server draw the badge for you, on a square, a rounded
+square, an iOS-style superellipse or a circle. It follows the viewer's light or dark theme
+by itself; add `/light` or `/dark` to pin one:
 
 ```html
 <img src="https://favicons.page/color/discord.com/superellipse" width="40" height="40" alt="">
@@ -113,11 +113,11 @@ import { Favicon } from "favicons.page/react";
 - **Built to be attacked.** Every image is decoded in a throw-away seccomp
   sandbox with no files, network or exec, then rebuilt by an allowlist SVG
   writer. No SSRF, no decompression bombs, no scripts in your icons.
-- **Private by design.** Requests collapse to the registrable domain, so
-  per-recipient subdomains can't become read receipts. Lookups go over
-  encrypted, malware-filtering DNS. Client IPs are never logged. For stricter
-  needs, `private.favicons.page` answers from the cache only and never contacts
-  the site.
+- **Private by design.** Your visitors never contact the sites they look at.
+  Lookups go over encrypted, malware-filtering DNS. Client IPs are never logged.
+  For stricter needs, `private.favicons.page` answers from the cache only and
+  never contacts the site, and [two settings](docs/self-hosting/configuration.md#for-mail-and-other-private-uses)
+  keep icons in mail from becoming read receipts.
 - **Fast and small.** About 170 000 cached icons per second on a laptop,
   10 000 on a 4-core Celeron thin client, in about 50 MB of RAM.
   [Benchmarks](docs/performance/benchmarks.md).
@@ -129,17 +129,17 @@ import { Favicon } from "favicons.page/react";
 | Format | SVG, any size | PNG, up to 256 px | ICO |
 | Colours for light and dark themes | yes, in headers and ready-made badges | no | no |
 | Monochrome mask | yes | no | no |
-| Icons by app name | about 17 000 | no | no |
+| Icons by app name | about 39,000 | no | no |
 | Self-hostable, open source | yes, MIT | no | no |
 | Unknown site | unique identicon, `X-Icon-Fallback-Reason` says why | `404` and a generic globe | `404` and a generic image |
 
 ## Self-hosted apps by name
 
-Optional catalogs serve icons by slug, with the same palettes, masks and plates.
-favicons.page carries about 17 000 of them: [Simple Icons](https://simpleicons.org),
+Catalogs serve icons by slug, with the same palettes, masks and plates.
+favicons.page carries about 39,000 of them: [Simple Icons](https://simpleicons.org),
 [selfh.st](https://selfh.st/icons/), [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons),
-[Devicon](https://devicon.dev) and [theSVG](https://github.com/GLINCKER/thesvg), each
-response naming its license:
+[Devicon](https://devicon.dev), [theSVG](https://github.com/GLINCKER/thesvg) and a dozen emoji and
+icon sets, each response naming its license:
 
 ```html
 <img src="https://favicons.page/color/simple-icons/github" width="32" height="32" alt="">
@@ -165,10 +165,15 @@ curl -O https://raw.githubusercontent.com/peleda-app/favicons/main/docker-compos
 docker compose up -d
 ```
 
-Two containers from a 9 MB image (on GHCR and as `favicons/favicons` on Docker Hub): the API, and a renderer with no network, a
-read-only root and no capabilities. The API behind favicons.page ships with
-prerendered catalogs and the icons of the 100 000 most popular sites as
-`ghcr.io/peleda-app/favicons.page`; release binaries are on [GitHub Releases](https://github.com/peleda-app/favicons/releases),
+Then open `http://localhost:8080/` for the Studio, which writes the code with your own address in it.
+
+Two containers from one image: the API, and a renderer with no network, a
+read-only root and no capabilities. Pick the tag, on GHCR or as `favicons/favicons` on Docker Hub:
+
+- `catalogs`, the default here: 39,000 ready-made icons from 17 catalogs are inside, about 180 MB. A new image brings the new ones.
+- `latest`: the same server without catalogs, a 9 MB download.
+
+Release binaries are on [GitHub Releases](https://github.com/peleda-app/favicons/releases),
 and `cargo install favicons` builds the API. Built-in Let's Encrypt, local
 disk or S3, GCS and Azure caches, blocklists and every other option are in
 the [self-hosting docs](docs/self-hosting/install.md).
@@ -183,12 +188,13 @@ tools, and every response exposes its headers and timings to any origin.
 
 Read it at [favicons.page/docs](https://favicons.page/docs/) or in [docs/](docs/README.md):
 
-- [Guide](docs/guide/introduction.md): sources, tracing, palettes, masks, badges, catalogs
+- [Guide](docs/guide/quick-start.md): sources, tracing, palettes, masks, badges, catalogs
 - [HTTP API](docs/api/overview.md): routes, headers, palettes, fallback reasons, caching
 - [Clients](docs/clients/javascript.md): the `favicons.page` npm package with React, Vue, Svelte and web components
 - [Self-hosting](docs/self-hosting/install.md): Docker, binaries, configuration, storage, TLS, small servers
 - [Security](docs/security/model.md): threats, sandbox, privacy, hardening, signed builds
 - [Performance](docs/performance/benchmarks.md): wrk numbers and the k6 load test suite
+- [Changelog](CHANGELOG.md)
 
 ```bash
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test

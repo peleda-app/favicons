@@ -12,7 +12,7 @@ Every component takes the same props:
 | `domain` | The site, as a host or a URL | |
 | `catalog`, `slug` | An icon by name instead, e.g. `selfhst` and `jellyfin` | |
 | `mono` | A single-colour icon. Without a `shape` it is a CSS mask in `currentColor` | `false` |
-| `shape` | `rounded` or `superellipse`: the icon on a badge | no badge |
+| `shape` | `square`, `rounded`, `superellipse` or `circle`: the icon on a badge | no badge |
 | `theme` | `light`, `dark` or `auto` for the badge | `auto` |
 | `size` | A number of pixels or any CSS length | `32` |
 | `alt` | Text for screen readers; empty hides the icon from them | `""` |

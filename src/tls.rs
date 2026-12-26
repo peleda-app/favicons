@@ -88,13 +88,12 @@ impl CertStore {
 }
 
 pub fn server_config(certs: Arc<CertStore>) -> anyhow::Result<rustls::ServerConfig> {
-    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .context("tls protocol versions")?
-    .with_no_client_auth()
-    .with_cert_resolver(certs);
+    let mut config =
+        rustls::ServerConfig::builder_with_provider(Arc::new(crate::net::crypto_provider()))
+            .with_safe_default_protocol_versions()
+            .context("tls protocol versions")?
+            .with_no_client_auth()
+            .with_cert_resolver(certs);
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(config)
 }

@@ -18,9 +18,11 @@ pub struct Config {
     pub cache: Cache,
     pub http_cache: HttpCache,
     pub policy: Policy,
+    pub overrides: Overrides,
     pub dns: Dns,
     pub identicon: Identicon,
     pub upstream: Upstream,
+    pub page_metrics: PageMetrics,
     pub bimi: Bimi,
     pub catalog: CatalogCfg,
     #[serde(deserialize_with = "deserialize_vec")]
@@ -35,11 +37,12 @@ impl Config {
             fig = fig.merge(Toml::file_exact(p));
         }
         let cfg: Config = fig
-            .merge(
-                Env::prefixed("FAVICONS_")
-                    .split("__")
-                    .ignore(&["log", "log_format", "config"]),
-            )
+            .merge(Env::prefixed("FAVICONS_").split("__").ignore(&[
+                "log",
+                "log_format",
+                "config",
+                "demo",
+            ]))
             .extract()?;
         cfg.validate()?;
         Ok(cfg)
@@ -147,6 +150,78 @@ impl Config {
             self.render.max_source_dimension >= 16 && self.render.max_source_dimension <= 4096,
             "render.max_source_dimension must be within 16..=4096"
         );
+        self.page_metrics.validate()?;
+        anyhow::ensure!(
+            self.server.site_dir.is_some() || self.page_metrics.is_empty(),
+            "page_metrics counts views of the page in server.site_dir, which is not set"
+        );
+        Ok(())
+    }
+}
+
+const MAX_METRIC_NAMES: usize = 100;
+const MAX_METRIC_NAME: usize = 40;
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct PageMetrics {
+    pub referrers: BTreeMap<String, String>,
+    #[serde(deserialize_with = "deserialize_vec")]
+    pub sources: Vec<String>,
+    #[serde(deserialize_with = "deserialize_vec")]
+    pub campaigns: Vec<String>,
+}
+
+impl PageMetrics {
+    fn is_empty(&self) -> bool {
+        self.referrers.is_empty() && self.sources.is_empty() && self.campaigns.is_empty()
+    }
+
+    fn validate(&self) -> anyhow::Result<()> {
+        let name_ok = |name: &str| {
+            !name.is_empty()
+                && name.len() <= MAX_METRIC_NAME
+                && !matches!(name, "none" | "internal" | "other")
+                && name.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_')
+                })
+        };
+        for (key, len) in [
+            ("referrers", self.referrers.len()),
+            ("sources", self.sources.len()),
+            ("campaigns", self.campaigns.len()),
+        ] {
+            anyhow::ensure!(
+                len <= MAX_METRIC_NAMES,
+                "page_metrics.{key} has {len} entries; the limit is {MAX_METRIC_NAMES}"
+            );
+        }
+        for (key, list) in [("sources", &self.sources), ("campaigns", &self.campaigns)] {
+            let mut seen = std::collections::HashSet::new();
+            for name in list {
+                anyhow::ensure!(
+                    name_ok(name),
+                    "page_metrics.{key}: {name:?} must be 1-{MAX_METRIC_NAME} lowercase letters, digits, \
+                     dots, dashes or underscores, and not none, internal or other"
+                );
+                anyhow::ensure!(
+                    seen.insert(name),
+                    "page_metrics.{key}: {name:?} is listed twice"
+                );
+            }
+        }
+        for (domain, name) in &self.referrers {
+            anyhow::ensure!(
+                crate::domain::normalize(domain, false, &[])
+                    .is_some_and(|n| n.registrable == *domain),
+                "page_metrics.referrers: {domain:?} must be a registrable domain such as github.com"
+            );
+            anyhow::ensure!(
+                name_ok(name),
+                "page_metrics.referrers: {name:?} must be 1-{MAX_METRIC_NAME} lowercase letters, \
+                 digits, dots, dashes or underscores, and not none, internal or other"
+            );
+        }
         Ok(())
     }
 }
@@ -163,6 +238,8 @@ pub struct Server {
     pub shutdown_grace_ms: u64,
     pub worker_threads: Option<usize>,
     pub public_url: Option<String>,
+    pub site_dir: Option<PathBuf>,
+    pub retired_image: bool,
     #[serde(deserialize_with = "deserialize_vec")]
     pub private_hosts: Vec<String>,
     #[serde(rename = "landing")]
@@ -181,6 +258,8 @@ impl Default for Server {
             shutdown_grace_ms: 10_000,
             worker_threads: None,
             public_url: None,
+            site_dir: None,
+            retired_image: false,
             private_hosts: Vec::new(),
             _landing: None,
         }
@@ -380,6 +459,13 @@ impl Cache {
     }
 }
 
+impl Cache {
+    pub fn seed_dir(&self) -> Option<&Path> {
+        let dir = self.seed.as_deref()?.trim();
+        (!dir.is_empty()).then(|| Path::new(dir))
+    }
+}
+
 impl Default for Cache {
     fn default() -> Self {
         Self {
@@ -426,6 +512,7 @@ pub struct HttpCache {
     pub canonical: CacheProfile,
     pub fallback_transient: CacheProfile,
     pub fallback_stable: CacheProfile,
+    pub not_found: CacheProfile,
     pub error: CacheProfile,
 }
 
@@ -454,6 +541,7 @@ impl Default for HttpCache {
                 "public, max-age=86400",
                 "public, max-age=86400, stale-if-error=86400",
             ),
+            not_found: CacheProfile::new("public, max-age=300", "public, max-age=600"),
             error: CacheProfile::new("no-store", "no-store"),
         }
     }
@@ -469,6 +557,7 @@ pub enum UnknownAge {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Policy {
+    pub subdomains: bool,
     pub collapse_private_suffixes: bool,
     #[serde(deserialize_with = "deserialize_vec")]
     pub deny_suffixes: Vec<String>,
@@ -486,15 +575,30 @@ pub struct Policy {
 impl Default for Policy {
     fn default() -> Self {
         Self {
+            subdomains: true,
             collapse_private_suffixes: false,
             deny_suffixes: vec!["onion".into(), "arpa".into(), "i2p".into()],
             blocklists: vec![],
             allowlist: vec![],
             reload_secs: 6 * 3_600,
             max_list_bytes: 64 * 1024 * 1024,
-            min_domain_age_days: 30,
+            min_domain_age_days: 0,
             unknown_domain_age: UnknownAge::Allow,
             rdap_bootstrap_url: "https://data.iana.org/rdap/dns.json".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Overrides {
+    pub dir: String,
+}
+
+impl Default for Overrides {
+    fn default() -> Self {
+        Self {
+            dir: "/etc/favicons/icons".into(),
         }
     }
 }
@@ -749,16 +853,20 @@ where
     deserializer.deserialize_any(VecVisitor(std::marker::PhantomData))
 }
 
+pub fn is_catalog_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && !id.starts_with('-')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 impl SlugCatalog {
     fn validate(&self, urls: &crate::net::UrlPolicy) -> anyhow::Result<()> {
         let id = &self.id;
         anyhow::ensure!(
-            !id.is_empty()
-                && id.len() <= 32
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-                && !id.starts_with('-'),
+            is_catalog_id(id),
             "catalogs: id {id:?} must be 1-32 lowercase letters, digits or dashes"
         );
         let mono = self.mono_index_url.as_ref();
@@ -952,6 +1060,189 @@ mod tests {
             }
             Ok(figment::Profile::Default.collect(dict))
         }
+    }
+
+    #[test]
+    fn checks_the_page_metric_lists_at_start() {
+        let check = |f: &dyn Fn(&mut PageMetrics)| {
+            let mut cfg = Config::default();
+            cfg.server.site_dir = Some("/site".into());
+            f(&mut cfg.page_metrics);
+            cfg.validate().map_err(|e| e.to_string())
+        };
+        assert!(
+            check(&|m| {
+                m.referrers = [("github.com", "github"), ("google.co.uk", "google")]
+                    .map(|(d, n)| (d.to_string(), n.to_string()))
+                    .into();
+                m.sources = vec!["selfh.st".into(), "hacker_news".into()];
+                m.campaigns = (0..100).map(|i| format!("c{i}")).collect();
+            })
+            .is_ok()
+        );
+        for name in [
+            "", "none", "internal", "other", "Big", "a b", "a\"}", "a\n", "é",
+        ] {
+            assert!(
+                check(&|m| m.sources = vec![name.into()]).is_err(),
+                "{name:?}"
+            );
+            assert!(
+                check(&|m| m.campaigns = vec![name.into()]).is_err(),
+                "{name:?}"
+            );
+            let named = |m: &mut PageMetrics| {
+                m.referrers = [("github.com".to_string(), name.to_string())].into();
+            };
+            assert!(check(&named).is_err(), "{name:?}");
+        }
+        assert!(check(&|m| m.sources = vec!["a".repeat(41)]).is_err());
+        assert!(check(&|m| m.sources = vec!["a".into(), "a".into()]).is_err());
+        assert!(check(&|m| m.sources = (0..101).map(|i| format!("s{i}")).collect()).is_err());
+        for domain in [
+            "www.github.com",
+            "GitHub.com",
+            "https://github.com",
+            "com",
+            "localhost",
+        ] {
+            let listed = |m: &mut PageMetrics| {
+                m.referrers = [(domain.to_string(), "x".to_string())].into();
+            };
+            assert!(check(&listed).is_err(), "{domain}");
+        }
+        let mut unused = Config::default();
+        unused.page_metrics.sources = vec!["hn".into()];
+        assert!(unused.validate().is_err());
+    }
+
+    #[test]
+    fn the_catalogs_image_is_published_only_for_changed_catalogs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dir = std::env::temp_dir().join(format!("favicons-changes-{}", rand::random::<u64>()));
+        let put = |key: &str, fetched_at: u64, svg: &str| {
+            let entry = dir.join("tree/v4").join(key);
+            std::fs::create_dir_all(&entry).unwrap();
+            let meta = format!(r#"{{"domain":"{key}","fetched_at":{fetched_at}}}"#);
+            std::fs::write(entry.join("meta.json"), meta).unwrap();
+            std::fs::write(entry.join("color.svg.gz"), svg).unwrap();
+        };
+        let run = |allow: bool| {
+            let out = std::process::Command::new("python3")
+                .arg(root.join("catalogs/changes.py"))
+                .env("ALLOW_REMOVED", allow.to_string())
+                .args(["tree", "old", "new"].map(|name| dir.join(name)))
+                .output()
+                .unwrap();
+            (out.status.success(), String::from_utf8(out.stdout).unwrap())
+        };
+        let keep = || std::fs::rename(dir.join("new"), dir.join("old")).unwrap();
+        let list = |body: &str| {
+            std::fs::create_dir_all(dir.join("tree/lists")).unwrap();
+            std::fs::write(dir.join("tree/lists/set.json"), body).unwrap();
+        };
+        list("names");
+        for i in 0..100 {
+            put(&format!("icon {i}"), 1, "a");
+        }
+        assert_eq!(
+            run(false),
+            (
+                true,
+                "icons=100\nadded=100\nupdated=0\nremoved=0\nlists=changed\nchanged=true\n".into()
+            )
+        );
+        keep();
+        for i in 0..100 {
+            put(&format!("icon {i}"), 2, "a");
+        }
+        assert_eq!(
+            run(false),
+            (
+                true,
+                "icons=100\nadded=0\nupdated=0\nremoved=0\nlists=same\nchanged=false\n".into()
+            )
+        );
+        list("new names");
+        assert_eq!(
+            run(false),
+            (
+                true,
+                "icons=100\nadded=0\nupdated=0\nremoved=0\nlists=changed\nchanged=true\n".into()
+            )
+        );
+        list("names");
+        put("new", 2, "a");
+        put("icon 0", 2, "b");
+        std::fs::remove_dir_all(dir.join("tree/v4/icon 1")).unwrap();
+        assert_eq!(
+            run(false),
+            (
+                true,
+                "icons=100\nadded=1\nupdated=1\nremoved=1\nlists=same\nchanged=true\n".into()
+            )
+        );
+        for i in 2..5 {
+            std::fs::remove_dir_all(dir.join(format!("tree/v4/icon {i}"))).unwrap();
+        }
+        assert!(!run(false).0);
+        assert!(run(true).0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_catalogs_of_the_image_are_valid() {
+        let bundled = include_str!("../catalogs/catalogs.toml");
+        let cfg: Config = Figment::new()
+            .merge(Toml::string(bundled))
+            .extract()
+            .unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(cfg.catalogs.len(), bundled.matches("[[catalogs]]").count());
+    }
+
+    #[test]
+    fn an_empty_seed_turns_the_built_in_catalogs_off() {
+        let seed = |value: &'static str| {
+            let env = FakeEnv(vec![("FAVICONS_CACHE__SEED", value)]);
+            let cfg: Config = Figment::new().merge(env).extract().unwrap();
+            cfg.cache.seed_dir().map(Path::to_path_buf)
+        };
+        assert_eq!(seed("/catalogs"), Some("/catalogs".into()));
+        assert_eq!(seed(""), None);
+    }
+
+    #[test]
+    fn the_suggested_page_metric_lists_are_valid() {
+        let example = include_str!("../config.example.toml");
+        let (_, rest) = example.split_once("# [page_metrics]\n").unwrap();
+        let (lists, _) = rest.split_once("\n\n").unwrap();
+        let toml: String = lists
+            .lines()
+            .map(|l| l.trim_start_matches('#').trim_start().to_string() + "\n")
+            .collect();
+        let toml = format!("[server]\nsite_dir = \"/site\"\n[page_metrics]\n{toml}");
+        let cfg: Config = Figment::new().merge(Toml::string(&toml)).extract().unwrap();
+        cfg.validate().unwrap();
+        assert!(cfg.page_metrics.referrers.len() > 20);
+        assert_eq!(cfg.page_metrics.campaigns, ["launch"]);
+    }
+
+    #[test]
+    fn reads_the_page_metric_lists_from_the_environment() {
+        let env = FakeEnv(vec![
+            ("FAVICONS_SERVER__SITE_DIR", "/srv/site"),
+            (
+                "FAVICONS_PAGE_METRICS__REFERRERS",
+                r#"{"github.com"="github","t.co"="x"}"#,
+            ),
+            ("FAVICONS_PAGE_METRICS__SOURCES", r#"["selfh.st","hn"]"#),
+        ]);
+        let cfg: Config = Figment::new().merge(env).extract().unwrap();
+        assert!(cfg.validate().is_ok());
+        assert_eq!(cfg.page_metrics.referrers["github.com"], "github");
+        assert_eq!(cfg.page_metrics.sources, ["selfh.st", "hn"]);
+        assert_eq!(cfg.server.site_dir.unwrap(), Path::new("/srv/site"));
     }
 
     #[test]

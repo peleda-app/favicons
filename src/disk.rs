@@ -1,6 +1,7 @@
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -19,6 +20,7 @@ pub struct Disk {
     bytes: AtomicU64,
     entries: AtomicU64,
     known: AtomicBool,
+    unused_catalogs: OnceLock<HashSet<String>>,
     pub wake: Notify,
 }
 
@@ -38,6 +40,7 @@ impl Disk {
             bytes: AtomicU64::new(0),
             entries: AtomicU64::new(0),
             known: AtomicBool::new(false),
+            unused_catalogs: OnceLock::new(),
             wake: Notify::new(),
         })
     }
@@ -84,6 +87,15 @@ impl Disk {
         }
     }
 
+    pub fn set_unused_catalogs(&self, ids: &HashSet<String>) {
+        let _ = self.unused_catalogs.set(ids.clone());
+    }
+
+    fn is_unused(&self, name: &str) -> bool {
+        crate::slugs::parse_key(name)
+            .is_some_and(|(id, _)| self.unused_catalogs.get().is_some_and(|c| c.contains(id)))
+    }
+
     pub fn sweep(&self) -> Sweep {
         let mut total = Sweep::default();
         let mut oldest: BinaryHeap<(SystemTime, u64, String)> = BinaryHeap::new();
@@ -104,7 +116,13 @@ impl Disk {
             };
             total.bytes += used;
             total.entries += 1;
-            if name.starts_with('@') || now.duration_since(seen).is_ok_and(|age| age < RECENT) {
+            let seen = if self.is_unused(&name) {
+                SystemTime::UNIX_EPOCH
+            } else {
+                seen
+            };
+            let catalog = name.starts_with('@') && seen != SystemTime::UNIX_EPOCH;
+            if catalog || now.duration_since(seen).is_ok_and(|age| age < RECENT) {
                 continue;
             }
             oldest.push((seen, used, name));
@@ -241,6 +259,19 @@ mod tests {
         assert_eq!(s.entries, 4);
         assert!(s.evicted.is_empty());
         assert!(s.bytes >= 4 * 2 * 512, "{}", s.bytes);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn evicts_catalogs_that_are_served_from_the_seed_first() {
+        let root = tmp();
+        for name in ["@own.a", "@baked.a", "@baked.b", "old.com"] {
+            entry(&root, name, 9, 100);
+        }
+        let disk = Disk::new(root.clone(), 0, 3).unwrap();
+        disk.set_unused_catalogs(&HashSet::from(["baked".to_string()]));
+        assert_eq!(disk.sweep().evicted, ["@baked.a", "@baked.b"]);
+        assert!(root.join("@own.a").exists() && root.join("old.com").exists());
         let _ = fs::remove_dir_all(root);
     }
 

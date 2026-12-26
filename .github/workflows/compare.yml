@@ -10,45 +10,30 @@ on:
       - compare/**
       - .github/workflows/compare.yml
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: pages
+  group: compare
   cancel-in-progress: false
 
 jobs:
   measure:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: measure
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p _site
-          ./compare/measure.sh compare/tools.json > _site/compare.json
-          jq . _site/compare.json
-          jq -e '.tools | length > 0' _site/compare.json
-          cp stats/index.html _site/index.html
-          cp stats/index.html _site/404.html
-          for f in stats.json banner.png og.png; do
-            curl -fsSL "https://stats.favicons.page/$f?v=$(date +%s)" -o "_site/$f" || echo "::warning::$f not carried over"
-          done
-      - uses: actions/upload-pages-artifact@v3
+          ./compare/measure.sh compare/tools.json > compare.json
+          jq . compare.json
+          jq -e '.tools | length > 0' compare.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: _site
-
-  deploy:
-    needs: measure
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          name: compare
+          path: compare.json

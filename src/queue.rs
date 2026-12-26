@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, watch};
 
@@ -12,7 +13,7 @@ pub enum Enqueue {
 
 #[derive(Default)]
 struct Inner {
-    buckets: HashMap<ClientKey, VecDeque<String>>,
+    buckets: HashMap<ClientKey, VecDeque<(String, Instant)>>,
     round_robin: VecDeque<ClientKey>,
     queued: HashMap<String, watch::Sender<bool>>,
     running: HashMap<String, watch::Sender<bool>>,
@@ -61,7 +62,7 @@ impl FairQueue {
         let (tx, rx) = watch::channel(false);
         g.queued.insert(domain.to_string(), tx);
         let bucket = g.buckets.entry(client).or_default();
-        bucket.push_back(domain.to_string());
+        bucket.push_back((domain.to_string(), Instant::now()));
         if bucket.len() == 1 {
             g.round_robin.push_back(client);
         }
@@ -71,7 +72,7 @@ impl FairQueue {
         Enqueue::Pending(rx)
     }
 
-    pub async fn pop(&self) -> String {
+    pub async fn pop(&self) -> (String, Duration) {
         loop {
             if let Some(d) = self.try_pop() {
                 return d;
@@ -80,13 +81,13 @@ impl FairQueue {
         }
     }
 
-    fn try_pop(&self) -> Option<String> {
+    fn try_pop(&self) -> Option<(String, Duration)> {
         let mut g = self.inner.lock().ok()?;
         while let Some(client) = g.round_robin.pop_front() {
             let Some(bucket) = g.buckets.get_mut(&client) else {
                 continue;
             };
-            let Some(domain) = bucket.pop_front() else {
+            let Some((domain, since)) = bucket.pop_front() else {
                 g.buckets.remove(&client);
                 continue;
             };
@@ -99,7 +100,7 @@ impl FairQueue {
             if let Some(tx) = g.queued.remove(&domain) {
                 g.running.insert(domain.clone(), tx);
             }
-            return Some(domain);
+            return Some((domain, since.elapsed()));
         }
         None
     }
@@ -131,7 +132,7 @@ fn evict_from_heaviest(g: &mut Inner, mine: usize) -> bool {
     let Some(bucket) = g.buckets.get_mut(&victim) else {
         return false;
     };
-    let Some(dropped) = bucket.pop_back() else {
+    let Some((dropped, _)) = bucket.pop_back() else {
         return false;
     };
     if bucket.is_empty() {
@@ -168,9 +169,9 @@ mod tests {
             q.push(&format!("spam{i}.com"), 1);
         }
         q.push("honest.com", 2);
-        assert_eq!(q.try_pop().as_deref(), Some("spam0.com"));
-        assert_eq!(q.try_pop().as_deref(), Some("honest.com"));
-        assert_eq!(q.try_pop().as_deref(), Some("spam1.com"));
+        for expected in ["spam0.com", "honest.com", "spam1.com"] {
+            assert_eq!(q.try_pop().unwrap().0, expected);
+        }
     }
 
     #[test]
@@ -210,7 +211,7 @@ mod tests {
         let Enqueue::Pending(mut rx) = q.push("a.com", 1) else {
             panic!()
         };
-        let d = q.pop().await;
+        let (d, _) = q.pop().await;
         assert!(pending(q.push("a.com", 9)), "running domain still dedupes");
         q.complete(&d);
         assert!(rx.wait_for(|v| *v).await.is_ok());

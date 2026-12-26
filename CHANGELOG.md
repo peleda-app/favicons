@@ -1,0 +1,193 @@
+# Changelog
+
+What changed for people who use or host favicons. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The npm client has [its own](clients/js/CHANGELOG.md).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-26
+
+### Upgrading from 1.5
+
+For most setups nothing has to change in the config, and the cache volume and the icon addresses stay as they are. Go through the points that fit your setup.
+
+**You use the `favicons.page` image.** It has a new name:
+
+```diff
+- image: ghcr.io/peleda-app/favicons.page:latest
++ image: ghcr.io/peleda-app/favicons:catalogs
+```
+
+The old name gets updates until 31 March 2027.
+
+If your config has `[[catalogs]]` entries copied from ours, or `seed = "/catalogs"`, you can delete them: the image has both built in. Entries you leave there do no harm. A `seed` in the config file that points at a bundle of your own no longer counts, because the image sets that option itself: use `FAVICONS_CACHE__SEED=/my-bundle`, or the `latest` image.
+
+The image no longer brings icons of 100,000 popular sites. A site is fetched on its first request, and a private request for a site that is not in your cache yet gets the generated icon.
+
+**You use `latest`.** It works as before. For the ready-made catalogs change the tag to `catalogs`. Then `[[catalogs]]` and `FAVICONS_CATALOGS` add to the 17 built-in ones instead of being the whole list. To run that image without them, set `FAVICONS_CACHE__SEED=` to nothing.
+
+**A browser that opens `/` now gets the Studio** instead of JSON. Other clients still get the JSON; send `Accept: application/json` to be sure. If a CDN caches everything, leave `/` out, because its answer depends on `Accept`.
+
+**Your icons are for mail.** Two defaults changed: subdomains are fetched, and new domains are no longer refused. A sender could use either to see who opened a message. Bring the old behaviour back:
+
+```toml
+[policy]
+subdomains = false
+min_domain_age_days = 30
+```
+
+**A CDN is in front.** Redirects from subdomains to their domain are kept for up to a year; purge them if you want the new icons of subdomains. Shapes and colours of plated icons changed, and a CDN keeps the old ones for up to 30 days. Purge `/color/` and `/mono/` to see the new ones at once.
+
+**You prerender catalogs yourself.** Run `favicons prerender` again into the same folder and pack it again. It adds a `lists/` folder; copy it into `cache.seed`, next to the `.pack` file, and the server no longer downloads those catalogs. Without `lists/` the bundle works as before, with your `[[catalogs]]`.
+
+**You used `favicons prerender-domains`.** The command is gone. Remove it from your scripts. Site icons in a bundle you made with it are now ordinary cache entries: they expire after `cache.ttl_secs`, are fetched again from the site, and a copy in the working cache wins over them. To keep an icon fixed, put it into `overrides.dir`.
+
+**You watch the metrics.** A failed refresh that kept the old icon moved from `favicons_fetch_ok_total` to the failures, so an alert on the failure rate may need a new threshold.
+
+### Added
+
+- Subdomains have icons of their own: `/color/docs.github.com` no longer redirects to `github.com`. One without an icon gets that of its domain. `policy.subdomains = false` brings the redirect back.
+- The Studio is back in the server: browsers that open `/` can look a site up, compare every variant and copy the code. It loads nothing from other hosts ([#9](https://github.com/peleda-app/favicons/issues/9)).
+- A server without catalogs shows in the Studio how to add them.
+- `square` and `circle` plates, next to `rounded` and `superellipse`.
+- Your own icons: files in `overrides.dir` replace what a site serves, subdomains and local names included.
+- `X-Icon-Offset` and `X-Icon-Mono-Offset`: how far to move an icon so that it looks centred.
+- Metrics: answers by kind and visitor type, histograms of response and fetch stage times, where icons come from, and why fetches fail. See [Health and metrics](https://github.com/peleda-app/favicons/blob/main/docs/self-hosting/metrics.md).
+- `server.site_dir` serves a build of the favicons.page site at `/` and its documentation at `/docs/`; `[page_metrics]` counts its views by names from your own lists.
+- `/.well-known/api-catalog` ([RFC 9727](https://www.rfc-editor.org/rfc/rfc9727)) links to the API description, the docs, the license and the sponsor page. The JSON at `/` names the author and the sponsor page too.
+- The `favicons:catalogs` image: the newest release with 17 icon catalogs inside, for amd64 and arm64. It needs no configuration and downloads nothing for them. It is updated with releases and whenever the catalogs have new icons, and is now the recommended image; `latest` stays the small one without catalogs.
+- `[[catalogs]]` add to the catalogs of the image. One with the same `id` replaces the built-in catalog.
+- `/favicon.ico` redirects to the server's own icon.
+- Pages and the `Link` header of `/` point agents to `llms.txt`, `openapi.json` and the API catalog. The Studio links to them and to the npm package.
+- The Studio shows `X-Icon-Offset`, and its examples for a bare icon tell how to centre it on your own plate.
+- favicons.page shows other projects of the author at the bottom of the right panel.
+- Documentation at [favicons.page/docs](https://favicons.page/docs/), built from this repository.
+
+### Changed
+
+- Bots may fetch and index everything, icons included: `robots.txt` has no `Disallow`, and icons no longer carry `X-Robots-Tag: noindex`.
+- New domains are fetched too: `policy.min_domain_age_days` is now `0` (off) instead of `30`.
+- Plated icons are centred by weight instead of by outline.
+- An icon that is a tile of one colour gives that colour to its plate, and holes in it stay visible.
+- A `404` for an unknown style, shape, catalog or icon is cached for 5 minutes in browsers and 10 in CDNs instead of never. `[http_cache.not_found]` changes that.
+- The JSON at `/` is no longer cached, because browsers get a page at the same address.
+
+### Deprecated
+
+- The `ghcr.io/peleda-app/favicons.page` image is now `ghcr.io/peleda-app/favicons:catalogs`. The old name gets updates until 31 March 2027, with a notice at start and on its start page. See [how to move](https://github.com/peleda-app/favicons/blob/main/docs/self-hosting/install.md#moving-from-the-faviconspage-image).
+
+### Fixed
+
+- A link to `/` with a query string, such as `/?utm_source=x`, opens the page in browsers instead of JSON.
+- Catalogs that are in `cache.seed` no longer keep a second copy of their icons in memory when `cache.storage` is not set.
+- Reading a large catalog list no longer holds up requests.
+- A failed refresh that kept the old icon was counted in `favicons_fetch_ok_total`; it now counts as the failure it was.
+
+### Security
+
+- Dependencies are up to date, among them `serde_json` with fixes for three advisories.
+
+### Removed
+
+- Prerendered icons of the 100,000 most popular sites, with the `prerender-domains` command. Icon catalogs are prerendered as before.
+
+## [1.5.1] - 2026-12-05
+
+### Changed
+
+- The `latest` image tag points at the newest release; the main branch has its own `main` tag.
+
+## [1.5.0] - 2026-12-05
+
+### Added
+
+- Every list option can be set with numbered environment variables, such as `FAVICONS_DNS__SERVERS__0`.
+
+### Changed
+
+- Private entries of the Public Suffix List count as public suffixes, so `someone.github.io` has its own icon. `policy.collapse_private_suffixes` brings the old behaviour back.
+
+## [1.4.0] - 2026-12-01
+
+### Added
+
+- Private requests, by header or by host: answered from the cache only, the site is never contacted.
+- Catalogs can be configured with environment variables.
+- `/.well-known/security.txt`.
+
+### Changed
+
+- The server answers the API only; the website moved to its own project.
+
+### Fixed
+
+- Monochrome icons keep coloured parts, light glyphs, fading shapes and dark outlines, and drop rounded tile plates.
+- Icons waiting for a new render are cached for a short time only.
+- A stored certificate that misses a configured domain is issued again.
+- Plain HTTP redirects keep a configured host.
+
+## [1.3.0] - 2026-11-22
+
+### Added
+
+- The [`favicons.page`](https://www.npmjs.com/package/favicons.page) npm client.
+- Seed packs: prerendered icons in one indexed file.
+- SVGs that can be inlined into one page without clashing and follow the system theme.
+- Monochrome masks keep distinct parts of a logo as shades.
+
+### Changed
+
+- The cache layout is `v4`; older layouts are removed at start.
+
+## [1.2.1] - 2026-11-21
+
+### Added
+
+- Plates follow the system theme when the address names none.
+
+### Changed
+
+- Higher default rate limits: 1000 requests per second per subnet.
+
+### Fixed
+
+- Raster icons that trace into too large an SVG are traced more coarsely.
+
+## [1.2.0] - 2026-11-21
+
+### Added
+
+- The `favicons.page` image with every catalog prerendered, and images on Docker Hub.
+
+## [1.1.0] - 2026-11-21
+
+### Added
+
+- Iconify catalogs, and catalogs prerendered into an image.
+- The number of served icons at `/stats`.
+- Cached icons cost a fraction of a rate limit token.
+
+### Fixed
+
+- Requests from another favicons server get cached icons only.
+- Placeholder icons of upstream providers are skipped.
+
+## [1.0.0] - 2026-11-21
+
+### Added
+
+- Icon catalogs with every variant, plates by shape and theme.
+
+### Changed
+
+- Fallbacks that may soon be replaced by a real icon are cached for a short time only.
+
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/peleda-app/favicons/compare/v1.5.1...v2.0.0
+[1.5.1]: https://github.com/peleda-app/favicons/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/peleda-app/favicons/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/peleda-app/favicons/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/peleda-app/favicons/compare/v1.2.1...v1.3.0
+[1.2.1]: https://github.com/peleda-app/favicons/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/peleda-app/favicons/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/peleda-app/favicons/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/peleda-app/favicons/compare/v0.1.1...v1.0.0

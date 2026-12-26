@@ -1,15 +1,6 @@
-# {{host}}: the API docs are for search engines, the icons are for apps and agents.
-# Icon responses also carry X-Robots-Tag: noindex.
+# {{host}}: every bot may fetch and index everything, icons included.
 
 User-agent: *
 Allow: /
-Disallow: /color/
-Disallow: /mono/
 
-User-agent: ChatGPT-User
-User-agent: Claude-User
-User-agent: Perplexity-User
-User-agent: MistralAI-User
-Allow: /
-
-Sitemap: {{origin}}/sitemap.xml
+Sitemap: {{origin}}/sitemap.xml{{docs}}

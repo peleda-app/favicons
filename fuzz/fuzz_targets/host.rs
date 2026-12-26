@@ -17,6 +17,10 @@ fuzz_target!(|data: &[u8]| {
             assert!(domain::is_valid_hostname(&n.host));
             assert_eq!(domain::normalize(&n.host, collapse, &deny), Some(n.clone()));
             let _ = domain::parent_chain(&n.host).count();
+            for subdomains in [false, true] {
+                let site = domain::normalize(n.site(subdomains, collapse), collapse, &deny);
+                assert_eq!(site.map(|s| s.registrable), Some(n.registrable.clone()));
+            }
         }
     }
     let _ = domain::is_valid_hostname(text);

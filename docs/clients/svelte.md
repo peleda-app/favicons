@@ -41,4 +41,4 @@ export async function load({ params }) {
 <b style:color={data.palette?.light.text}>{data.domain}</b>
 ```
 
-`{@html data.svg}` inlines the icon itself; size it with CSS.
+`{@html data.svg}` inlines the icon itself, [already filtered](./javascript.md#inlining-the-svg) when it comes from `getIcon`; size it with CSS.

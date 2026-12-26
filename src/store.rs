@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -58,9 +58,7 @@ pub struct Meta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub pinned: bool,
-    #[serde(skip)]
-    pub seeded: bool,
+    pub inherited: bool,
 }
 
 impl Meta {
@@ -80,8 +78,7 @@ impl Meta {
             palette_rev: 0,
             mono_rev: 0,
             source: None,
-            pinned: false,
-            seeded: false,
+            inherited: false,
         }
     }
 }
@@ -136,6 +133,18 @@ pub struct Icon {
     pub etag: Option<HeaderValue>,
     pub domain: Option<HeaderValue>,
     pub palette: crate::palette::Headers,
+    pub palette_tag: String,
+    pub frames: [crate::palette::Frame; 2],
+}
+
+fn palette_tag(palette: &crate::palette::Headers, frames: &[crate::palette::Frame; 2]) -> String {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(format!("{frames:?}").as_bytes());
+    for (name, value) in palette {
+        hasher.update(name.as_str().as_bytes());
+        hasher.update(value.as_bytes());
+    }
+    hasher.finalize().to_hex()[..8].to_string()
 }
 
 impl Icon {
@@ -155,12 +164,16 @@ impl Icon {
         domain: Option<&str>,
         palette: Option<Palette>,
     ) -> Self {
+        let frames = palette.map(|p| [p.frame, p.mono_frame]).unwrap_or_default();
+        let palette = palette.map(|p| p.headers()).unwrap_or_default();
         Self {
             body,
             gzipped,
             etag: etag.and_then(|e| HeaderValue::from_str(&format!("\"{e}\"")).ok()),
             domain: domain.and_then(|d| HeaderValue::from_str(d).ok()),
-            palette: palette.map(|p| p.headers()).unwrap_or_default(),
+            palette_tag: palette_tag(&palette, &frames),
+            frames,
+            palette,
         }
     }
 
@@ -198,6 +211,15 @@ impl Icon {
             etag,
             domain: self.domain.clone(),
             palette: self.palette.clone(),
+            palette_tag: self.palette_tag.clone(),
+            frames: self.frames,
+        }
+    }
+
+    pub fn frame(&self, style: crate::contract::Style) -> crate::palette::Frame {
+        match style {
+            crate::contract::Style::Color => self.frames[0],
+            crate::contract::Style::Mono => self.frames[1],
         }
     }
 
@@ -237,10 +259,24 @@ fn icon_cache(cfg: &CacheCfg) -> IconCache {
         .build()
 }
 
+struct Override {
+    meta: Arc<Meta>,
+    color: Option<Arc<Icon>>,
+    mono: Option<Arc<Icon>>,
+}
+
+#[derive(Default)]
+pub struct Seeds {
+    pub first: HashSet<String>,
+    pub never: HashSet<String>,
+}
+
 pub struct Store {
+    overrides: HashMap<String, Override>,
     backend: Option<Arc<dyn ObjectStore>>,
     seed: Option<Arc<dyn ObjectStore>>,
     packs: Vec<crate::pack::Pack>,
+    seeds: Seeds,
     pub disk: Option<Arc<Disk>>,
     attributes: bool,
     prefix: Path,
@@ -268,20 +304,22 @@ impl Store {
             )
             .map(Arc::new)
         });
-        let seed_dir = cfg.seed.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let seed_dir = cfg.seed_dir();
         let packs = seed_dir.map(open_packs).unwrap_or_default();
         let seed = seed_dir
             .and_then(|dir| match object_store::local::LocalFileSystem::new_with_prefix(dir) {
                 Ok(fs) => Some(Arc::new(fs) as Arc<dyn ObjectStore>),
                 Err(e) => {
-                    tracing::warn!(dir, error = %e, "cache.seed is not readable; running without it");
+                    tracing::warn!(dir = %dir.display(), error = %e, "cache.seed is not readable; running without it");
                     None
                 }
             });
-        Ok(Self {
+        let mut store = Self {
+            overrides: HashMap::new(),
             backend,
             seed,
             packs,
+            seeds: Seeds::default(),
             disk,
             attributes,
             prefix,
@@ -305,7 +343,46 @@ impl Store {
                 })
                 .time_to_live(Duration::from_secs(cfg.memory_ttl_secs))
                 .build(),
-        })
+        };
+        let (meta, images) = crate::overrides::own_icon()?;
+        store.add_override(meta, images);
+        Ok(store)
+    }
+
+    pub fn set_seeds(&mut self, seeds: Seeds) {
+        if let Some(disk) = &self.disk {
+            disk.set_unused_catalogs(&seeds.first);
+        }
+        self.seeds = seeds;
+    }
+
+    pub fn seed_only(&self, key: &str) -> bool {
+        crate::slugs::parse_key(key).is_some_and(|(id, _)| self.seeds.first.contains(id))
+    }
+
+    pub fn add_override(&mut self, meta: Meta, images: Vec<(Slot, Vec<u8>)>) {
+        let mut entry = Override {
+            color: None,
+            mono: None,
+            meta: Arc::new(meta),
+        };
+        for (slot, svg) in images {
+            let body = if self.compress {
+                gzip(&svg)
+            } else {
+                Bytes::from(svg)
+            };
+            let icon = Some(Icon::of(&entry.meta, slot, body, self.compress));
+            match slot {
+                Slot::Color => entry.color = icon,
+                Slot::Mono => entry.mono = icon,
+            }
+        }
+        self.overrides.insert(entry.meta.domain.clone(), entry);
+    }
+
+    pub fn is_override(&self, host: &str) -> bool {
+        self.overrides.contains_key(host)
     }
 
     fn icons(&self, slot: Slot) -> &IconCache {
@@ -333,6 +410,9 @@ impl Store {
     }
 
     async fn read_seed(&self, domain: &str, name: &str) -> anyhow::Result<Option<Bytes>> {
+        if crate::slugs::parse_key(domain).is_some_and(|(id, _)| self.seeds.never.contains(id)) {
+            return Ok(None);
+        }
         if !self.packs.is_empty() {
             let key = format!("{domain}/{name}");
             for pack in &self.packs {
@@ -347,18 +427,9 @@ impl Store {
         }
     }
 
-    async fn pinned_seed_meta(&self, domain: &str) -> Option<Meta> {
-        let bytes = self.read_seed(domain, "meta.json").await.ok()??;
-        let mut meta = serde_json::from_slice::<Meta>(&bytes).ok()?;
-        if !meta.pinned || meta.domain != domain {
-            return None;
-        }
-        meta.seeded = true;
-        Some(meta)
-    }
-
     async fn read_object(&self, domain: &str, name: &str) -> anyhow::Result<Option<Bytes>> {
-        if let Some(backend) = &self.backend
+        if !self.seed_only(domain)
+            && let Some(backend) = &self.backend
             && let Some(b) = self.read(backend, &self.path(domain, name)).await?
         {
             return Ok(Some(b));
@@ -367,6 +438,9 @@ impl Store {
     }
 
     pub async fn peek_meta(&self, domain: &str) -> Option<Meta> {
+        if let Some(own) = self.overrides.get(domain) {
+            return Some((*own.meta).clone());
+        }
         if let Some(m) = self.meta_mem.get(domain) {
             return Some((*m).clone());
         }
@@ -376,7 +450,18 @@ impl Store {
             .filter(|m| m.domain == domain)
     }
 
+    pub async fn seed_source(&self, domain: &str) -> Option<String> {
+        let bytes = self.read_seed(domain, "meta.json").await.ok()??;
+        serde_json::from_slice::<Meta>(&bytes)
+            .ok()
+            .filter(|m| m.domain == domain && m.status == Status::Ok)?
+            .source
+    }
+
     pub async fn meta(&self, domain: &str) -> Option<Arc<Meta>> {
+        if let Some(own) = self.overrides.get(domain) {
+            return Some(own.meta.clone());
+        }
         if let Some(m) = self.meta_mem.get(domain) {
             return Some(m);
         }
@@ -385,11 +470,6 @@ impl Store {
         }
         if self.absent.contains_key(domain) {
             return None;
-        }
-        if let Some(meta) = self.pinned_seed_meta(domain).await {
-            let meta = Arc::new(meta);
-            self.meta_mem.insert(domain.to_string(), meta.clone());
-            return Some(meta);
         }
         match self.read_object(domain, "meta.json").await {
             Ok(Some(bytes)) => match serde_json::from_slice::<Meta>(&bytes) {
@@ -420,6 +500,12 @@ impl Store {
 
     pub async fn image(&self, meta: &Meta, slot: Slot) -> Option<Arc<Icon>> {
         let domain = meta.domain.as_str();
+        if let Some(own) = self.overrides.get(domain) {
+            return match slot {
+                Slot::Color => own.color.clone(),
+                Slot::Mono => own.mono.clone(),
+            };
+        }
         let cache = self.icons(slot);
         if let Some(icon) = cache.get(domain) {
             return Some(icon);
@@ -429,12 +515,7 @@ impl Store {
         }
         for gzipped in [self.compress, !self.compress] {
             let name = file_name(slot, gzipped);
-            let read = if meta.seeded {
-                self.read_seed(domain, name).await
-            } else {
-                self.read_object(domain, name).await
-            };
-            match read {
+            match self.read_object(domain, name).await {
                 Ok(Some(b)) => {
                     let body = match (gzipped, self.compress) {
                         (true, false) => gunzip(&b)?,
@@ -459,14 +540,18 @@ impl Store {
         self.write(meta, images, true).await;
     }
 
-    pub async fn put_cold(&self, meta: Meta, images: Vec<(Slot, Vec<u8>)>) {
-        self.write(meta, images, false).await;
+    pub async fn put_cold(&self, meta: Meta, images: Vec<(Slot, Vec<u8>)>) -> bool {
+        self.write(meta, images, false).await
     }
 
-    async fn write(&self, meta: Meta, images: Vec<(Slot, Vec<u8>)>, warm: bool) {
+    async fn write(&self, meta: Meta, images: Vec<(Slot, Vec<u8>)>, warm: bool) -> bool {
         let domain = meta.domain.clone();
+        if self.is_override(&domain) || self.seed_only(&domain) {
+            return false;
+        }
         let new_entry = self.disk.as_ref().is_some_and(|d| !d.exists(&domain));
         let mut sizes = Vec::with_capacity(3);
+        let mut saved = true;
         for (slot, data) in images {
             let name = file_name(slot, self.compress);
             let bytes = if self.compress {
@@ -489,6 +574,7 @@ impl Store {
                 .await;
                 if !matches!(res, Ok(Ok(_))) {
                     tracing::warn!(domain, name, "storage write failed");
+                    saved = false;
                 }
             }
             if warm {
@@ -498,7 +584,9 @@ impl Store {
                 self.icons(slot).invalidate(&domain);
             }
         }
-        if let Some(backend) = &self.backend {
+        if let Some(backend) = &self.backend
+            && saved
+        {
             match serde_json::to_vec(&meta) {
                 Ok(json) => {
                     sizes.push(json.len());
@@ -514,9 +602,13 @@ impl Store {
                     .await;
                     if !matches!(res, Ok(Ok(_))) {
                         tracing::warn!(domain, "storage meta write failed");
+                        saved = false;
                     }
                 }
-                Err(e) => tracing::warn!(domain, error = %e, "meta serialization failed"),
+                Err(e) => {
+                    tracing::warn!(domain, error = %e, "meta serialization failed");
+                    saved = false;
+                }
             }
         }
         if let Some(disk) = &self.disk {
@@ -528,6 +620,20 @@ impl Store {
         } else {
             self.meta_mem.invalidate(&domain);
         }
+        saved
+    }
+
+    pub async fn put_list(&self, name: &str, json: Bytes) -> anyhow::Result<()> {
+        let backend = self.backend.as_ref().context("there is no storage")?;
+        let path = self.prefix.clone().join(crate::baked::DIR).join(name);
+        let opts = self.put_options("application/json", "no-store");
+        tokio::time::timeout(
+            self.timeout,
+            backend.put_opts(&path, PutPayload::from(json), opts),
+        )
+        .await
+        .context("storage timeout")??;
+        Ok(())
     }
 
     pub fn forget(&self, domains: &[String]) {
@@ -569,7 +675,7 @@ impl Store {
     }
 }
 
-fn open_packs(dir: &str) -> Vec<crate::pack::Pack> {
+fn open_packs(dir: &std::path::Path) -> Vec<crate::pack::Pack> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -626,6 +732,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_new_palette_gives_plates_a_new_etag() {
+        let analyze = |body: &str| {
+            let svg = format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\">{body}</svg>"
+            );
+            crate::palette::analyze_svg(&svg).unwrap()
+        };
+        let icon = |p| Icon::new(Bytes::from_static(b"x"), Some("abc"), None, Some(p));
+        let mut p = analyze("<path d=\"M8 0L120 64L8 128z\" fill=\"#e11d48\"/>");
+        let before = icon(p).palette_tag.clone();
+        assert_eq!(before, icon(p).palette_tag);
+        p.offset = Default::default();
+        assert_ne!(before, icon(p).palette_tag);
+    }
+
+    #[test]
     fn drops_old_cache_layouts_only() {
         let dir = std::env::temp_dir().join(format!("favicons-layouts-{}", std::process::id()));
         for d in ["v3/example.com", "v4/example.com", "vendor", "catalogs"] {
@@ -647,89 +769,52 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_pinned_seed_entry_wins_over_the_working_cache() {
-        let root = std::env::temp_dir().join(format!("favicons-seed-{}", rand::random::<u64>()));
-        let (seed_dir, cache_dir) = (root.join("seed"), root.join("cache"));
-
-        let seeder = store_in(&seed_dir);
-        let mut pinned = Meta::new("example.com", Status::Ok);
-        pinned.color = Some(VectorOrigin::Original);
-        pinned.pinned = true;
-        seeder
-            .put_cold(pinned, vec![(Slot::Color, b"seed".to_vec())])
-            .await;
-        let mut loose = Meta::new("example.org", Status::Ok);
-        loose.color = Some(VectorOrigin::Original);
-        seeder
-            .put_cold(loose, vec![(Slot::Color, b"seed".to_vec())])
-            .await;
-
-        let working = store_in(&cache_dir);
-        for domain in ["example.com", "example.org"] {
-            let mut meta = Meta::new(domain, Status::Ok);
-            meta.color = Some(VectorOrigin::Traced);
-            working
-                .put_cold(meta, vec![(Slot::Color, b"working".to_vec())])
-                .await;
-        }
-
-        let cfg = CacheCfg {
-            storage: format!("file://{}", cache_dir.display()),
-            seed: Some(seed_dir.display().to_string()),
-            ..CacheCfg::default()
-        };
-        let store = Store::new(&cfg, &HttpCache::default()).unwrap();
-
-        let meta = store.meta("example.com").await.unwrap();
-        assert!(meta.pinned && meta.seeded);
-        assert_eq!(meta.color, Some(VectorOrigin::Original));
-        let icon = store.image(&meta, Slot::Color).await.unwrap();
-        assert_eq!(icon.raw().as_ref(), b"seed");
-
-        let meta = store.meta("example.org").await.unwrap();
-        assert!(!meta.pinned && !meta.seeded);
-        let icon = store.image(&meta, Slot::Color).await.unwrap();
-        assert_eq!(icon.raw().as_ref(), b"working");
-
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_packed_seed_serves_pinned_entries() {
+    async fn a_packed_seed_fills_the_gaps_of_the_working_cache() {
         let root =
             std::env::temp_dir().join(format!("favicons-pack-seed-{}", rand::random::<u64>()));
         let (tree, packed, cache_dir) =
             (root.join("tree"), root.join("packed"), root.join("cache"));
         let seeder = store_in(&tree);
-        let mut pinned = Meta::new("example.com", Status::Ok);
-        pinned.color = Some(VectorOrigin::Original);
-        pinned.pinned = true;
-        seeder
-            .put_cold(pinned, vec![(Slot::Color, b"packed".to_vec())])
-            .await;
+        for domain in ["example.com", "example.org"] {
+            let mut meta = Meta::new(domain, Status::Ok);
+            meta.color = Some(VectorOrigin::Original);
+            seeder
+                .put_cold(meta, vec![(Slot::Color, b"packed".to_vec())])
+                .await;
+        }
         std::fs::create_dir_all(&packed).unwrap();
-        crate::pack::write(&tree, LAYOUT_VERSION, &packed.join("sites.pack")).unwrap();
+        crate::pack::write(&tree, LAYOUT_VERSION, &packed.join("catalogs.pack")).unwrap();
 
         let working = store_in(&cache_dir);
-        let mut stale = Meta::new("example.com", Status::Ok);
-        stale.color = Some(VectorOrigin::Traced);
+        let mut fresher = Meta::new("example.com", Status::Ok);
+        fresher.color = Some(VectorOrigin::Traced);
         working
-            .put_cold(stale, vec![(Slot::Color, b"working".to_vec())])
+            .put_cold(fresher, vec![(Slot::Color, b"working".to_vec())])
             .await;
 
-        let cfg = CacheCfg {
-            storage: format!("file://{}", cache_dir.display()),
-            seed: Some(packed.display().to_string()),
-            ..CacheCfg::default()
-        };
-        let store = Store::new(&cfg, &HttpCache::default()).unwrap();
-        let meta = store.meta("example.com").await.unwrap();
-        assert!(meta.pinned && meta.seeded);
-        let icon = store.image(&meta, Slot::Color).await.unwrap();
-        assert_eq!(icon.raw().as_ref(), b"packed");
-        assert!(store.meta("example.net").await.is_none());
+        for seed in [&packed, &tree] {
+            let cfg = CacheCfg {
+                storage: format!("file://{}", cache_dir.display()),
+                seed: Some(seed.display().to_string()),
+                ..CacheCfg::default()
+            };
+            let store = Store::new(&cfg, &HttpCache::default()).unwrap();
+            for (domain, body) in [("example.com", "working"), ("example.org", "packed")] {
+                let meta = store.meta(domain).await.unwrap();
+                let icon = store.image(&meta, Slot::Color).await.unwrap();
+                assert_eq!(icon.raw().as_ref(), body.as_bytes(), "{domain}");
+            }
+            assert!(store.meta("example.net").await.is_none());
+        }
 
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn entries_of_an_older_pack_with_the_pinned_mark_still_load() {
+        let mut json = serde_json::to_value(Meta::new("example.com", Status::Ok)).unwrap();
+        json["pinned"] = true.into();
+        assert!(serde_json::from_value::<Meta>(json).is_ok());
     }
 
     #[tokio::test]

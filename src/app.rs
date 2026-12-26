@@ -1,3 +1,4 @@
+use std::pin::Pin;
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -10,12 +11,12 @@ use url::Url;
 
 use crate::age::DomainAge;
 use crate::config::{Config, SandboxMode};
-use crate::contract::{MonoSource, Provenance, Slot, Style};
+use crate::contract::{IconSource, MonoSource, Provenance, Slot, Style};
 use crate::discover::{self, Candidate, Location, Page, Scope};
 use crate::dns::{DnsError, SafeDns};
-use crate::domain::normalize;
+use crate::domain::{Normalized, normalize};
 use crate::limiter::{ClientKeyer, RateLimiter};
-use crate::metrics::{Stats, inc};
+use crate::metrics::{Attempt, Reason, Stage, Stats, inc, measured};
 use crate::net::{FetchError, Fetched, HttpClient, Redirects};
 use crate::palette::Palette;
 use crate::policy::Policy;
@@ -23,7 +24,9 @@ use crate::queue::FairQueue;
 use crate::sandbox::Renderer;
 use crate::store::{Icon, Meta, Status, Store, now};
 use crate::vector::Vector;
+use crate::visits::Visits;
 
+const OVERRIDES_WAIT: Duration = Duration::from_secs(60);
 const ACCEPT_HTML: &str = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1";
 const ACCEPT_IMAGE: &str =
     "image/png,image/x-icon,image/vnd.microsoft.icon,image/svg+xml,image/webp,image/*;q=0.8";
@@ -34,16 +37,17 @@ pub struct App {
     pub store: Store,
     pub policy: Policy,
     pub catalog: Option<crate::catalog::Catalog>,
-    pub slugs: crate::slugs::Catalogs,
+    pub slugs: crate::catalogs::Catalogs,
     pub client: HttpClient,
     renderer: Renderer,
     dns: Arc<SafeDns>,
     list_client: HttpClient,
     pub age: Option<DomainAge>,
     pub queue: FairQueue,
+    flights: crate::flight::Flights,
     pub limiter: RateLimiter,
     pub keyer: ClientKeyer,
-    pub stats: Stats,
+    pub stats: Arc<Stats>,
     generated: Cache<([u8; 32], Style), Arc<Icon>>,
     pub profiles: crate::http::Profiles,
     pub challenges: Arc<crate::tls::Challenges>,
@@ -56,10 +60,33 @@ pub struct App {
     pub request_slots: Arc<Semaphore>,
 }
 
+enum Parent {
+    Icon(Box<Meta>, Vec<(Slot, Vec<u8>)>),
+    Missing,
+    Refused,
+}
+
 impl App {
     pub fn new(cfg: Config) -> anyhow::Result<Arc<Self>> {
+        Self::with_studio(cfg, crate::studio::embedded())
+    }
+
+    pub fn with_studio(
+        cfg: Config,
+        studio: Option<crate::studio::Studio>,
+    ) -> anyhow::Result<Arc<Self>> {
         let dns = SafeDns::new(&cfg.dns, cfg.fetch.dns_timeout())?;
-        let client = HttpClient::new(&cfg.fetch, dns.clone(), Redirects::Manual)?;
+        let own = crate::site::public_origin(&cfg)
+            .and_then(|origin| crate::domain::host_of(&origin))
+            .unwrap_or_else(|| crate::overrides::OWN_DOMAIN.to_string());
+        let stats = Arc::new(Stats::new(Visits::new(&cfg.page_metrics, &own)));
+        let timed = stats.clone();
+        let client = HttpClient::new(
+            &cfg.fetch,
+            dns.clone(),
+            Redirects::Manual,
+            Some(Arc::new(move || Box::new(timed.stage(Stage::Connect)))),
+        )?;
         let list_client = HttpClient::new(
             &crate::config::Fetch {
                 request_timeout_ms: 120_000,
@@ -67,12 +94,17 @@ impl App {
             },
             dns.clone(),
             Redirects::Follow,
+            None,
         )?;
+        let baked = cfg.cache.seed_dir().map(crate::baked::load);
+        let slugs = crate::catalogs::Catalogs::new(&cfg.catalogs, baked.unwrap_or_default());
+        let mut store = Store::new(&cfg.cache, &cfg.http_cache)?;
+        store.set_seeds(slugs.seeds());
         Ok(Arc::new(Self {
-            store: Store::new(&cfg.cache, &cfg.http_cache)?,
+            store,
             profiles: crate::http::Profiles::new(&cfg.http_cache)?,
             challenges: Arc::new(crate::tls::Challenges::default()),
-            site: crate::site::Site::new(&cfg),
+            site: crate::site::Site::new(&cfg, slugs.ids(), studio)?,
             generated_palettes: Cache::builder()
                 .max_capacity(10_000)
                 .time_to_idle(Duration::from_secs(3_600))
@@ -85,7 +117,7 @@ impl App {
                 .build(),
             policy: Policy::new(cfg.policy.clone()),
             catalog: crate::catalog::Catalog::new(&cfg.catalog.thesvg),
-            slugs: crate::slugs::Catalogs::new(&cfg.catalogs),
+            slugs,
             renderer: match cfg.render.sandbox {
                 SandboxMode::Off => Renderer::InProcess,
                 SandboxMode::Process => Renderer::Process {
@@ -101,9 +133,10 @@ impl App {
                 cfg.fetch.queue_capacity,
                 cfg.fetch.per_client_queue_capacity,
             ),
+            flights: crate::flight::Flights::default(),
             limiter: RateLimiter::new(&cfg.rate_limit),
             keyer: ClientKeyer::new(cfg.client_ip.clone()),
-            stats: Stats::default(),
+            stats,
             generated: Cache::builder()
                 .max_capacity(16 * 1024 * 1024)
                 .weigher(|_: &([u8; 32], Style), v: &Arc<Icon>| {
@@ -131,7 +164,7 @@ impl App {
     }
 
     pub fn is_stale(&self, meta: &Meta) -> bool {
-        if meta.pinned || (meta.status == Status::Ok && meta.source.is_some()) {
+        if meta.status == Status::Ok && meta.source.is_some() {
             return false;
         }
         now().saturating_sub(meta.fetched_at) >= self.ttl_for(meta.status)
@@ -156,14 +189,30 @@ impl App {
 
     pub async fn analyze(&self, svg: &[u8]) -> Option<Palette> {
         let svg = std::str::from_utf8(svg).ok()?;
-        let _permit = self.decode_slots.clone().acquire_owned().await.ok()?;
+        let _permit = self.decode_slot().await.ok()?;
+        let _timer = self.stats.stage(Stage::Palette);
         match self.renderer.analyze(&self.cfg.render, svg).await {
             Ok(p) => Some(p),
             Err(e) => {
+                self.stats.fetch_error(Stage::Palette, Reason::Decode);
                 tracing::debug!(error = %e, "palette analysis failed");
                 None
             }
         }
+    }
+
+    async fn decode_slot(&self) -> anyhow::Result<tokio::sync::OwnedSemaphorePermit> {
+        let _timer = self.stats.stage(Stage::DecodeWait);
+        Ok(self.decode_slots.clone().acquire_owned().await?)
+    }
+
+    async fn palette_of(&self, images: &[(Slot, Vec<u8>)]) -> Option<Palette> {
+        let find = |slot| images.iter().find(|(s, _)| *s == slot).map(|(_, svg)| svg);
+        let mut palette = self.analyze(find(Slot::Color)?).await?;
+        if let Some(mono) = find(Slot::Mono) {
+            palette = palette.with_mono(&self.analyze(mono).await?);
+        }
+        Some(palette)
     }
 
     fn generated_icon(
@@ -174,7 +223,8 @@ impl App {
     ) -> Arc<Icon> {
         self.generated.get_with((key, style), || {
             let palette = self.generated_palettes.get(&key).or_else(|| {
-                let p = crate::palette::analyze_svg(&draw(false)).ok()?;
+                let mut p = crate::palette::analyze_svg(&draw(false)).ok()?;
+                p = p.with_mono(&crate::palette::analyze_svg(&draw(true)).ok()?);
                 self.generated_palettes.insert(key, p);
                 Some(p)
             });
@@ -189,57 +239,187 @@ impl App {
             let app = self.clone();
             tokio::spawn(async move {
                 loop {
-                    let domain = app.queue.pop().await;
-                    if let Some(prev) = app.store.meta(&domain).await
-                        && !app.is_stale(&prev)
-                        && app.refresh(&prev).await
-                    {
-                        app.queue.complete(&domain);
-                        continue;
-                    }
-                    let started = std::time::Instant::now();
-                    let result = tokio::time::timeout(
-                        app.cfg.fetch.job_timeout(),
-                        app.fetch_domain(&domain),
-                    )
-                    .await;
-                    let (mut meta, images) = match result {
-                        Ok(r) => r,
-                        Err(_) => (Meta::new(&domain, Status::FetchFailed), vec![]),
-                    };
-                    if matches!(meta.status, Status::NotFound | Status::FetchFailed)
-                        && let Some(prev) = app.store.meta(&domain).await
-                        && prev.status == Status::Ok
-                    {
-                        let c = &app.cfg.cache;
-                        meta = Meta {
-                            fetched_at: now()
-                                .saturating_sub(c.ttl_secs)
-                                .saturating_add(c.fetch_failed_ttl_secs),
-                            ..(*prev).clone()
-                        };
-                    }
-                    match meta.status {
-                        Status::Ok => inc(&app.stats.fetch_ok),
-                        Status::NotFound => inc(&app.stats.fetch_not_found),
-                        Status::FetchFailed => inc(&app.stats.fetch_failed),
-                        Status::TooNew => inc(&app.stats.fetch_too_new),
-                        Status::Blocked => inc(&app.stats.fetch_blocked),
-                    }
-                    if meta.status == Status::Ok
-                        && meta.palette.is_none()
-                        && let Some((_, svg)) = images.iter().find(|(s, _)| *s == Slot::Color)
-                    {
-                        meta.palette = app.analyze(svg).await;
-                        meta.palette_rev = crate::palette::REVISION;
-                    }
-                    meta.mono_rev = crate::render::MONO_REVISION;
-                    tracing::info!(domain, status = ?meta.status, ms = started.elapsed().as_millis() as u64, "fetched");
-                    app.store.put(meta, images).await;
+                    let (domain, waited) = app.queue.pop().await;
+                    app.work(&domain, waited).await;
                     app.queue.complete(&domain);
                 }
             });
         }
+    }
+
+    async fn work(&self, domain: &str, waited: Duration) {
+        let _flight = match self.parent_of(domain) {
+            None => Some(self.flights.board(domain).await),
+            Some(_) => None,
+        };
+        let prev = self.store.meta(domain).await;
+        if let Some(prev) = &prev
+            && !self.is_stale(prev)
+            && (!Self::needs_refresh(prev) || self.refresh(prev).await)
+        {
+            return;
+        }
+        self.stats.stage_took(Stage::Queue, waited);
+        measured(true, self.load(domain, prev)).await;
+    }
+
+    async fn load(&self, domain: &str, prev: Option<Arc<Meta>>) {
+        let started = std::time::Instant::now();
+        let timer = self.stats.stage(Stage::Total);
+        let limit = self.cfg.fetch.job_timeout();
+        let loaded = match tokio::time::timeout(limit, self.fetch_domain(domain)).await {
+            Ok(loaded) => loaded,
+            Err(_) => {
+                self.stats.fetch_error(Stage::Total, Reason::Timeout);
+                Meta::new(domain, Status::FetchFailed).into()
+            }
+        };
+        let Loaded {
+            mut meta,
+            mut images,
+            source,
+        } = loaded;
+        let failed = matches!(meta.status, Status::NotFound | Status::FetchFailed);
+        let is_icon = |m: &Arc<Meta>| m.status == Status::Ok;
+        let prev = match prev.filter(is_icon) {
+            None if failed => self.store.meta(domain).await.filter(is_icon),
+            prev => prev,
+        };
+        self.stats.fetched(meta.status, prev.is_some(), source);
+        let own = prev.as_ref().is_some_and(|prev| !prev.inherited);
+        let parent = if failed && !own {
+            self.inherit(domain).await
+        } else {
+            Parent::Missing
+        };
+        match (parent, &prev) {
+            (Parent::Icon(found, copies), _) => {
+                let fetched_at = found.fetched_at.min(self.retry_like(meta.status));
+                meta = Meta {
+                    fetched_at,
+                    ..*found
+                };
+                images = copies;
+            }
+            (Parent::Missing, Some(prev)) if failed => {
+                meta = Meta {
+                    fetched_at: self.retry_like(Status::FetchFailed),
+                    ..(**prev).clone()
+                };
+            }
+            _ => {}
+        }
+        if meta.status == Status::Ok
+            && meta.palette.is_none()
+            && images.iter().any(|(s, _)| *s == Slot::Color)
+        {
+            meta.palette = self.palette_of(&images).await;
+            meta.palette_rev = crate::palette::REVISION;
+        }
+        meta.mono_rev = crate::render::MONO_REVISION;
+        tracing::info!(domain, status = ?meta.status, ms = started.elapsed().as_millis() as u64, "fetched");
+        self.store.put(meta, images).await;
+        drop(timer);
+    }
+
+    fn retry_like(&self, status: Status) -> u64 {
+        let ttl = self.cfg.cache.ttl_secs;
+        now()
+            .saturating_sub(ttl)
+            .saturating_add(self.ttl_for(status).min(ttl))
+    }
+
+    fn normalize(&self, host: &str) -> Option<Normalized> {
+        let p = &self.cfg.policy;
+        normalize(host, p.collapse_private_suffixes, &p.deny_suffixes)
+    }
+
+    pub fn site_of(&self, n: &Normalized) -> String {
+        if self.store.is_override(&n.registrable) {
+            return n.registrable.clone();
+        }
+        let p = &self.cfg.policy;
+        n.site(p.subdomains, p.collapse_private_suffixes)
+            .to_string()
+    }
+
+    fn registrable(&self, site: &str) -> String {
+        self.normalize(site)
+            .map_or_else(|| site.to_string(), |n| n.registrable)
+    }
+
+    pub fn parent_of(&self, site: &str) -> Option<String> {
+        if crate::slugs::parse_key(site).is_some() {
+            return None;
+        }
+        Some(self.registrable(site)).filter(|parent| parent != site)
+    }
+
+    fn refuses(&self, site: &str) -> bool {
+        !self.store.is_override(site) && self.policy.is_blocked(site, site)
+    }
+
+    pub async fn stand_in(&self, site: &str) -> Option<Arc<Meta>> {
+        let parent = self.parent_of(site).filter(|p| !self.refuses(p))?;
+        let meta = self.store.meta(&parent).await?;
+        (meta.status == Status::Ok).then_some(meta)
+    }
+
+    async fn fresh(&self, domain: &str) -> Option<Arc<Meta>> {
+        let meta = self.store.meta(domain).await?;
+        (!self.is_stale(&meta) && !Self::needs_refresh(&meta)).then_some(meta)
+    }
+
+    async fn loaded(&self, domain: &str) -> Option<Arc<Meta>> {
+        if let Some(meta) = self.fresh(domain).await {
+            return Some(meta);
+        }
+        let _flight = self.flights.board(domain).await;
+        let known = self.store.meta(domain).await;
+        match &known {
+            Some(meta) if !self.is_stale(meta) => {
+                self.refresh(meta).await;
+            }
+            _ => self.load(domain, known).await,
+        }
+        self.store.meta(domain).await
+    }
+
+    fn inherit<'a>(&'a self, domain: &'a str) -> Pin<Box<dyn Future<Output = Parent> + Send + 'a>> {
+        Box::pin(async move {
+            let Some(parent) = self.parent_of(domain) else {
+                return Parent::Missing;
+            };
+            if self.refuses(&parent) {
+                return Parent::Refused;
+            }
+            let Some(meta) = self.loaded(&parent).await else {
+                return Parent::Missing;
+            };
+            match meta.status {
+                Status::Ok => {}
+                Status::Blocked | Status::TooNew => return Parent::Refused,
+                Status::NotFound | Status::FetchFailed => return Parent::Missing,
+            }
+            let mut images = Vec::new();
+            for (slot, there) in [
+                (Slot::Color, meta.color.is_some()),
+                (Slot::Mono, meta.mono.is_some()),
+            ] {
+                if there {
+                    let Some(icon) = self.store.image(&meta, slot).await else {
+                        return Parent::Missing;
+                    };
+                    images.push((slot, icon.raw().to_vec()));
+                }
+            }
+            let meta = Meta {
+                domain: domain.into(),
+                inherited: true,
+                ..(*meta).clone()
+            };
+            Parent::Icon(Box::new(meta), images)
+        })
     }
 
     fn palette_outdated(meta: &Meta) -> bool {
@@ -252,9 +432,9 @@ impl App {
     }
 
     pub fn needs_refresh(meta: &Meta) -> bool {
-        !meta.pinned
-            && meta.status == Status::Ok
+        meta.status == Status::Ok
             && meta.color.is_some()
+            && meta.source.as_deref() != Some(crate::overrides::SOURCE)
             && (Self::palette_outdated(meta) || Self::mono_outdated(meta))
     }
 
@@ -266,13 +446,6 @@ impl App {
             return false;
         };
         let mut meta = prev.clone();
-        if Self::palette_outdated(prev) {
-            let Some(palette) = self.analyze(&color.raw()).await else {
-                return false;
-            };
-            meta.palette = Some(palette);
-            meta.palette_rev = crate::palette::REVISION;
-        }
         let mut images = vec![(Slot::Color, color.raw().to_vec())];
         let derived = if Self::mono_outdated(prev) {
             self.mono_job(MonoSource::Derived, color.raw().to_vec())
@@ -293,29 +466,54 @@ impl App {
         {
             images.push((Slot::Mono, mono.raw().to_vec()));
         }
+        match self.palette_of(&images).await {
+            Some(palette) => {
+                meta.palette = Some(palette);
+                meta.palette_rev = crate::palette::REVISION;
+            }
+            None if Self::palette_outdated(prev) => return false,
+            None => {}
+        }
         meta.mono_rev = crate::render::MONO_REVISION;
         self.store.put(meta, images).await;
         true
     }
 
-    async fn fetch_domain(&self, domain: &str) -> (Meta, Vec<(Slot, Vec<u8>)>) {
+    async fn fetch_domain(&self, domain: &str) -> Loaded {
         if let Some((id, slug)) = crate::slugs::parse_key(domain) {
             return self.fetch_catalog_item(domain, id, slug).await;
         }
-        if let Some(age) = &self.age
-            && age.is_too_new(domain).await
-        {
-            return (Meta::new(domain, Status::TooNew), vec![]);
+        let too_new = match &self.age {
+            Some(age) => {
+                let _timer = self.stats.stage(Stage::Age);
+                age.is_too_new(&self.registrable(domain)).await
+            }
+            None => false,
+        };
+        if too_new {
+            return Meta::new(domain, Status::TooNew).into();
         }
         let dns = &self.dns;
-        match lookup_site(domain, |host| async move { dns.resolve(&host).await }).await {
+        let timer = self.stats.stage(Stage::Dns);
+        let site = lookup_site(domain, |host| async move {
+            let answer = dns.resolve(&host).await;
+            match answer {
+                Err(DnsError::Timeout) => self.stats.fetch_error(Stage::Dns, Reason::Timeout),
+                Err(DnsError::Failed(_)) => self.stats.fetch_error(Stage::Dns, Reason::Dns),
+                _ => {}
+            }
+            answer
+        })
+        .await;
+        drop(timer);
+        match site {
             SiteLookup::Blocked => {
                 tracing::info!(domain, "blocked by the filtering DNS resolver");
-                return (Meta::new(domain, Status::Blocked), vec![]);
+                return Meta::new(domain, Status::Blocked).into();
             }
             SiteLookup::NotFound => {
                 tracing::info!(domain, "domain does not resolve");
-                return (Meta::new(domain, Status::NotFound), vec![]);
+                return Meta::new(domain, Status::NotFound).into();
             }
             SiteLookup::Resolvable => {}
         }
@@ -334,7 +532,7 @@ impl App {
                 continue;
             }
             match self
-                .get_checked(domain, &url, ACCEPT_HTML, f.max_html_bytes, true)
+                .get_checked(Stage::Html, domain, &url, ACCEPT_HTML, f.max_html_bytes)
                 .await
             {
                 Ok(page) => {
@@ -365,7 +563,10 @@ impl App {
             origin.unwrap_or_else(|| Url::parse(&format!("https://{domain}/")).expect("valid url"));
         if reachable && !manifest_declared && !discover::has_large(&candidates) {
             for url in discover::guessed_manifests(&origin) {
-                let found = self.fetch_manifest(domain, &url).await;
+                let mut found = self.fetch_manifest(domain, &url).await;
+                for icon in &mut found {
+                    icon.source = IconSource::ManifestGuessed;
+                }
                 if !found.is_empty() {
                     tracing::debug!(domain, url = %url, "guessed manifest found");
                     candidates.extend(found);
@@ -383,34 +584,21 @@ impl App {
 
         let mut meta = Meta::new(domain, Status::NotFound);
         let mut images: Vec<(Slot, Vec<u8>)> = Vec::new();
-        let mut any_transport_ok = reachable;
-        for cand in discover::rank(candidates.clone())
-            .into_iter()
-            .take(f.max_candidates)
-        {
-            let label = match &cand.location {
-                Location::Remote(u) => u.to_string(),
-                Location::Inline(b) => format!("inline:{}b", b.len()),
-            };
-            let (vector, transport_ok) = self.try_candidate(domain, cand).await;
-            any_transport_ok |= transport_ok;
-            let Some(vector) = vector else { continue };
-            tracing::debug!(
-                domain,
-                source = label,
-                origin = vector.origin.as_str(),
-                bytes = vector.svg.len(),
-                "icon selected"
-            );
+        let ranked = discover::rank(candidates.clone());
+        let tries = ranked.into_iter().take(f.max_candidates);
+        let (found, answered) = self.first_usable(domain, tries).await;
+        let any_transport_ok = reachable || answered;
+        let mut won = None;
+        if let Some((source, vector)) = found {
+            won = Some(source);
             let etag = blake3::hash(vector.svg.as_bytes()).to_hex()[..20].to_string();
             meta.etags
                 .insert(crate::store::object_name(Slot::Color).into(), etag);
             meta.color = Some(vector.origin);
             meta.provenance = Some(Provenance::Site);
             images.push((Slot::Color, vector.svg.into_bytes()));
-            break;
         }
-        if meta.color.is_none() {
+        if meta.color.is_none() && self.parent_of(domain).is_none() {
             for template in &self.cfg.upstream.providers {
                 let Some(url) = crate::config::Upstream::url(template, domain) else {
                     continue;
@@ -418,15 +606,25 @@ impl App {
                 let host = url.host_str().unwrap_or_default().to_string();
                 let cand = Candidate {
                     location: Location::Remote(url),
+                    source: IconSource::Upstream,
                     declared: 0,
                     svg: false,
                     theme: None,
                     mono: false,
                 };
-                let (vector, _) = self.try_candidate(domain, cand).await;
-                let Some(vector) = vector else { continue };
+                let tried = self.try_candidate(domain, cand).await;
+                let mut result = tried.result();
+                let Tried::Icon(vector) = tried else {
+                    self.stats.candidate(IconSource::Upstream, result);
+                    continue;
+                };
                 let etag = blake3::hash(vector.svg.as_bytes()).to_hex()[..20].to_string();
-                if self.placeholder(template).await.as_deref() == Some(etag.as_str()) {
+                let placeholder = self.placeholder(template).await;
+                if placeholder.as_deref() == Some(etag.as_str()) {
+                    result = Attempt::Rejected;
+                }
+                self.stats.candidate(IconSource::Upstream, result);
+                if result == Attempt::Rejected {
                     tracing::debug!(
                         domain,
                         upstream = host,
@@ -440,6 +638,7 @@ impl App {
                 meta.color = Some(vector.origin);
                 meta.upstream = Some(host);
                 meta.provenance = Some(Provenance::Upstream);
+                won = Some(IconSource::Upstream);
                 images.push((Slot::Color, vector.svg.into_bytes()));
                 break;
             }
@@ -459,7 +658,39 @@ impl App {
         } else {
             Status::FetchFailed
         };
-        (meta, images)
+        Loaded {
+            meta,
+            images,
+            source: won,
+        }
+    }
+
+    async fn first_usable(
+        &self,
+        domain: &str,
+        candidates: impl Iterator<Item = Candidate>,
+    ) -> (Option<(IconSource, Vector)>, bool) {
+        let mut answered = false;
+        for cand in candidates {
+            let label = match &cand.location {
+                Location::Remote(u) => u.to_string(),
+                Location::Inline(b) => format!("inline:{}b", b.len()),
+            };
+            let source = cand.source;
+            let tried = self.try_candidate(domain, cand).await;
+            self.stats.candidate(source, tried.result());
+            answered |= tried.transport_ok();
+            let Tried::Icon(vector) = tried else { continue };
+            tracing::debug!(
+                domain,
+                location = label,
+                origin = vector.origin.as_str(),
+                bytes = vector.svg.len(),
+                "icon selected"
+            );
+            return (Some((source, vector)), answered);
+        }
+        (None, answered)
     }
 
     async fn placeholder(&self, template: &str) -> Option<String> {
@@ -469,17 +700,18 @@ impl App {
                 let url = crate::config::Upstream::url(template, &probe).ok_or(())?;
                 let cand = Candidate {
                     location: Location::Remote(url),
+                    source: IconSource::Upstream,
                     declared: 0,
                     svg: false,
                     theme: None,
                     mono: false,
                 };
-                match self.try_candidate(&probe, cand).await {
-                    (Some(v), _) => Ok(Some(
+                match measured(false, self.try_candidate(&probe, cand)).await {
+                    Tried::Icon(v) => Ok(Some(
                         blake3::hash(v.svg.as_bytes()).to_hex()[..20].to_string(),
                     )),
-                    (None, true) => Ok(None),
-                    (None, false) => Err(()),
+                    tried if tried.transport_ok() => Ok(None),
+                    _ => Err(()),
                 }
             })
             .await
@@ -506,13 +738,11 @@ impl App {
                 Ok(())
             };
         }
-        let p = &self.cfg.policy;
-        let n = normalize(host, p.collapse_private_suffixes, &p.deny_suffixes)
-            .ok_or("not a public domain")?;
+        let n = self.normalize(host).ok_or("not a public domain")?;
         if self.policy.is_blocked(&n.host, &n.registrable) {
             return Err("blocklisted");
         }
-        if n.registrable == site {
+        if n.registrable == self.registrable(site) {
             return Ok(());
         }
         if let Some(age) = &self.age
@@ -524,6 +754,23 @@ impl App {
     }
 
     async fn get_checked(
+        &self,
+        stage: Stage,
+        site: &str,
+        url: &Url,
+        accept: &str,
+        max: usize,
+    ) -> Result<Fetched, FetchError> {
+        let _timer = self.stats.stage(stage);
+        let head_only = stage == Stage::Html;
+        let fetched = self.follow(site, url, accept, max, head_only).await;
+        if let Err(e) = &fetched {
+            self.stats.fetch_error(stage, Reason::of(e));
+        }
+        fetched
+    }
+
+    async fn follow(
         &self,
         site: &str,
         url: &Url,
@@ -551,7 +798,8 @@ impl App {
     }
 
     async fn parse_page(&self, url: &Url, html: Vec<u8>) -> Option<Page> {
-        let _permit = self.decode_slots.clone().acquire_owned().await.ok()?;
+        let _permit = self.decode_slot().await.ok()?;
+        let _timer = self.stats.stage(Stage::Parse);
         match self
             .renderer
             .parse_html(&self.cfg.render, url, &self.scope(), html)
@@ -559,6 +807,7 @@ impl App {
         {
             Ok(p) => Some(p),
             Err(e) => {
+                self.stats.fetch_error(Stage::Parse, Reason::Decode);
                 tracing::debug!(url = %url, error = %e, "html rejected");
                 None
             }
@@ -568,16 +817,23 @@ impl App {
     async fn fetch_manifest(&self, site: &str, url: &Url) -> Vec<Candidate> {
         let accept = "application/manifest+json, application/json;q=0.9";
         let max = self.cfg.fetch.max_manifest_bytes;
-        let Ok(resp) = self.get_checked(site, url, accept, max, false).await else {
+        let Ok(resp) = self
+            .get_checked(Stage::Manifest, site, url, accept, max)
+            .await
+        else {
             return vec![];
         };
-        let Ok(_permit) = self.decode_slots.clone().acquire_owned().await else {
+        let Ok(_permit) = self.decode_slot().await else {
             return vec![];
         };
+        let _timer = self.stats.stage(Stage::Parse);
         self.renderer
             .parse_manifest(&self.cfg.render, &resp.final_url, &self.scope(), resp.bytes)
             .await
-            .unwrap_or_default()
+            .unwrap_or_else(|_| {
+                self.stats.fetch_error(Stage::Parse, Reason::Decode);
+                vec![]
+            })
     }
 
     async fn monochrome(
@@ -595,7 +851,7 @@ impl App {
                 Location::Remote(url) => {
                     let max = self.cfg.fetch.max_icon_bytes;
                     match self
-                        .get_checked(domain, &url, ACCEPT_IMAGE, max, false)
+                        .get_checked(Stage::Image, domain, &url, ACCEPT_IMAGE, max)
                         .await
                     {
                         Ok(r) => r.bytes,
@@ -622,45 +878,47 @@ impl App {
     }
 
     async fn mono_job(&self, source: MonoSource, bytes: Vec<u8>) -> anyhow::Result<Vector> {
-        let _permit = self.decode_slots.clone().acquire_owned().await?;
-        self.renderer.mono(&self.cfg.render, source, bytes).await
+        let _permit = self.decode_slot().await?;
+        let _timer = self.stats.stage(Stage::Mono);
+        let made = self.renderer.mono(&self.cfg.render, source, bytes).await;
+        if made.is_err() {
+            self.stats.fetch_error(Stage::Mono, Reason::Decode);
+        }
+        made
     }
 
-    async fn try_candidate(&self, domain: &str, cand: Candidate) -> (Option<Vector>, bool) {
-        let (bytes, transport_ok) = match cand.location {
-            Location::Inline(b) => (b, true),
-            Location::Remote(url) => match self
-                .get_checked(
-                    domain,
-                    &url,
-                    ACCEPT_IMAGE,
-                    self.cfg.fetch.max_icon_bytes,
-                    false,
-                )
-                .await
-            {
-                Ok(r) => (r.bytes, true),
-                Err(e) => {
-                    tracing::debug!(domain, url = %url, error = %e, "icon fetch failed");
-                    return (
-                        None,
-                        matches!(
+    async fn try_candidate(&self, domain: &str, cand: Candidate) -> Tried {
+        let bytes = match cand.location {
+            Location::Inline(b) => b,
+            Location::Remote(url) => {
+                let max = self.cfg.fetch.max_icon_bytes;
+                match self
+                    .get_checked(Stage::Image, domain, &url, ACCEPT_IMAGE, max)
+                    .await
+                {
+                    Ok(r) => r.bytes,
+                    Err(e) => {
+                        tracing::debug!(domain, url = %url, error = %e, "icon fetch failed");
+                        let answered = matches!(
                             e,
                             FetchError::Status(_) | FetchError::TooLarge(_) | FetchError::Forbidden
-                        ),
-                    );
+                        );
+                        return Tried::FetchFailed { answered };
+                    }
                 }
-            },
+            }
         };
-        let Ok(_permit) = self.decode_slots.clone().acquire_owned().await else {
-            return (None, transport_ok);
+        let Ok(_permit) = self.decode_slot().await else {
+            return Tried::Rejected;
         };
+        let _timer = self.stats.stage(Stage::Render);
         match self.renderer.render(&self.cfg.render, bytes).await {
-            Ok(v) => (Some(v), transport_ok),
+            Ok(v) => Tried::Icon(v),
             Err(e) => {
                 inc(&self.stats.decode_errors);
+                self.stats.fetch_error(Stage::Render, Reason::Decode);
                 tracing::debug!(domain, error = %e, "icon rejected");
-                (None, transport_ok)
+                Tried::Rejected
             }
         }
     }
@@ -685,6 +943,7 @@ impl App {
         if !self.cfg.bimi.enabled {
             return None;
         }
+        let _timer = self.stats.stage(Stage::Dns);
         let records = self
             .dns
             .txt(&format!("default._bimi.{domain}"))
@@ -693,7 +952,7 @@ impl App {
         crate::dns::bimi_location(&records)
     }
 
-    async fn try_curated(&self, domain: &str) -> Option<(Meta, Vec<(Slot, Vec<u8>)>)> {
+    async fn try_curated(&self, domain: &str) -> Option<Loaded> {
         let mut sources: Vec<(Url, Provenance, Option<String>, Option<Url>)> = Vec::new();
         if let Some(url) = self.bimi_logo(domain).await {
             sources.push((url, Provenance::Bimi, None, None));
@@ -707,7 +966,8 @@ impl App {
             ));
         }
         for (url, provenance, license, mono_url) in sources {
-            if let Some(found) = self
+            let source = curated_source(provenance);
+            if let Some((meta, images)) = self
                 .curated(
                     domain,
                     domain,
@@ -719,34 +979,124 @@ impl App {
                 )
                 .await
             {
-                return Some(found);
+                return Some(Loaded {
+                    meta,
+                    images,
+                    source: Some(source),
+                });
             }
         }
         None
     }
 
-    async fn fetch_catalog_item(
+    pub async fn load_overrides(self: &mut Arc<Self>) -> anyhow::Result<()> {
+        let dir = self.cfg.overrides.dir.trim().to_string();
+        if dir.is_empty() {
+            return Ok(());
+        }
+        let found = match crate::overrides::scan(dir.as_ref()) {
+            Ok(found) => found,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                tracing::warn!(dir, error = %e, "overrides.dir is not readable; running without it");
+                return Ok(());
+            }
+        };
+        if found.is_empty() {
+            return Ok(());
+        }
+        self.renderer
+            .wait_ready(OVERRIDES_WAIT)
+            .await
+            .context("overrides need the render server, which did not answer")?;
+        tracing::info!(dir, hosts = found.len(), "loading overrides");
+        let slots = Arc::new(Semaphore::new(self.cfg.render.decode_concurrency));
+        let mut jobs = tokio::task::JoinSet::new();
+        for (host, files) in found {
+            let app = self.clone();
+            let slots = slots.clone();
+            jobs.spawn(async move {
+                let _slot = slots.acquire_owned().await.ok()?;
+                let entry = app.render_override(&host, files).await;
+                if let Err(e) = &entry {
+                    tracing::warn!(host, error = format!("{e:#}"), "override skipped");
+                }
+                entry.ok()
+            });
+        }
+        let entries: Vec<_> = jobs.join_all().await.into_iter().flatten().collect();
+        let count = entries.len();
+        let app = Arc::get_mut(self).context("overrides load before the app is shared")?;
+        for (meta, images) in entries {
+            app.store.add_override(meta, images);
+        }
+        tracing::info!(dir, count, "overrides loaded");
+        Ok(())
+    }
+
+    async fn render_override(
         &self,
-        key: &str,
-        id: &str,
-        slug: &str,
-    ) -> (Meta, Vec<(Slot, Vec<u8>)>) {
+        host: &str,
+        files: crate::overrides::Files,
+    ) -> anyhow::Result<crate::overrides::Rendered> {
+        let max_file = self.cfg.fetch.max_icon_bytes;
+        let max_svg = self.cfg.render.max_svg_bytes.min(max_file);
+        let read = |path: std::path::PathBuf| async move {
+            let svg = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+            let max = if svg { max_svg } else { max_file };
+            let size = tokio::fs::metadata(&path).await?.len();
+            anyhow::ensure!(size <= max as u64, "{} is over {max} bytes", path.display());
+            tokio::fs::read(&path)
+                .await
+                .with_context(|| format!("reading {}", path.display()))
+        };
+        let color = read(files.color.context("only a mono icon was given")?).await?;
+        let mono = match files.mono {
+            Some(path) => Some(read(path).await?),
+            None => None,
+        };
+        let has_mono = mono.is_some();
+        let (mut meta, images) = self
+            .curated(
+                host,
+                host,
+                Location::Inline(color),
+                true,
+                Provenance::Override,
+                None,
+                mono.map(Location::Inline),
+            )
+            .await
+            .context("the image could not be used")?;
+        if has_mono && meta.mono_source != Some(MonoSource::MaskIcon) {
+            tracing::warn!(host, "the mono icon could not be used; derived one instead");
+        }
+        let palette = self.palette_of(&images).await;
+        meta.palette = Some(palette.context("the colours could not be read")?);
+        meta.palette_rev = crate::palette::REVISION;
+        meta.mono_rev = crate::render::MONO_REVISION;
+        meta.source = Some(crate::overrides::SOURCE.into());
+        Ok((meta, images))
+    }
+
+    async fn fetch_catalog_item(&self, key: &str, id: &str, slug: &str) -> Loaded {
         let Some(catalog) = self.slugs.get(id) else {
-            return (Meta::new(key, Status::NotFound), vec![]);
+            return Meta::new(key, Status::NotFound).into();
         };
         let Some(entry) = catalog.lookup(slug) else {
-            return (Meta::new(key, Status::NotFound), vec![]);
+            return Meta::new(key, Status::NotFound).into();
         };
         if entry.dropped {
             catalog.wake.notify_one();
-            return (Meta::new(key, Status::FetchFailed), vec![]);
+            return Meta::new(key, Status::FetchFailed).into();
         }
         let source = entry.source.clone();
-        let p = &self.cfg.policy;
         let site = entry
             .color
             .host_str()
-            .and_then(|h| normalize(h, p.collapse_private_suffixes, &p.deny_suffixes))
+            .and_then(|h| self.normalize(h))
             .map(|n| n.registrable)
             .unwrap_or_default();
         let svg = entry.inline.is_some() || entry.color.path().ends_with(".svg");
@@ -761,14 +1111,19 @@ impl App {
                 Some(hex) => {
                     let max = self.cfg.fetch.max_icon_bytes;
                     let Ok(r) = self
-                        .get_checked(&site, &entry.color, ACCEPT_IMAGE, max, false)
+                        .get_checked(Stage::Image, &site, &entry.color, ACCEPT_IMAGE, max)
                         .await
                     else {
-                        return (Meta::new(key, Status::FetchFailed), vec![]);
+                        self.stats
+                            .candidate(IconSource::Catalog, Attempt::FetchFailed);
+                        return Meta::new(key, Status::FetchFailed).into();
                     };
                     match crate::slugs::tint_svg(&r.bytes, hex) {
                         Some(tinted) => Location::Inline(tinted),
-                        None => return (Meta::new(key, Status::FetchFailed), vec![]),
+                        None => {
+                            self.stats.candidate(IconSource::Catalog, Attempt::Rejected);
+                            return Meta::new(key, Status::FetchFailed).into();
+                        }
                     }
                 }
                 None => Location::Remote(entry.color.clone()),
@@ -788,9 +1143,13 @@ impl App {
         {
             Some((mut meta, images)) => {
                 meta.source = source;
-                (meta, images)
+                Loaded {
+                    meta,
+                    images,
+                    source: Some(IconSource::Catalog),
+                }
             }
-            None => (Meta::new(key, Status::FetchFailed), vec![]),
+            None => Meta::new(key, Status::FetchFailed).into(),
         }
     }
 
@@ -806,22 +1165,27 @@ impl App {
         mono: Option<Location>,
     ) -> Option<(Meta, Vec<(Slot, Vec<u8>)>)> {
         {
-            let source = match &location {
+            let label = match &location {
                 Location::Remote(url) => url.to_string(),
                 Location::Inline(_) => "inline".to_string(),
             };
+            let source = curated_source(provenance);
             let cand = Candidate {
                 location,
+                source,
                 declared: discover::SIZE_ANY,
                 svg,
                 theme: None,
                 mono: false,
             };
-            let (vector, _) = self.try_candidate(site, cand).await;
-            let vector = vector?;
+            let tried = self.try_candidate(site, cand).await;
+            self.stats.candidate(source, tried.result());
+            let Tried::Icon(vector) = tried else {
+                return None;
+            };
             tracing::debug!(
                 domain,
-                source,
+                location = label,
                 provenance = provenance.as_str(),
                 "curated icon selected"
             );
@@ -837,11 +1201,11 @@ impl App {
                 Some(Location::Inline(bytes)) => Some(bytes),
                 Some(Location::Remote(url)) => self
                     .get_checked(
+                        Stage::Image,
                         site,
                         &url,
                         ACCEPT_IMAGE,
                         self.cfg.fetch.max_icon_bytes,
-                        false,
                     )
                     .await
                     .ok()
@@ -911,16 +1275,33 @@ impl App {
         self.list_client.clone()
     }
 
+    pub(crate) async fn settle_catalog(self: &Arc<Self>, catalog: &crate::slugs::Catalog) {
+        if catalog.prerender() && self.store.has_backend() {
+            self.prerender(catalog, false, 1).await;
+            return;
+        }
+        let mut seeded = std::collections::HashSet::new();
+        for (slug, source) in catalog.sources(false) {
+            let key = crate::slugs::key(catalog.id(), &slug);
+            if self.store.seed_source(&key).await == Some(source) {
+                seeded.insert(slug);
+            }
+        }
+        if !seeded.is_empty() {
+            catalog.drop_sources(&seeded);
+        }
+    }
+
     pub(crate) async fn prerender(
         self: &Arc<Self>,
         catalog: &crate::slugs::Catalog,
         remote: bool,
         parallel: usize,
-    ) {
+    ) -> std::collections::HashSet<String> {
         let id = catalog.id().to_string();
         let sources = catalog.sources(remote);
         if sources.is_empty() {
-            return;
+            return Default::default();
         }
         let started = std::time::Instant::now();
         let (mut rendered, mut kept, mut failed) = (0u32, 0u32, 0u32);
@@ -962,103 +1343,35 @@ impl App {
             secs = started.elapsed().as_secs(),
             "catalog prerendered"
         );
-    }
-
-    pub(crate) fn normalize_list(&self, text: &str) -> Vec<String> {
-        let p = &self.cfg.policy;
-        let mut seen = std::collections::HashSet::new();
-        text.lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .filter_map(|l| normalize(l, p.collapse_private_suffixes, &p.deny_suffixes))
-            .map(|n| n.registrable)
-            .filter(|d| seen.insert(d.clone()))
-            .collect()
-    }
-
-    pub(crate) async fn prerender_domains(self: &Arc<Self>, domains: Vec<String>, parallel: usize) {
-        let started = std::time::Instant::now();
-        let total = domains.len();
-        let mut tally = std::collections::BTreeMap::<String, u32>::new();
-        let mut count = |r: Result<Option<Status>, tokio::task::JoinError>| {
-            let key = match r {
-                Ok(Some(status)) => format!("{status:?}"),
-                Ok(None) => "Skipped".into(),
-                Err(_) => "Panicked".into(),
-            };
-            *tally.entry(key).or_default() += 1;
-        };
-        let mut set = tokio::task::JoinSet::new();
-        for (i, domain) in domains.into_iter().enumerate() {
-            while set.len() >= parallel.max(1) {
-                if let Some(r) = set.join_next().await {
-                    count(r);
-                }
-            }
-            if i > 0 && i % 500 == 0 {
-                tracing::info!(
-                    done = i,
-                    total,
-                    secs = started.elapsed().as_secs(),
-                    "prerendering domains"
-                );
-            }
-            let app = self.clone();
-            set.spawn(async move { app.prerender_domain(&domain).await });
-        }
-        while let Some(r) = set.join_next().await {
-            count(r);
-        }
-        tracing::info!(
-            total,
-            ?tally,
-            secs = started.elapsed().as_secs(),
-            "domains prerendered"
-        );
-    }
-
-    async fn prerender_domain(&self, domain: &str) -> Option<Status> {
-        let (mut meta, images) =
-            tokio::time::timeout(self.cfg.fetch.job_timeout(), self.fetch_domain(domain))
-                .await
-                .unwrap_or_else(|_| (Meta::new(domain, Status::FetchFailed), vec![]));
-        if meta.status != Status::Ok {
-            return Some(meta.status);
-        }
-        if meta.palette.is_none()
-            && let Some((_, svg)) = images.iter().find(|(s, _)| *s == Slot::Color)
-        {
-            meta.palette = self.analyze(svg).await;
-            meta.palette_rev = crate::palette::REVISION;
-        }
-        meta.mono_rev = crate::render::MONO_REVISION;
-        meta.pinned = true;
-        let status = meta.status;
-        self.store.put_cold(meta, images).await;
-        Some(status)
+        done
     }
 
     async fn prerender_one(&self, id: &str, slug: &str, source: &str) -> Prerendered {
         let key = crate::slugs::key(id, slug);
         let current = self.store.peek_meta(&key).await;
-        if current
-            .as_ref()
-            .is_some_and(|m| m.status == Status::Ok && m.source.as_deref() == Some(source))
-        {
+        if current.as_ref().is_some_and(|m| {
+            m.status == Status::Ok && m.source.as_deref() == Some(source) && !Self::needs_refresh(m)
+        }) {
             return Prerendered::Kept;
         }
-        let (mut meta, images) = self.fetch_catalog_item(&key, id, slug).await;
+        let Loaded {
+            mut meta, images, ..
+        } = self.fetch_catalog_item(&key, id, slug).await;
         if meta.status != Status::Ok {
             return Prerendered::Failed;
         }
-        if let Some((_, svg)) = images.iter().find(|(s, _)| *s == Slot::Color) {
-            meta.palette = self.analyze(svg).await;
+        if images.iter().any(|(s, _)| *s == Slot::Color) {
+            meta.palette = self.palette_of(&images).await;
             meta.palette_rev = crate::palette::REVISION;
         }
         meta.mono_rev = crate::render::MONO_REVISION;
-        self.store.put_cold(meta, images).await;
+        let saved = self.store.put_cold(meta, images).await;
         tokio::time::sleep(Duration::from_millis(2)).await;
-        Prerendered::Rendered
+        if saved {
+            Prerendered::Rendered
+        } else {
+            Prerendered::Failed
+        }
     }
 
     pub fn spawn_slug_reloaders(self: &Arc<Self>) {
@@ -1073,9 +1386,7 @@ impl App {
                     {
                         let _turn = gate.acquire().await;
                         catalog.reload(&app.list_client).await;
-                        if catalog.prerender() && app.store.has_backend() {
-                            app.prerender(&catalog, false, 1).await;
-                        }
+                        app.settle_catalog(&catalog).await;
                     }
                     let retry = if catalog.is_loaded() {
                         every
@@ -1100,6 +1411,52 @@ impl App {
                 tokio::time::sleep(every).await;
             }
         });
+    }
+}
+
+type Images = Vec<(Slot, Vec<u8>)>;
+
+struct Loaded {
+    meta: Meta,
+    images: Images,
+    source: Option<IconSource>,
+}
+
+impl From<Meta> for Loaded {
+    fn from(meta: Meta) -> Self {
+        Self {
+            meta,
+            images: vec![],
+            source: None,
+        }
+    }
+}
+
+fn curated_source(provenance: Provenance) -> IconSource {
+    match provenance {
+        Provenance::Bimi => IconSource::Bimi,
+        Provenance::Thesvg => IconSource::Thesvg,
+        _ => IconSource::Catalog,
+    }
+}
+
+enum Tried {
+    Icon(Vector),
+    FetchFailed { answered: bool },
+    Rejected,
+}
+
+impl Tried {
+    fn result(&self) -> Attempt {
+        match self {
+            Tried::Icon(_) => Attempt::Ok,
+            Tried::FetchFailed { .. } => Attempt::FetchFailed,
+            Tried::Rejected => Attempt::Rejected,
+        }
+    }
+
+    fn transport_ok(&self) -> bool {
+        !matches!(self, Tried::FetchFailed { answered: false })
     }
 }
 
@@ -1160,6 +1517,345 @@ mod tests {
 
     fn public() -> Result<Vec<IpAddr>, DnsError> {
         Ok(vec!["192.0.2.1".parse().unwrap()])
+    }
+
+    #[tokio::test]
+    async fn a_failed_refresh_is_not_counted_as_a_success() {
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        let app = App::with_studio(cfg, None).unwrap();
+        let key = crate::slugs::key("gone", "icon");
+        let mut old = Meta::new(&key, Status::Ok);
+        old.fetched_at = 0;
+        app.store.put(old, vec![]).await;
+        app.spawn_workers();
+        let crate::queue::Enqueue::Pending(mut done) = app.queue.push(&key, 1) else {
+            panic!("the queue is empty");
+        };
+        done.wait_for(|d| *d).await.unwrap();
+        let count = |c: &std::sync::atomic::AtomicU64| c.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(count(&app.stats.fetch_ok), 0);
+        assert_eq!(count(&app.stats.fetch_not_found), 1);
+        assert_eq!(app.store.meta(&key).await.unwrap().status, Status::Ok);
+    }
+
+    fn offline() -> Arc<App> {
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.dns.provider = crate::config::DnsProvider::Custom;
+        cfg.dns.protocol = crate::config::DnsProtocol::Udp;
+        cfg.dns.servers = vec!["127.0.0.1".parse().unwrap()];
+        cfg.fetch.dns_timeout_ms = 20;
+        App::with_studio(cfg, None).unwrap()
+    }
+
+    fn metric(app: &App, series: &str) -> f64 {
+        let text = app.stats.render(0, 0, 0, 0);
+        crate::metrics::tests::assert_well_formed(&text);
+        crate::metrics::tests::sample(&text, series).unwrap_or_else(|| panic!("no {series}"))
+    }
+
+    const TRIANGLE: &[u8] = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='#e01020' d='M4 0l4 8H0z'/></svg>";
+
+    fn inline(source: IconSource, body: &[u8]) -> Candidate {
+        Candidate {
+            location: Location::Inline(body.to_vec()),
+            source,
+            declared: 0,
+            svg: true,
+            theme: None,
+            mono: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn counts_which_candidates_worked_and_which_did_not() {
+        let app = offline();
+        for source in IconSource::ALL {
+            let remote = Candidate {
+                location: Location::Remote(Url::parse("https://10.0.0.1/icon.png").unwrap()),
+                ..inline(source, b"")
+            };
+            let tries = [remote, inline(source, b"junk"), inline(source, TRIANGLE)];
+            let (found, answered) =
+                measured(true, app.first_usable("example.com", tries.into_iter())).await;
+            assert_eq!(found.unwrap().0, source);
+            assert!(answered);
+            for result in ["ok", "fetch_failed", "rejected"] {
+                let series = format!(
+                    "favicons_candidates_total{{source=\"{}\",result=\"{result}\"}}",
+                    source.as_str()
+                );
+                assert_eq!(metric(&app, &series), 1.0, "{series}");
+            }
+        }
+        for (series, n) in [
+            (
+                "favicons_fetch_errors_total{stage=\"image\",reason=\"forbidden\"}",
+                9.0,
+            ),
+            (
+                "favicons_fetch_errors_total{stage=\"render\",reason=\"decode\"}",
+                9.0,
+            ),
+            ("favicons_fetch_stage_seconds_count{stage=\"image\"}", 9.0),
+            ("favicons_fetch_stage_seconds_count{stage=\"render\"}", 18.0),
+            (
+                "favicons_fetch_stage_seconds_count{stage=\"decode_wait\"}",
+                18.0,
+            ),
+        ] {
+            assert_eq!(metric(&app, series), n, "{series}");
+        }
+    }
+
+    #[tokio::test]
+    async fn curated_icons_keep_their_source_and_overrides_are_not_counted() {
+        let app = offline();
+        let job = |provenance| {
+            app.curated(
+                "example.com",
+                "example.com",
+                Location::Inline(TRIANGLE.to_vec()),
+                true,
+                provenance,
+                None,
+                None,
+            )
+        };
+        for provenance in [Provenance::Bimi, Provenance::Thesvg, Provenance::Catalog] {
+            assert!(measured(true, job(provenance)).await.is_some());
+        }
+        assert!(job(Provenance::Override).await.is_some());
+        for source in ["bimi", "thesvg", "catalog"] {
+            let series = format!("favicons_candidates_total{{source=\"{source}\",result=\"ok\"}}");
+            assert_eq!(metric(&app, &series), 1.0, "{series}");
+        }
+        let mono = "favicons_fetch_stage_seconds_count{stage=\"mono\"}";
+        assert_eq!(metric(&app, mono), 3.0);
+    }
+
+    #[tokio::test]
+    async fn a_failed_connection_is_timed_and_blamed_on_dns() {
+        let app = offline();
+        let url = Url::parse("https://example.com/").unwrap();
+        let get = app.client.get(&url, "*/*", 10);
+        let error = measured(true, get).await.unwrap_err();
+        assert_eq!(Reason::of(&error), Reason::Dns, "{error:?}");
+        let connects = "favicons_fetch_stage_seconds_count{stage=\"connect\"}";
+        assert_eq!(metric(&app, connects), 1.0);
+        assert!(app.list_client.get(&url, "*/*", 10).await.is_err());
+        assert_eq!(metric(&app, connects), 1.0);
+    }
+
+    #[tokio::test]
+    async fn a_failure_keeps_an_icon_that_was_stored_during_the_fetch() {
+        let app = offline();
+        let key = crate::slugs::key("gone", "late");
+        app.store.put(Meta::new(&key, Status::Ok), vec![]).await;
+        measured(true, app.load(&key, None)).await;
+        assert_eq!(app.store.meta(&key).await.unwrap().status, Status::Ok);
+        let kept = "favicons_fetch_results_total{result=\"not_found\",refresh=\"true\"}";
+        assert_eq!(metric(&app, kept), 1.0);
+    }
+
+    async fn put_icon(app: &App, domain: &str, svg: String) {
+        let mut meta = Meta::new(domain, Status::Ok);
+        meta.color = Some(crate::vector::VectorOrigin::Original);
+        meta.palette = crate::palette::analyze_svg(&svg).ok();
+        meta.palette_rev = crate::palette::REVISION;
+        meta.mono_rev = crate::render::MONO_REVISION;
+        app.store
+            .put(meta, vec![(Slot::Color, svg.into_bytes())])
+            .await;
+    }
+
+    async fn color_of(app: &App, domain: &str) -> Vec<u8> {
+        let meta = app.store.meta(domain).await.unwrap();
+        assert_eq!(meta.domain, domain);
+        let icon = app.store.image(&meta, Slot::Color).await.unwrap();
+        icon.raw().to_vec()
+    }
+
+    #[tokio::test]
+    async fn a_subdomain_without_an_icon_gets_the_one_of_its_domain() {
+        let app = offline();
+        let first = crate::vector::warning(false);
+        let second = crate::vector::identicon(&[7; 32], false);
+        put_icon(&app, "example.com", first.clone()).await;
+        measured(true, app.load("mail.example.com", None)).await;
+        assert_eq!(color_of(&app, "mail.example.com").await, first.as_bytes());
+        let copy = app.store.meta("mail.example.com").await.unwrap();
+        assert!(copy.inherited && copy.palette.is_some());
+
+        put_icon(&app, "example.com", second.clone()).await;
+        measured(true, app.load("mail.example.com", Some(copy))).await;
+        assert_eq!(color_of(&app, "mail.example.com").await, second.as_bytes());
+
+        put_icon(&app, "wiki.example.com", first.clone()).await;
+        let own = app.store.meta("wiki.example.com").await;
+        measured(true, app.load("wiki.example.com", own)).await;
+        assert_eq!(color_of(&app, "wiki.example.com").await, first.as_bytes());
+    }
+
+    #[tokio::test]
+    async fn an_inherited_icon_is_tried_again_as_soon_as_the_failure_allows() {
+        let app = offline();
+        put_icon(&app, "example.com", crate::vector::warning(false)).await;
+        measured(true, app.load("mail.example.com", None)).await;
+        let copy = app.store.meta("mail.example.com").await.unwrap();
+        let left = |meta: &Meta| meta.fetched_at + app.cfg.cache.ttl_secs - now();
+        assert!(!app.is_stale(&copy));
+        assert!(left(&copy) <= app.cfg.cache.not_found_ttl_secs);
+
+        let mut old = (*app.store.meta("example.com").await.unwrap()).clone();
+        old.fetched_at = now() - app.cfg.cache.ttl_secs + 60;
+        let svg = crate::vector::warning(false).into_bytes();
+        app.store.put(old, vec![(Slot::Color, svg)]).await;
+        measured(true, app.load("shop.example.com", None)).await;
+        let copy = app.store.meta("shop.example.com").await.unwrap();
+        assert!(left(&copy) <= 60);
+    }
+
+    #[tokio::test]
+    async fn an_inherited_icon_goes_when_its_domain_is_refused() {
+        let app = offline();
+        put_icon(&app, "example.com", crate::vector::warning(false)).await;
+        measured(true, app.load("mail.example.com", None)).await;
+        let copy = app.store.meta("mail.example.com").await;
+        app.store
+            .put(Meta::new("example.com", Status::Blocked), vec![])
+            .await;
+        measured(true, app.load("mail.example.com", copy)).await;
+        let meta = app.store.meta("mail.example.com").await.unwrap();
+        assert_ne!(meta.status, Status::Ok);
+        assert!(meta.color.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_allowed_subdomain_never_takes_the_icon_of_a_blocked_domain() {
+        let list = std::env::temp_dir().join(format!("favicons-list-{}", std::process::id()));
+        std::fs::write(&list, "example.com\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.dns = offline().cfg.dns.clone();
+        cfg.fetch.dns_timeout_ms = 20;
+        cfg.policy.blocklists = vec![list.to_str().unwrap().into()];
+        cfg.policy.allowlist = vec!["good.example.com".into()];
+        let app = App::with_studio(cfg, None).unwrap();
+        app.policy.reload(&app.list_client).await;
+        std::fs::remove_file(&list).unwrap();
+        assert!(app.policy.is_blocked("example.com", "example.com"));
+        put_icon(&app, "example.com", crate::vector::warning(false)).await;
+        assert!(app.stand_in("good.example.com").await.is_none());
+        measured(true, app.load("good.example.com", None)).await;
+        let meta = app.store.meta("good.example.com").await.unwrap();
+        assert_ne!(meta.status, Status::Ok);
+    }
+
+    #[tokio::test]
+    async fn a_domain_with_outdated_colours_is_recoloured_and_not_fetched() {
+        let app = offline();
+        let svg = crate::vector::warning(false).into_bytes();
+        let mut meta = Meta::new("example.com", Status::Ok);
+        meta.color = Some(crate::vector::VectorOrigin::Original);
+        app.store.put(meta, vec![(Slot::Color, svg)]).await;
+        for host in ["a.example.com", "b.example.com"] {
+            measured(true, app.load(host, None)).await;
+            assert!(app.store.meta(host).await.unwrap().inherited);
+        }
+        let total = "favicons_fetch_stage_seconds_count{stage=\"total\"}";
+        assert_eq!(metric(&app, total), 2.0);
+        assert!(app.fresh("example.com").await.is_some());
+    }
+
+    #[tokio::test]
+    async fn subdomains_asked_at_once_share_one_fetch_of_their_domain() {
+        let app = offline();
+        app.spawn_workers();
+        let mut waits = Vec::new();
+        for name in ["a", "b", "c", "d", "e"] {
+            let host = format!("{name}.example.com");
+            let crate::queue::Enqueue::Pending(done) = app.queue.push(&host, 1) else {
+                panic!("the queue is empty");
+            };
+            waits.push(done);
+        }
+        for mut done in waits {
+            done.wait_for(|d| *d).await.unwrap();
+        }
+        let total = "favicons_fetch_stage_seconds_count{stage=\"total\"}";
+        assert_eq!(metric(&app, total), 6.0);
+    }
+
+    #[tokio::test]
+    async fn a_subdomain_asks_for_its_domain_once_and_stays_without_an_icon() {
+        let app = offline();
+        measured(true, app.load("mail.example.com", None)).await;
+        for domain in ["mail.example.com", "example.com"] {
+            let meta = app.store.meta(domain).await.unwrap();
+            assert_ne!(meta.status, Status::Ok, "{domain}");
+            assert!(!meta.inherited, "{domain}");
+        }
+        let total = "favicons_fetch_stage_seconds_count{stage=\"total\"}";
+        assert_eq!(metric(&app, total), 2.0);
+        measured(true, app.load("shop.example.com", None)).await;
+        assert_eq!(metric(&app, total), 3.0);
+    }
+
+    #[tokio::test]
+    async fn recolouring_a_cached_icon_is_not_a_fetch() {
+        let app = offline();
+        let mut meta = Meta::new("example.com", Status::Ok);
+        meta.color = Some(crate::vector::VectorOrigin::Original);
+        assert!(App::needs_refresh(&meta));
+        let images = vec![(Slot::Color, crate::vector::warning(false).into_bytes())];
+        app.store.put(meta, images).await;
+        app.spawn_workers();
+        let crate::queue::Enqueue::Pending(mut done) = app.queue.push("example.com", 1) else {
+            panic!("the queue is empty");
+        };
+        done.wait_for(|d| *d).await.unwrap();
+        let meta = app.store.meta("example.com").await.unwrap();
+        assert!(meta.palette.is_some());
+        for stage in ["queue", "total", "palette"] {
+            let series = format!("favicons_fetch_stage_seconds_count{{stage=\"{stage}\"}}");
+            assert_eq!(metric(&app, &series), 0.0, "{stage}");
+        }
+    }
+
+    #[tokio::test]
+    async fn every_job_has_one_result_and_one_total() {
+        let app = offline();
+        app.spawn_workers();
+        for (key, prev, refresh) in [("a", None, "false"), ("b", Some(Status::Ok), "true")] {
+            let key = crate::slugs::key("gone", key);
+            if let Some(status) = prev {
+                let mut old = Meta::new(&key, status);
+                old.fetched_at = 0;
+                app.store.put(old, vec![]).await;
+            }
+            let crate::queue::Enqueue::Pending(mut done) = app.queue.push(&key, 1) else {
+                panic!("the queue is empty");
+            };
+            done.wait_for(|d| *d).await.unwrap();
+            let series = format!(
+                "favicons_fetch_results_total{{result=\"not_found\",refresh=\"{refresh}\"}}"
+            );
+            assert_eq!(metric(&app, &series), 1.0);
+        }
+        for stage in ["queue", "total"] {
+            let series = format!("favicons_fetch_stage_seconds_count{{stage=\"{stage}\"}}");
+            assert_eq!(metric(&app, &series), 2.0, "{stage}");
+        }
+        for source in IconSource::ALL {
+            app.stats.fetched(Status::Ok, false, Some(source));
+            let series = format!(
+                "favicons_icon_source_total{{source=\"{}\"}}",
+                source.as_str()
+            );
+            assert_eq!(metric(&app, &series), 1.0);
+        }
     }
 
     #[tokio::test]

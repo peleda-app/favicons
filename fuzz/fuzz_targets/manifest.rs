@@ -14,7 +14,8 @@ fuzz_target!(|data: &[u8]| {
     let result = sandbox::execute(&job, data);
     let wire = sandbox::encode_response(&result);
     if let Ok(sandbox::Output::Page(page)) = result {
-        let back = sandbox::decode_page(&wire, &scope).expect("own response decodes");
+        let back = sandbox::decode_page(&wire, &scope, &sandbox::MANIFEST_SOURCES)
+            .expect("own response decodes");
         assert_eq!(back, page);
     }
 });

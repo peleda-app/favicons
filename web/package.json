@@ -1,0 +1,36 @@
+{
+  "name": "@peleda-app/favicons-studio",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Studio page embedded in the favicons server",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "build:site": "bun scripts/site.tsx",
+    "dev": "bun scripts/dev.ts",
+    "dev:site": "bun scripts/dev.ts --site",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "fmt": "oxfmt",
+    "check": "oxfmt --check && tsc --noEmit && bun test && bun scripts/build.ts && bun scripts/site.tsx"
+  },
+  "dependencies": {
+    "lucide-react": "1.96.0",
+    "preact": "11.3.0",
+    "react": "npm:@preact/compat@18.3.2",
+    "react-dom": "npm:@preact/compat@18.3.2"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "bun-plugin-tailwind": "0.1.2",
+    "happy-dom": "21.0.4",
+    "oxfmt": "0.84.0",
+    "preact-render-to-string": "6.8.4",
+    "tailwind-merge": "3.7.3",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2"
+  }
+}

@@ -6,6 +6,21 @@ pub struct Normalized {
     pub registrable: String,
 }
 
+impl Normalized {
+    pub fn site(&self, subdomains: bool, collapse_private: bool) -> &str {
+        let private = || {
+            psl::suffix(self.host.as_bytes()).is_some_and(|s| s.typ() == Some(psl::Type::Private))
+        };
+        if !subdomains || (collapse_private && private()) {
+            return &self.registrable;
+        }
+        match self.host.strip_prefix("www.") {
+            Some(bare) if bare.len() >= self.registrable.len() => bare,
+            _ => &self.host,
+        }
+    }
+}
+
 pub const MAX_INPUT_LEN: usize = 1024;
 
 pub fn normalize(
@@ -13,6 +28,20 @@ pub fn normalize(
     collapse_private: bool,
     deny_suffixes: &[String],
 ) -> Option<Normalized> {
+    let host = host_of(input)?;
+    let registrable = registrable_domain(&host, collapse_private)?;
+    let denied = |suffix: &String| {
+        let suffix = suffix.trim_matches('.').to_ascii_lowercase();
+        host.strip_suffix(&suffix)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    };
+    if deny_suffixes.iter().any(denied) {
+        return None;
+    }
+    Some(Normalized { host, registrable })
+}
+
+pub fn host_of(input: &str) -> Option<String> {
     let input = input.trim();
     if input.is_empty()
         || input.len() > MAX_INPUT_LEN
@@ -32,18 +61,7 @@ pub fn normalize(
         Host::Domain(d) => d.trim_end_matches('.').to_ascii_lowercase(),
         Host::Ipv4(_) | Host::Ipv6(_) => return None,
     };
-    if !is_valid_hostname(&host) {
-        return None;
-    }
-    let registrable = registrable_domain(&host, collapse_private)?;
-    let tld = registrable.rsplit('.').next()?;
-    if deny_suffixes
-        .iter()
-        .any(|s| s.eq_ignore_ascii_case(tld) || registrable.ends_with(&format!(".{s}")))
-    {
-        return None;
-    }
-    Some(Normalized { host, registrable })
+    is_valid_hostname(&host).then_some(host)
 }
 
 pub fn is_valid_hostname(host: &str) -> bool {
@@ -141,6 +159,22 @@ mod tests {
     }
 
     #[test]
+    fn a_denied_suffix_covers_the_host_and_everything_under_it() {
+        let deny = ["Corp.example.com".to_string(), "onion".to_string()];
+        for host in [
+            "corp.example.com",
+            "vpn.corp.example.com",
+            "abc.onion",
+            "a.abc.onion",
+        ] {
+            assert_eq!(normalize(host, false, &deny), None, "{host}");
+        }
+        for host in ["example.com", "mycorp.example.com", "corp.example.com.au"] {
+            assert!(normalize(host, false, &deny).is_some(), "{host}");
+        }
+    }
+
+    #[test]
     fn treats_private_suffixes_as_public_by_default() {
         let keep = |s: &str| normalize(s, false, &[]).map(|n| n.registrable);
         assert_eq!(
@@ -163,6 +197,38 @@ mod tests {
     #[test]
     fn default_policy_does_not_collapse_private_suffixes() {
         assert!(!crate::config::Policy::default().collapse_private_suffixes);
+    }
+
+    #[test]
+    fn a_subdomain_is_a_site_of_its_own_unless_turned_off() {
+        for (input, open, private_collapsed) in [
+            ("example.com", "example.com", "example.com"),
+            ("www.example.com", "example.com", "example.com"),
+            ("mail.example.com", "mail.example.com", "mail.example.com"),
+            (
+                "www.mail.example.com",
+                "mail.example.com",
+                "mail.example.com",
+            ),
+            (
+                "a.b.example.co.uk",
+                "a.b.example.co.uk",
+                "a.b.example.co.uk",
+            ),
+            ("www.com", "www.com", "www.com"),
+            ("www.github.io", "www.github.io", "github.io"),
+            (
+                "blog.someone.github.io",
+                "blog.someone.github.io",
+                "github.io",
+            ),
+        ] {
+            let n = normalize(input, false, &[]).unwrap();
+            assert_eq!(n.site(true, false), open, "{input}");
+            assert_eq!(n.site(false, false), n.registrable, "{input}");
+            let n = normalize(input, true, &[]).unwrap();
+            assert_eq!(n.site(true, true), private_collapsed, "{input}");
+        }
     }
 
     #[test]

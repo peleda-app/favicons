@@ -1,0 +1,9 @@
+favicons
+Copyright (c) 2026 peleda.app, MIT (see LICENSE)
+
+The Studio page built from web/ and embedded in the server contains:
+
+- Preact and @preact/compat, Copyright (c) 2015-present Jason Miller, MIT (web/licenses/MIT-preact.txt)
+- Icons from Simple Icons, CC0-1.0; the logos are trademarks of their owners
+- Lucide, Copyright (c) 2026 Lucide Icons and Contributors, ISC (web/licenses/ISC-lucide.txt)
+- Tailwind CSS (generated styles), Copyright (c) Tailwind Labs, Inc., MIT (web/licenses/MIT-tailwindcss.txt)

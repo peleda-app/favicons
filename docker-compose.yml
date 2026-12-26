@@ -8,8 +8,7 @@ x-hardening: &hardening
 services:
   api:
     <<: *hardening
-    build: .
-    image: favicons/favicons:latest   # or ghcr.io/peleda-app/favicons:latest
+    image: favicons/favicons:catalogs   # `latest` is the same without icon catalogs
     ports: ["8080:8080"]
     environment:
       FAVICONS_RENDER__SANDBOX: socket
@@ -24,7 +23,7 @@ services:
 
   renderer:
     <<: *hardening
-    image: favicons/favicons:latest   # or ghcr.io/peleda-app/favicons:latest
+    image: favicons/favicons:catalogs   # `latest` is the same without icon catalogs
     command: ["render-server"]
     network_mode: none
     environment:

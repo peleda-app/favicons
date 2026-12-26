@@ -7,7 +7,10 @@ description: Cached icon throughput on a laptop and a thin client.
 
 Measured with [wrk](https://github.com/wg/wrk) and [loadtest/throughput.lua](../../loadtest/throughput.lua) on the same machine as the service, over loopback. Every request asks for a random popular icon in a random style from a random client subnet, so the rate limiter does its normal work; the icons are already cached.
 
+The script puts the subnets into `X-Forwarded-For`, so the server has to trust that header. Without the setting every request counts as one client and most answers are `429`. Run it twice: the first run fills the cache.
+
 ```bash
+FAVICONS_CLIENT_IP__SOURCE=x-forwarded-for favicons
 wrk -t2 -c32 -d20s -s loadtest/throughput.lua http://127.0.0.1:8080
 ```
 

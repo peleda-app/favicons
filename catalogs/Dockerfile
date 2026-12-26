@@ -1,9 +1,14 @@
-ARG BASE=ghcr.io/peleda-app/favicons.page:bare
-FROM ${BASE}
+ARG BASE=ghcr.io/peleda-app/favicons:main
+FROM ${BASE} AS catalogs
 ARG LICENSES="MIT"
 COPY bundle /catalogs
-COPY --from=sites /sites/ /catalogs/
-LABEL org.opencontainers.image.title="favicons.page" \
-      org.opencontainers.image.description="The favicons.page site: favicons with the page and prerendered icon catalogs and the icons of the 100,000 most popular sites; each catalog keeps its own license, see /catalogs/NOTICE and /catalogs/SOURCES.md" \
+ENV FAVICONS_CACHE__SEED=/catalogs
+LABEL org.opencontainers.image.title="favicons with catalogs" \
+      org.opencontainers.image.description="favicons with ready-made icon catalogs; each catalog keeps its own license, see /catalogs/NOTICE" \
       org.opencontainers.image.licenses="${LICENSES}" \
       org.opencontainers.image.source="https://github.com/peleda-app/favicons"
+
+FROM catalogs AS site
+COPY site /site
+ENV FAVICONS_SERVER__SITE_DIR=/site \
+    FAVICONS_DEMO=locked

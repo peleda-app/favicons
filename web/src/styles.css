@@ -1,0 +1,135 @@
+@layer theme, base, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import './reset.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities) source('./');
+@import './tokens.css';
+@source not './**/*.test.{ts,tsx}';
+@source not inline('{blur,filter,inline,invisible,italic,mask-repeat,outline,resize,size-auto,static,table,transform,visible}');
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--pl-color-bg);
+  --color-bg-subtle: var(--pl-color-bg-subtle);
+  --color-surface: var(--pl-color-surface);
+  --color-bg-soft: var(--pl-color-bg-soft);
+  --color-raised: var(--pl-color-raised);
+  --color-bg-hover: var(--pl-color-bg-hover);
+  --color-border-subtle: var(--pl-color-border-subtle);
+  --color-border: var(--pl-color-border);
+  --color-border-strong: var(--pl-color-border-strong);
+  --color-border-control: var(--pl-color-border-control);
+  --color-fg: var(--pl-color-fg);
+  --color-fg-muted: var(--pl-color-fg-muted);
+  --color-fg-subtle: var(--pl-color-fg-subtle);
+  --color-accent: var(--pl-color-accent);
+  --color-accent-hover: var(--pl-color-accent-hover);
+  --color-accent-fg: var(--pl-color-accent-fg);
+  --color-accent-subtle: var(--pl-color-accent-subtle);
+  --color-accent-subtle-fg: var(--pl-color-accent-subtle-fg);
+  --color-focus: var(--pl-color-focus);
+  --color-danger: var(--pl-color-danger);
+  --color-overlay: var(--pl-color-overlay);
+  --color-green-soft-fg: var(--pl-color-green-soft-fg);
+  --color-amber-soft-fg: var(--pl-color-amber-soft-fg);
+  --color-rose-soft-fg: var(--pl-color-rose-soft-fg);
+  --color-violet-soft-fg: var(--pl-color-violet-soft-fg);
+
+  --font-*: initial;
+  --font-sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'Roboto Mono', monospace;
+
+  --text-*: initial;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-2xs--letter-spacing: 0.01em;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-xs--letter-spacing: 0.005em;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.25rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.5rem;
+  --text-2xl: 1.375rem;
+  --text-2xl--line-height: 1.75rem;
+  --text-3xl: 1.625rem;
+  --text-3xl--line-height: 2rem;
+
+  --tracking-tight: -0.01em;
+
+  --radius-*: initial;
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --radius-3xl: 1.125rem;
+  --radius-control: 0.5rem;
+  --radius-field: 0.625rem;
+  --radius-dialog: 1.125rem;
+
+  --shadow-*: initial;
+  --shadow-raised: var(--pl-shadow-raised);
+  --shadow-overlay: var(--pl-shadow-overlay);
+
+  --ease-*: initial;
+  --ease-productive: cubic-bezier(0.2, 0, 0.38, 0.9);
+}
+
+@utility duration-fast-02 {
+  transition-duration: 110ms;
+}
+
+@utility duration-moderate-01 {
+  transition-duration: 150ms;
+}
+
+@layer base {
+  html {
+    background-color: var(--pl-color-bg);
+    color: var(--pl-color-fg);
+    font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+    overflow-wrap: break-word;
+    text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(button:not(:disabled), a[href], select:not(:disabled), label[for]) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: var(--pl-color-accent-subtle);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0s !important;
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes marquee-start {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes marquee-end {
+  from {
+    transform: translateX(-50%);
+  }
+}

@@ -17,6 +17,49 @@ shutdown_grace_ms = 10000
 # entry or any outbound lookup; X-Icon-Private: 1 does the same on any host.
 # Add the host to tls.domains too when the service terminates TLS itself.
 # private_hosts = ["private.favicons.example.com"]
+# Serve this build of the favicons.page site (web/: `bun run build:site`) at /
+# instead of the Studio, for search engines to index. Read once at start. The build
+# works only on https://favicons.page; other hosts keep the Studio.
+# site_dir = "/site"
+
+# Views of the page in server.site_dir, counted on /metrics by these names only.
+# Anything else becomes "other"; the request's own text is never stored. All
+# three lists are empty by default, which turns the metrics off. Up to 100
+# entries each; names are lowercase letters, digits, dots, dashes, underscores.
+# [page_metrics]
+# sources = ["hacker-news", "reddit", "selfh.st"]     # allowed utm_source values
+# campaigns = ["launch"]                              # allowed utm_campaign values
+#
+# [page_metrics.referrers]                            # registrable domain = name
+# "google.com" = "google"
+# "bing.com" = "bing"
+# "duckduckgo.com" = "duckduckgo"
+# "yahoo.com" = "yahoo"
+# "ecosia.org" = "ecosia"
+# "brave.com" = "brave"
+# "kagi.com" = "kagi"
+# "startpage.com" = "startpage"
+# "qwant.com" = "qwant"
+# "yandex.com" = "yandex"
+# "baidu.com" = "baidu"
+# "github.com" = "github"
+# "reddit.com" = "reddit"
+# "ycombinator.com" = "hacker-news"
+# "selfh.st" = "selfh.st"
+# "x.com" = "x"
+# "twitter.com" = "x"
+# "t.co" = "x"
+# "facebook.com" = "facebook"
+# "instagram.com" = "instagram"
+# "threads.com" = "threads"
+# "linkedin.com" = "linkedin"
+# "lnkd.in" = "linkedin"
+# "youtube.com" = "youtube"
+# "tiktok.com" = "tiktok"
+# "pinterest.com" = "pinterest"
+# "bsky.app" = "bluesky"
+# "mastodon.social" = "mastodon"
+# "t.me" = "telegram"
 
 [client_ip]
 # peer | x-forwarded-for | x-real-ip | cf-connecting-ip
@@ -98,8 +141,8 @@ max_disk_bytes = 0            # e.g. 5_000_000_000
 max_disk_entries = 0          # domains
 # A read-only directory of prerendered entries, consulted when the working cache
 # has none: `.pack` files made by `favicons pack DIR OUT.pack`, then a v4/ tree.
-# The favicons.page image keeps its catalogs and the top sites there; entries
-# marked "pinned" are never refreshed or evicted.
+# The favicons:catalogs image sets it to /catalogs with FAVICONS_CACHE__SEED and
+# serves the catalogs listed there from it alone; nothing in it is ever evicted.
 # seed = "/catalogs"
 
 # Passed straight to object_store; see its docs for all keys.
@@ -132,11 +175,21 @@ cdn = "public, max-age=10"
 browser = "public, max-age=86400"
 cdn = "public, max-age=86400, stale-if-error=86400"
 
-[http_cache.error]
-browser = "no-store"
-cdn = "no-store"
+[http_cache.not_found]            # 404 for an unknown style, shape, catalog or icon; a new icon stays hidden this long
+browser = "public, max-age=300"
+cdn = "public, max-age=600"
+
+[overrides]
+# Your own icons: example.com.svg (or png, ico, webp, jpg, gif, bmp) and, if you
+# like, example.com.mono.svg. Read once at startup and kept in memory. A missing
+# folder is fine; "" turns it off.
+dir = "/etc/favicons/icons"
 
 [policy]
+# mail.example.com has an icon of its own, or that of example.com when it has none.
+# false redirects every subdomain to its registrable domain and never contacts it. Use
+# that for mail: a sender could give each recipient a subdomain and see who opened it.
+subdomains = true
 # true folds private PSL entries (*.github.io) into their ICANN registrable domain.
 collapse_private_suffixes = false
 deny_suffixes = ["onion", "arpa", "i2p"]
@@ -145,8 +198,9 @@ blocklists = []
 allowlist = []
 reload_secs = 21600
 max_list_bytes = 67108864
-# Also applied to every foreign host an icon, manifest or redirect points to. 0 disables.
-min_domain_age_days = 30
+# Domains younger than this are not fetched, nor any foreign host an icon, manifest or
+# redirect points to. 0 turns the check off; 30 is a good value for mail.
+min_domain_age_days = 0
 unknown_domain_age = "allow"   # allow | block when RDAP has no answer
 rdap_bootstrap_url = "https://data.iana.org/rdap/dns.json"
 

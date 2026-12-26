@@ -34,6 +34,8 @@ const { svg, palette } = await getIcon('discord.com')
 palette.dark.plate // "#181b3f"
 ```
 
+`svg` is safe to put into a page: the client filters it once more and keeps only the shapes and gradients an icon is made of, even if the server was broken into.
+
 ```jsx
 import { Favicon } from 'favicons.page/react'
 

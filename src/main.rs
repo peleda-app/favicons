@@ -3,18 +3,23 @@
 
 mod age;
 mod app;
+mod baked;
 mod catalog;
+mod catalogs;
 mod config;
 mod contract;
 mod discover;
 mod disk;
 mod dns;
+mod docs;
 mod domain;
+mod flight;
 mod http;
 mod limiter;
 mod metrics;
 mod net;
 mod openapi;
+mod overrides;
 mod pack;
 mod palette;
 mod plate;
@@ -26,9 +31,11 @@ mod server;
 mod site;
 mod slugs;
 mod store;
+mod studio;
 mod tls;
 mod trace;
 mod vector;
+mod visits;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -61,7 +68,6 @@ fn main() -> ExitCode {
 fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let mut render_server = false;
     let mut prerender = false;
-    let mut domain_list: Option<PathBuf> = None;
     let mut pack: Option<(PathBuf, PathBuf)> = None;
     let mut config_path = std::env::var_os("FAVICONS_CONFIG").map(PathBuf::from);
     let mut check_only = false;
@@ -77,17 +83,12 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
                 };
                 pack = Some((dir.into(), out.into()));
             }
-            "prerender-domains" => {
-                domain_list = Some(args.next().map(PathBuf::from).ok_or_else(|| {
-                    anyhow::anyhow!("prerender-domains needs a file with one domain per line")
-                })?)
-            }
             "-V" | "--version" => {
                 println!("favicons {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             other => anyhow::bail!(
-                "unknown argument {other}; usage: favicons [render-server | prerender | prerender-domains FILE | pack DIR OUT | render-worker | sandbox-selftest PROBE] [--config PATH] [--check-config]"
+                "unknown argument {other}; usage: favicons [render-server | prerender | pack DIR OUT | render-worker | sandbox-selftest PROBE] [--config PATH] [--check-config]"
             ),
         }
     }
@@ -99,7 +100,8 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     }
 
     let filter = EnvFilter::try_from_env("FAVICONS_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
-    if std::env::var("FAVICONS_LOG_FORMAT").is_ok_and(|v| v == "json") {
+    let json_log = std::env::var("FAVICONS_LOG_FORMAT").is_ok_and(|v| v == "json");
+    if json_log {
         tracing_subscriber::fmt()
             .json()
             .with_env_filter(filter)
@@ -108,11 +110,28 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
 
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let demo = std::env::var("FAVICONS_DEMO").ok();
+    if site::demo_is_locked(demo.as_deref()) && !(check_only || prerender || render_server) {
+        if json_log {
+            tracing::warn!("{}", site::DEMO);
+        } else {
+            eprintln!("{}", site::demo_notice());
+        }
+        std::process::exit(1);
+    }
+
+    let _ = net::crypto_provider().install_default();
     let cfg = config::Config::load(config_path.as_deref())?;
     if check_only {
         println!("config ok");
         return Ok(());
+    }
+    if cfg.server.retired_image && !prerender {
+        if json_log {
+            tracing::warn!("{}", site::MOVED);
+        } else {
+            eprintln!("{}", site::moved_notice());
+        }
     }
     if render_server {
         let render = cfg.render.clone();
@@ -132,44 +151,12 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         .max_blocking_threads(cfg.render.decode_concurrency * 2 + cfg.fetch.workers * 2 + 16)
         .build()?
         .block_on(async move {
-            if let Some(list) = domain_list {
-                prerender_domains(cfg, &list).await
-            } else if prerender {
+            if prerender {
                 prerender_catalogs(cfg).await
             } else {
                 run(cfg).await
             }
         })
-}
-
-async fn prerender_domains(cfg: config::Config, list: &std::path::Path) -> anyhow::Result<()> {
-    let app = app::App::new(cfg)?;
-    anyhow::ensure!(
-        app.store.has_backend(),
-        "prerender-domains needs cache.storage to write into"
-    );
-    let text = std::fs::read_to_string(list)
-        .map_err(|e| anyhow::anyhow!("reading {}: {e}", list.display()))?;
-    let domains = app.normalize_list(&text);
-    anyhow::ensure!(!domains.is_empty(), "{} lists no domains", list.display());
-    if let Some(catalog) = &app.catalog {
-        let client = app.list_client_ref();
-        let loaded = load_with_retry(
-            LOAD_ATTEMPTS,
-            LOAD_BACKOFF,
-            || catalog.reload(&client),
-            || catalog.len() > 0,
-        )
-        .await;
-        anyhow::ensure!(loaded, "thesvg catalog did not load");
-    }
-    let parallel = app
-        .cfg
-        .fetch
-        .workers
-        .max(app.cfg.render.decode_concurrency * 4);
-    app.prerender_domains(domains, parallel).await;
-    Ok(())
 }
 
 const LOAD_ATTEMPTS: u32 = 4;
@@ -198,11 +185,16 @@ where
     false
 }
 
-async fn prerender_catalogs(cfg: config::Config) -> anyhow::Result<()> {
+async fn prerender_catalogs(mut cfg: config::Config) -> anyhow::Result<()> {
+    cfg.cache.seed = None;
     let app = app::App::new(cfg)?;
     anyhow::ensure!(
         app.store.has_backend(),
         "prerender needs cache.storage to write into"
+    );
+    anyhow::ensure!(
+        !app.slugs.all().is_empty(),
+        "there are no catalogs to prerender"
     );
     let jobs: Vec<_> = app
         .slugs
@@ -222,19 +214,36 @@ async fn prerender_catalogs(cfg: config::Config) -> anyhow::Result<()> {
                 )
                 .await;
                 anyhow::ensure!(loaded, "catalog {} did not load", catalog.id());
-                app.prerender(&catalog, true, parallel).await;
-                Ok(())
+                write_catalog(&app, &catalog, parallel).await
             })
         })
         .collect();
     for job in jobs {
         job.await??;
     }
-    Ok(())
+    write_catalog_index(&app).await
+}
+
+async fn write_catalog(
+    app: &std::sync::Arc<app::App>,
+    catalog: &slugs::Catalog,
+    parallel: usize,
+) -> anyhow::Result<()> {
+    let id = catalog.id();
+    let done = app.prerender(catalog, true, parallel).await;
+    anyhow::ensure!(!done.is_empty(), "catalog {id} has no icons");
+    let listing = catalog.listing_of(&done);
+    app.store.put_list(&format!("{id}.json"), listing).await
+}
+
+async fn write_catalog_index(app: &app::App) -> anyhow::Result<()> {
+    let index: Vec<_> = app.slugs.all().iter().map(|c| baked::Info::of(c)).collect();
+    let json = serde_json::to_vec(&index)?;
+    app.store.put_list(baked::INDEX, json.into()).await
 }
 
 async fn run(cfg: config::Config) -> anyhow::Result<()> {
-    let app = app::App::new(cfg)?;
+    let mut app = app::App::new(cfg)?;
     if !app.store.has_backend() {
         tracing::warn!(
             "cache.storage = none: icons are kept only in memory and refetched after restart"
@@ -249,18 +258,23 @@ async fn run(cfg: config::Config) -> anyhow::Result<()> {
         ),
         _ => {}
     }
-    app.spawn_policy_reloader();
-    app.spawn_catalog_reloader();
-    app.spawn_slug_reloaders();
-    app.spawn_workers();
-    app.spawn_disk_sweeper();
-
     let (tx, rx) = watch::channel(false);
     tokio::spawn(async move {
         shutdown_signal().await;
         tracing::info!("shutting down");
         let _ = tx.send(true);
     });
+
+    let mut stop = rx.clone();
+    tokio::select! {
+        loaded = app.load_overrides() => loaded?,
+        _ = stop.changed() => return Ok(()),
+    }
+    app.spawn_policy_reloader();
+    app.spawn_catalog_reloader();
+    app.spawn_slug_reloaders();
+    app.spawn_workers();
+    app.spawn_disk_sweeper();
 
     if let Some(addr) = app.cfg.server.admin_listen {
         let admin = http::admin_router(app.clone());

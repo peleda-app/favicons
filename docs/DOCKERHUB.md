@@ -2,21 +2,21 @@
 
 # favicons
 
-**Any website's icon as a clean, safe SVG, with colours that fit every theme.** Self-hosted, in a 9 MB image.
+**Any website's icon as a clean, safe SVG, with colours that fit every theme.** Self-hosted, with 39,000 ready-made icons included or as a 9 MB image without them.
 
 | [![version](https://img.shields.io/github/v/release/peleda-app/favicons?color=ffb38a&label=version)](https://github.com/peleda-app/favicons/releases) | [![image size](https://img.shields.io/docker/image-size/favicons/favicons/latest?color=ffb38a&label=image)](https://hub.docker.com/r/favicons/favicons/tags) | ![platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-ffb38a) | [![license](https://img.shields.io/badge/license-MIT-ffb38a)](https://github.com/peleda-app/favicons/blob/main/LICENSE) | [![stars](https://img.shields.io/github/stars/peleda-app/favicons?color=ffb38a&label=stars)](https://github.com/peleda-app/favicons) |
 |---|---|---|---|---|
 
 [**Try it live**](https://favicons.page) · [HTTP API](https://github.com/peleda-app/favicons/blob/main/docs/api/overview.md) · [Self-hosting guide](https://github.com/peleda-app/favicons/blob/main/docs/self-hosting/install.md) · [Security](https://github.com/peleda-app/favicons/blob/main/docs/security/model.md) · [GitHub](https://github.com/peleda-app/favicons)
 
-`GET /color/github.com` returns the site's icon as a 128×128 SVG, plus the badge, text and mask colours for light and dark themes in its headers. The API at [favicons.page](https://favicons.page) runs this image; the website there is a separate Worker in front of it.
+`GET /color/github.com` returns the site's icon as a 128×128 SVG, plus the badge, text and mask colours for light and dark themes in its headers. [favicons.page](https://favicons.page) runs the same server.
 
 ## Why
 
 - **Vector, always.** Sites that ship SVG keep their exact shapes; bitmaps are traced, so even a 16 px `favicon.ico` scales to any size.
-- **Looks right on light and dark.** Badge, text and mask colours for both themes, checked against WCAG contrast, and ready-made badges at `/color/{domain}/rounded` or `/superellipse`.
+- **Looks right on light and dark.** Badge, text and mask colours for both themes, checked against WCAG contrast, and ready-made badges at `/color/{domain}/square`, `/rounded`, `/superellipse` or `/circle`.
 - **Built to be attacked.** Every image is decoded in a throw-away seccomp sandbox with no files, network or exec, then rebuilt by an allowlist SVG writer. No SSRF, no decompression bombs, no scripts.
-- **Private.** Requests collapse to the registrable domain, lookups go over encrypted, malware-filtering DNS, client IPs are never logged.
+- **Private.** Your visitors never contact the sites, lookups go over encrypted, malware-filtering DNS, client IPs are never logged.
 - **Small and fast.** One static binary in a `scratch` image, about 12 MB of RAM idle, 10 000 cached icons per second on a 4-core Celeron.
 
 ## Quick start
@@ -26,7 +26,7 @@ docker run -d --name favicons -p 8080:8080 \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   -v favicons-cache:/var/cache/favicons \
   -e FAVICONS_CACHE__STORAGE=/var/cache/favicons \
-  favicons/favicons
+  favicons/favicons:catalogs
 ```
 
 ```bash
@@ -36,6 +36,8 @@ curl -sI http://localhost:8080/color/github.com
 ```html
 <img src="http://localhost:8080/color/github.com" width="32" height="32" alt="GitHub">
 ```
+
+Open `http://localhost:8080/` in a browser for the Studio: look a site up, pick a style, copy the code with your own address in it.
 
 ## Hardened setup with Docker Compose
 
@@ -69,8 +71,10 @@ Every option of [config.example.toml](https://github.com/peleda-app/favicons/blo
 
 | Tag | Follows |
 |-----|---------|
-| `latest` | The newest release |
-| `1`, `1.5`, `1.5.1` | Releases |
+| `catalogs` | Start here: the newest release with 17 icon catalogs inside, updated when they get new icons |
+| `catalogs-<version>` | The same for one release |
+| `latest` | The newest release without catalogs, a 9 MB download |
+| `2`, `2.0`, `2.0.0` | Releases without catalogs |
 | `main` | The main branch, ahead of the newest release |
 | `sha-<commit>` | One exact build |
 

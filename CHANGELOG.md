@@ -4,6 +4,8 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-26
+
 ### Added
 
 - Post-quantum key exchange (`X25519MLKEM768`) in the built-in HTTPS, encrypted DNS, object storage, and downloads of catalogs and blocklists. Sides that do not support it still connect with `X25519`. Requests to sites for their icons use it only when the site asks for it, because some bot protection refuses clients that offer it first. Stored certificates and Let's Encrypt accounts keep working.
@@ -189,7 +191,8 @@ min_domain_age_days = 30
 
 - Fallbacks that may soon be replaced by a real icon are cached for a short time only.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/peleda-app/favicons/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/peleda-app/favicons/compare/v1.5.1...v2.0.0
 [1.5.1]: https://github.com/peleda-app/favicons/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/peleda-app/favicons/compare/v1.4.0...v1.5.0

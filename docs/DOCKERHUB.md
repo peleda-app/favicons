@@ -74,7 +74,7 @@ Every option of [config.example.toml](https://github.com/peleda-app/favicons/blo
 | `catalogs` | Start here: the newest release with 17 icon catalogs inside, updated when they get new icons |
 | `catalogs-<version>` | The same for one release |
 | `latest` | The newest release without catalogs, a 9 MB download |
-| `2`, `2.0`, `2.0.0` | Releases without catalogs |
+| `2`, `2.1`, `2.1.0` | Releases without catalogs |
 | `main` | The main branch, ahead of the newest release |
 | `sha-<commit>` | One exact build |
 

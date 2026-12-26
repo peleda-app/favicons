@@ -26,15 +26,37 @@ environment:
 
 It needs a [storage](./storage.md); without one the server does not start, because every restart would download everything again.
 
-## The 100,000 most popular sites
+## The most popular sites
 
-[top-100k.txt](https://github.com/peleda-app/favicons/tree/lists) is a ready list, combined from Majestic Million, Cisco Umbrella and the Chrome UX Report and updated every week:
+The [`lists` branch](https://github.com/peleda-app/favicons/tree/lists) has ready lists of the 100, 500, 1,000, 10,000, 100,000, 200,000, 300,000, 400,000, 500,000 and 1,000,000 most popular sites: `top-100.txt`, `top-500.txt`, `top-1k.txt` and so on up to `top-1m.txt`.
 
 ```
 https://raw.githubusercontent.com/peleda-app/favicons/lists/top-100k.txt
 ```
 
-Its license is CC BY-SA 4.0. Use a copy of the file, or a part of it, if you want to decide yourself when it changes.
+They are combined from Majestic Million, Cisco Umbrella and the Chrome UX Report. Every week a file is updated if at least 3% of its sites changed.
+
+The files are sorted by name. To fetch the most popular sites first, put a shorter list in front; a site in both is fetched once:
+
+```toml
+[sites]
+lists = [
+  "https://raw.githubusercontent.com/peleda-app/favicons/lists/top-1k.txt",
+  "https://raw.githubusercontent.com/peleda-app/favicons/lists/top-100k.txt",
+]
+```
+
+Lists over 200,000 sites need a higher `max`, or the end of the alphabet is left out. The two largest also need more speed, or icons expire before their turn:
+
+```toml
+[sites]
+lists = ["https://raw.githubusercontent.com/peleda-app/favicons/lists/top-1m.txt"]
+max = 1000000
+workers = 8
+per_minute = 240
+```
+
+The license of the lists is CC BY-SA 4.0. Use a copy of a file if you want to decide yourself when it changes.
 
 ## The format
 
@@ -69,6 +91,8 @@ The top 100,000 with the defaults, estimated from 1,500 of them:
 | Disk | up to 2 GB and 350,000 small files |
 | CPU | 0.07 seconds a site on an Apple M3 Pro; small servers take a few times longer |
 | Sites with an icon | about 75% |
+
+Traffic and disk grow with the list: a million sites are about 80 GB for each pass and up to 20 GB on disk.
 
 Visitors go first: while one waits in the queue for a free worker, no site from the list is started. The list also never takes more than one place in the render sandbox. To finish the first pass sooner, raise both numbers: `workers = 8` and `per_minute = 240` need about 8 hours. More than 16 workers are not allowed, because only one site is rendered at a time.
 

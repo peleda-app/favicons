@@ -1,0 +1,13 @@
+@import '../src/styles.css';
+@source './';
+@source not './**/*.test.{ts,tsx}';
+
+:root {
+  --pl-color-green-dot: #71c883;
+}
+
+@theme inline {
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --color-green-dot: var(--pl-color-green-dot);
+}

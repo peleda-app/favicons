@@ -11,7 +11,7 @@ use tokio::sync::Semaphore;
 use url::Url;
 
 use crate::config::Render as RenderCfg;
-use crate::contract::{MonoSource, Theme};
+use crate::contract::{IconSource, MonoSource, Theme};
 use crate::discover::{self, Candidate, Location, Page, Scope};
 use crate::palette::{self, Palette};
 use crate::render;
@@ -55,6 +55,8 @@ struct WireCandidate {
     theme: Option<Theme>,
     #[serde(default)]
     mono: bool,
+    #[serde(default)]
+    source: Option<IconSource>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -118,6 +120,7 @@ pub fn encode_response(result: &anyhow::Result<Output>) -> Vec<u8> {
                                 svg: c.svg,
                                 theme: c.theme,
                                 mono: c.mono,
+                                source: Some(c.source),
                             }
                         })
                         .collect();
@@ -180,7 +183,10 @@ pub fn decode_palette(buf: &[u8]) -> anyhow::Result<Palette> {
     }
 }
 
-pub fn decode_page(buf: &[u8], scope: &Scope) -> anyhow::Result<Page> {
+pub const HTML_SOURCES: [IconSource; 2] = [IconSource::LinkIcon, IconSource::AppleTouch];
+pub const MANIFEST_SOURCES: [IconSource; 1] = [IconSource::Manifest];
+
+pub fn decode_page(buf: &[u8], scope: &Scope, sources: &[IconSource]) -> anyhow::Result<Page> {
     let (WireMeta::Page { icons, manifest }, blobs) = decode_frames(buf)? else {
         bail!("worker returned variants for a parse task");
     };
@@ -191,6 +197,10 @@ pub fn decode_page(buf: &[u8], scope: &Scope) -> anyhow::Result<Page> {
     let icons = icons
         .into_iter()
         .filter_map(|w| {
+            let source = match w.source {
+                Some(s) => sources.contains(&s).then_some(s)?,
+                None => *sources.first()?,
+            };
             let location = match (w.url, w.inline) {
                 (Some(u), None) => {
                     Location::Remote(Url::parse(&u).ok().filter(|u| scope.allows(u))?)
@@ -203,6 +213,7 @@ pub fn decode_page(buf: &[u8], scope: &Scope) -> anyhow::Result<Page> {
             };
             Some(Candidate {
                 location,
+                source,
                 declared: w.declared,
                 svg: w.svg,
                 theme: w.theme,
@@ -610,6 +621,22 @@ pub enum Renderer {
 }
 
 impl Renderer {
+    pub async fn wait_ready(&self, limit: Duration) -> anyhow::Result<()> {
+        let Renderer::Socket { path } = self else {
+            return Ok(());
+        };
+        let connected = async {
+            while tokio::net::UnixStream::connect(path.as_path())
+                .await
+                .is_err()
+            {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        };
+        tokio::time::timeout(limit, connected).await?;
+        Ok(())
+    }
+
     pub async fn render(&self, cfg: &RenderCfg, image: Vec<u8>) -> anyhow::Result<Vector> {
         let job = Job {
             cfg: cfg.clone(),
@@ -659,7 +686,7 @@ impl Renderer {
                 html,
             )
             .await?;
-        decode_page(&out, scope)
+        decode_page(&out, scope, &HTML_SOURCES)
     }
 
     pub async fn parse_manifest(
@@ -682,7 +709,7 @@ impl Renderer {
                 json,
             )
             .await?;
-        Ok(decode_page(&out, scope)?.icons)
+        Ok(decode_page(&out, scope, &MANIFEST_SOURCES)?.icons)
     }
 
     async fn exchange(&self, job: Job, payload: Vec<u8>) -> anyhow::Result<Vec<u8>> {
@@ -831,6 +858,7 @@ mod tests {
             icons: vec![
                 Candidate {
                     location: Location::Remote(Url::parse("https://example.com/ok.png").unwrap()),
+                    source: IconSource::LinkIcon,
                     declared: 32,
                     svg: false,
                     theme: None,
@@ -838,6 +866,7 @@ mod tests {
                 },
                 Candidate {
                     location: Location::Remote(Url::parse("https://evil.net/x.png").unwrap()),
+                    source: IconSource::LinkIcon,
                     declared: 512,
                     svg: false,
                     theme: None,
@@ -845,6 +874,7 @@ mod tests {
                 },
                 Candidate {
                     location: Location::Remote(Url::parse("http://10.0.0.1/x.png").unwrap()),
+                    source: IconSource::LinkIcon,
                     declared: 512,
                     svg: false,
                     theme: None,
@@ -852,6 +882,7 @@ mod tests {
                 },
                 Candidate {
                     location: Location::Inline(vec![0; 64]),
+                    source: IconSource::LinkIcon,
                     declared: 512,
                     svg: false,
                     theme: None,
@@ -859,6 +890,7 @@ mod tests {
                 },
                 Candidate {
                     location: Location::Inline(vec![1, 2]),
+                    source: IconSource::LinkIcon,
                     declared: 16,
                     svg: false,
                     theme: None,
@@ -867,10 +899,59 @@ mod tests {
             ],
             manifest: Some(Url::parse("https://evil.net/m.json").unwrap()),
         };
-        let page = decode_page(&encode_response(&Ok(Output::Page(hostile))), &scope()).unwrap();
+        let page = decode_page(
+            &encode_response(&Ok(Output::Page(hostile))),
+            &scope(),
+            &HTML_SOURCES,
+        )
+        .unwrap();
         assert_eq!(page.icons.len(), 3);
         assert_eq!(page.icons[2].location, Location::Inline(vec![1, 2]));
         assert!(page.manifest.is_some());
+    }
+
+    #[test]
+    fn a_worker_cannot_claim_a_source_its_task_does_not_have() {
+        let page = |source| {
+            let icon = Candidate {
+                location: Location::Remote(Url::parse("https://example.com/a.png").unwrap()),
+                source,
+                declared: 32,
+                svg: false,
+                theme: None,
+                mono: false,
+            };
+            encode_response(&Ok(Output::Page(Page {
+                icons: vec![icon],
+                manifest: None,
+            })))
+        };
+        for source in IconSource::ALL {
+            for allowed in [&HTML_SOURCES[..], &MANIFEST_SOURCES[..]] {
+                let icons = decode_page(&page(source), &scope(), allowed).unwrap().icons;
+                assert_eq!(icons.len(), usize::from(allowed.contains(&source)));
+                assert!(icons.iter().all(|c| c.source == source));
+            }
+        }
+        let honest = page(IconSource::LinkIcon);
+        let field = b",\"source\":\"link_icon\"";
+        let at = honest
+            .windows(field.len())
+            .position(|w| w == field)
+            .unwrap();
+        let rewrite = |new: &[u8]| {
+            let mut out = honest[..at].to_vec();
+            out.extend_from_slice(new);
+            out.extend_from_slice(&honest[at + field.len()..]);
+            let len = u32::from_le_bytes(honest[1..5].try_into().unwrap());
+            let len = len - field.len() as u32 + new.len() as u32;
+            out[1..5].copy_from_slice(&len.to_le_bytes());
+            out
+        };
+        let forged = rewrite(b",\"source\":\"evil.example\"");
+        assert!(decode_page(&forged, &scope(), &HTML_SOURCES).is_err());
+        let older = decode_page(&rewrite(b""), &scope(), &MANIFEST_SOURCES).unwrap();
+        assert_eq!(older.icons[0].source, IconSource::Manifest);
     }
 
     #[test]

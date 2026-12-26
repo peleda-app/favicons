@@ -43,12 +43,12 @@ impl Spec<'_> {
             "name": "domain",
             "in": "path",
             "required": true,
-            "description": "Registrable domain under the Public Suffix List, private entries included, e.g. github.com or someone.github.io. Any other form gets a 301 to it.",
+            "description": "Public domain or subdomain in lower case without www., e.g. github.com or docs.github.com. Other forms get a 301 to it. A subdomain without an icon gets the one of its domain; a server can also redirect it there.",
             "schema": { "type": "string", "examples": ["discord.com"] }
         });
         let shape = enum_param(
             "shape",
-            "rounded: 22.5% corner radius. superellipse: n = 5, like iOS app icons.",
+            "square: sharp corners. rounded: 22.5% corner radius. superellipse: n = 5, like iOS app icons.",
             Value::from(Plate::SHAPES.to_vec()),
         );
         let theme = enum_param(
@@ -159,7 +159,7 @@ impl Spec<'_> {
             "parameters": [{ "name": "file", "in": "path", "required": true, "description": "{id}.json", "schema": { "type": "string" } }],
             "responses": { "200": text("JSON object", "application/json"), "404": { "description": "Unknown catalog." } }
         }}));
-        let root = json!({ "operationId": "root", "summary": "Name, version and links to the docs and this description", "responses": { "200": text("JSON object", "application/json") } });
+        let root = json!({ "operationId": "root", "summary": "Name, version and links to the docs and this description; browsers (Accept: text/html) get the Studio page when the server has it", "responses": { "200": text("JSON object", "application/json") } });
         paths.insert("/".into(), json!({ "get": root }));
         paths.insert(
             "/openapi.json".into(),
@@ -190,6 +190,13 @@ impl Spec<'_> {
             }}),
         );
         paths.insert(
+            "/.well-known/api-catalog".into(),
+            json!({ "get": {
+                "operationId": "apiCatalog", "summary": "Links to this description, the docs, the source and the author (RFC 9727)",
+                "responses": { "200": text("Link set", "application/linkset+json") }
+            }}),
+        );
+        paths.insert(
             "/sitemap.xml".into(),
             json!({ "get": {
                 "operationId": "sitemap", "summary": "Sitemap of the machine-readable docs",
@@ -205,12 +212,39 @@ impl Spec<'_> {
         );
 
         let colour = json!({ "$ref": "#/components/headers/Colour" });
+        let offset = json!({ "$ref": "#/components/headers/Offset" });
         let mut vector: Vec<&str> = VectorOrigin::ALL.iter().map(|v| v.as_str()).collect();
         vector.push("generated");
         let blocked: Vec<&str> = FallbackReason::ALL
             .iter()
             .filter_map(|r| r.blocked_by())
             .collect();
+        let icon_headers = json!({
+            "ETag": { "schema": { "type": "string" } },
+            "X-Icon-Source": { "schema": { "type": "string", "enum": names(&Source::ALL, Source::as_str) } },
+            "X-Icon-Domain": { "schema": { "type": "string" } },
+            "X-Icon-Style": { "schema": { "type": "string", "enum": names(&Style::ALL, Style::as_str) } },
+            "X-Icon-Vector": { "schema": { "type": "string", "enum": vector } },
+            "X-Icon-Mono-Source": { "schema": { "type": "string", "enum": names(&MonoSource::ALL, MonoSource::as_str) } },
+            "X-Icon-Provenance": { "schema": { "type": "string", "enum": names(&Provenance::ALL, Provenance::as_str) } },
+            "X-Icon-License": { "schema": { "type": "string" } },
+            "X-Icon-Fallback-Reason": { "schema": { "type": "string", "enum": names(&FallbackReason::ALL, FallbackReason::as_str) } },
+            "X-Icon-Blocked": { "schema": { "type": "string", "enum": blocked } },
+            "X-Icon-Shape": { "schema": { "type": "string", "enum": names(&Shape::ALL, Shape::as_str) } },
+            "X-Icon-Fill": { "schema": { "type": "string", "enum": names(&Fill::ALL, Fill::as_str) } },
+            "X-Icon-Offset": offset,
+            "X-Icon-Mono-Offset": offset,
+            "X-Icon-Accent": colour,
+            "X-Icon-Light-Plate": colour,
+            "X-Icon-Light-Text": colour,
+            "X-Icon-Light-Mono": colour,
+            "X-Icon-Light-Mono-Plate": colour,
+            "X-Icon-Dark-Plate": colour,
+            "X-Icon-Dark-Text": colour,
+            "X-Icon-Dark-Mono": colour,
+            "X-Icon-Dark-Mono-Plate": colour,
+            "Server-Timing": { "schema": { "type": "string", "examples": ["app;dur=0.83"] } }
+        });
         let spec = json!({
             "openapi": "3.1.0",
             "info": {
@@ -218,12 +252,13 @@ impl Spec<'_> {
                 "version": env!("CARGO_PKG_VERSION"),
                 "summary": "Website icons as sanitized SVG, with theme colours in the headers.",
                 "description": "One GET returns a site's icon as an edge-to-edge SVG, in colour or as a black monochrome mask. No key, no query parameters, CORS open. The response is an SVG even when the site has no usable icon; the headers explain why.",
+                "contact": { "name": "kriakiku", "url": env!("CARGO_PKG_REPOSITORY") },
                 "license": { "name": "MIT", "identifier": "MIT" }
             },
             "servers": [{ "url": self.origin }],
             "externalDocs": {
                 "description": "Full HTTP contract",
-                "url": "https://github.com/peleda-app/favicons/blob/main/docs/API.md"
+                "url": "https://favicons.page/docs/api/overview"
             },
             "paths": paths,
             "components": {
@@ -231,35 +266,13 @@ impl Spec<'_> {
                     "IfNoneMatch": { "name": "If-None-Match", "in": "header", "required": false, "schema": { "type": "string" } }
                 },
                 "headers": {
-                    "Colour": { "description": "#rrggbb", "schema": { "type": "string", "pattern": "^#[0-9a-f]{6}$" } }
+                    "Colour": { "description": "#rrggbb", "schema": { "type": "string", "pattern": "^#[0-9a-f]{6}$" } },
+                    "Offset": { "description": "How far to move an inset icon on a plate, right and down, in percent of the icon's own size.", "schema": { "type": "string", "pattern": "^-?\\d+(\\.\\d)? -?\\d+(\\.\\d)?$", "examples": ["0 7.5"] } }
                 },
                 "responses": {
                     "Icon": {
                         "description": "A real icon, or a generated one when X-Icon-Fallback-Reason is present.",
-                        "headers": {
-                            "ETag": { "schema": { "type": "string" } },
-                            "X-Icon-Source": { "schema": { "type": "string", "enum": names(&Source::ALL, Source::as_str) } },
-                            "X-Icon-Domain": { "schema": { "type": "string" } },
-                            "X-Icon-Style": { "schema": { "type": "string", "enum": names(&Style::ALL, Style::as_str) } },
-                            "X-Icon-Vector": { "schema": { "type": "string", "enum": vector } },
-                            "X-Icon-Mono-Source": { "schema": { "type": "string", "enum": names(&MonoSource::ALL, MonoSource::as_str) } },
-                            "X-Icon-Provenance": { "schema": { "type": "string", "enum": names(&Provenance::ALL, Provenance::as_str) } },
-                            "X-Icon-License": { "schema": { "type": "string" } },
-                            "X-Icon-Fallback-Reason": { "schema": { "type": "string", "enum": names(&FallbackReason::ALL, FallbackReason::as_str) } },
-                            "X-Icon-Blocked": { "schema": { "type": "string", "enum": blocked } },
-                            "X-Icon-Shape": { "schema": { "type": "string", "enum": names(&Shape::ALL, Shape::as_str) } },
-                            "X-Icon-Fill": { "schema": { "type": "string", "enum": names(&Fill::ALL, Fill::as_str) } },
-                            "X-Icon-Accent": colour,
-                            "X-Icon-Light-Plate": colour,
-                            "X-Icon-Light-Text": colour,
-                            "X-Icon-Light-Mono": colour,
-                            "X-Icon-Light-Mono-Plate": colour,
-                            "X-Icon-Dark-Plate": colour,
-                            "X-Icon-Dark-Text": colour,
-                            "X-Icon-Dark-Mono": colour,
-                            "X-Icon-Dark-Mono-Plate": colour,
-                            "Server-Timing": { "schema": { "type": "string", "examples": ["app;dur=0.83"] } }
-                        },
+                        "headers": icon_headers,
                         "content": { "image/svg+xml": { "schema": { "type": "string" } } }
                     }
                 }

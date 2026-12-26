@@ -1,0 +1,7 @@
+title: favicons.page
+description: Any website's icon as a clean, sandboxed SVG with light and dark theme colours
+url: https://favicons.page/
+accent:
+  light: "#d34119"
+  dark: "#e8613c"
+glow: ["#fbbf24", "#d946ef"]

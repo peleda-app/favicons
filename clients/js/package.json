@@ -1,6 +1,6 @@
 {
   "name": "favicons.page",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Any website's icon as a clean SVG with light and dark theme colours. A zero-dependency client for favicons.page or your own instance, with React and Vue components, a Svelte action and a web component.",
   "keywords": [
     "favicon",
@@ -34,6 +34,7 @@
     "name": "Peleda",
     "url": "https://github.com/peleda-app"
   },
+  "funding": "https://github.com/sponsors/kriakiku",
   "type": "module",
   "exports": {
     ".": {
@@ -66,6 +67,7 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "sanitize.js",
     "shared.js",
     "react.js",
     "react.d.ts",

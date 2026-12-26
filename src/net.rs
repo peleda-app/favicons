@@ -1,5 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
+use std::task::{Context as TaskContext, Poll};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -120,6 +121,40 @@ pub enum Redirects {
     Follow,
 }
 
+pub type OnConnect = Arc<dyn Fn() -> Box<dyn Send> + Send + Sync>;
+
+#[derive(Clone)]
+struct TimedConnect<S> {
+    inner: S,
+    started: Option<OnConnect>,
+}
+
+impl<S, R> tower::Service<R> for TimedConnect<S>
+where
+    S: tower::Service<R>,
+    S::Future: Send + 'static,
+    S::Response: 'static,
+    S::Error: 'static,
+{
+    type Response = S::Response;
+    type Error = S::Error;
+    type Future =
+        std::pin::Pin<Box<dyn Future<Output = Result<S::Response, S::Error>> + Send + 'static>>;
+
+    fn poll_ready(&mut self, cx: &mut TaskContext<'_>) -> Poll<Result<(), S::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, target: R) -> Self::Future {
+        let timer = self.started.as_ref().map(|start| start());
+        let connecting = self.inner.call(target);
+        Box::pin(async move {
+            let _timer = timer;
+            connecting.await
+        })
+    }
+}
+
 #[derive(Clone)]
 pub struct HttpClient {
     client: reqwest::Client,
@@ -142,7 +177,12 @@ fn tls_config() -> anyhow::Result<rustls::ClientConfig> {
 }
 
 impl HttpClient {
-    pub fn new(cfg: &Fetch, dns: Arc<SafeDns>, redirects: Redirects) -> anyhow::Result<Self> {
+    pub fn new(
+        cfg: &Fetch,
+        dns: Arc<SafeDns>,
+        redirects: Redirects,
+        on_connect: Option<OnConnect>,
+    ) -> anyhow::Result<Self> {
         let max_redirects = cfg.max_redirects;
         let urls = Arc::new(UrlPolicy::new(cfg));
         let follow = urls.clone();
@@ -176,6 +216,10 @@ impl HttpClient {
             .https_only(!urls.allow_http)
             .referer(false)
             .tls_backend_preconfigured(tls_config()?)
+            .connector_layer(tower::layer::layer_fn(move |inner| TimedConnect {
+                inner,
+                started: on_connect.clone(),
+            }))
             .build()
             .context("building http client")?;
         Ok(Self { client, urls })

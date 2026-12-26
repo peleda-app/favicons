@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
 use bytes::Bytes;
@@ -69,6 +69,12 @@ impl Packed {
     }
 }
 
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
+    tokio::task::spawn_blocking(work).await?
+}
+
 pub struct Entry {
     pub color: Url,
     pub mono: Option<Url>,
@@ -105,12 +111,12 @@ struct Listing<'a> {
 
 #[derive(Serialize)]
 pub struct Summary<'a> {
-    id: &'a str,
-    name: &'a str,
-    license: &'a str,
+    pub id: &'a str,
+    pub name: &'a str,
+    pub license: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    attribution: Option<&'a str>,
-    count: usize,
+    pub attribution: Option<&'a str>,
+    pub count: usize,
 }
 
 pub fn is_slug(s: &str) -> bool {
@@ -167,7 +173,7 @@ impl Catalog {
             })),
             wake: tokio::sync::Notify::new(),
         };
-        let listing = c.render_listing(&HashMap::new());
+        let listing = c.render_listing([]);
         if let Ok(mut g) = c.index.write() {
             *g = Arc::new(Index {
                 items: HashMap::new(),
@@ -179,6 +185,10 @@ impl Catalog {
 
     pub fn id(&self) -> &str {
         &self.cfg.id
+    }
+
+    pub fn config(&self) -> &SlugCatalog {
+        &self.cfg
     }
 
     pub fn reload_secs(&self) -> u64 {
@@ -198,7 +208,7 @@ impl Catalog {
             .collect()
     }
 
-    pub fn drop_sources(&self, done: &std::collections::HashSet<String>) {
+    pub fn drop_sources(&self, done: &HashSet<String>) {
         let index = self.current();
         let mut items = index.items.clone();
         for slug in done {
@@ -269,53 +279,74 @@ impl Catalog {
         })
     }
 
-    pub async fn reload(&self, client: &HttpClient) {
+    pub async fn reload(self: &Arc<Self>, client: &HttpClient) {
         let id = self.cfg.id.as_str();
-        let mut items = match read_source(client, &self.cfg.index_url, self.cfg.max_index_bytes)
-            .await
-        {
-            Ok(bytes) => match parse_index(self.cfg.format, &bytes, &self.cfg.licenses) {
-                Ok(items) if !items.is_empty() => items,
-                Ok(_) => {
-                    tracing::warn!(catalog = id, "catalog index is empty; keeping previous one");
-                    return;
-                }
-                Err(e) => {
-                    tracing::warn!(catalog = id, error = %e, "catalog index rejected; keeping previous one");
-                    return;
-                }
-            },
+        let max = self.cfg.max_index_bytes;
+        let json = match read_source(client, &self.cfg.index_url, max).await {
+            Ok(json) => json,
             Err(e) => {
                 tracing::warn!(catalog = id, error = %e, "catalog index download failed; keeping previous one");
                 return;
             }
         };
-        if let Some(url) = &self.cfg.mono_index_url {
-            match read_source(client, url, self.cfg.max_index_bytes).await {
-                Ok(bytes) => {
-                    if let Err(e) = merge_iconify_mono(&mut items, &bytes) {
-                        tracing::warn!(catalog = id, error = %e, "mono index rejected");
-                    }
-                }
-                Err(e) => tracing::warn!(catalog = id, error = %e, "mono index download failed"),
+        let catalog = self.clone();
+        let parsed = blocking(move || {
+            let items = parse_index(catalog.cfg.format, &json, &catalog.cfg.licenses)?;
+            anyhow::ensure!(!items.is_empty(), "the index is empty");
+            Ok(items)
+        });
+        let mut items = match parsed.await {
+            Ok(items) => items,
+            Err(e) => {
+                tracing::warn!(catalog = id, error = %e, "catalog index rejected; keeping previous one");
+                return;
             }
-        }
-        let listing = self.render_listing(&items);
-        tracing::info!(catalog = id, entries = items.len(), "catalog loaded");
-        if let Ok(mut g) = self.index.write() {
-            *g = Arc::new(Index { items, listing });
+        };
+        let mono = match &self.cfg.mono_index_url {
+            Some(url) => match read_source(client, url, max).await {
+                Ok(json) => Some(json),
+                Err(e) => {
+                    tracing::warn!(catalog = id, error = %e, "mono index download failed");
+                    None
+                }
+            },
+            None => None,
+        };
+        let catalog = self.clone();
+        let index = blocking(move || {
+            if let Some(mono) = mono
+                && let Err(e) = merge_iconify_mono(&mut items, &mono)
+            {
+                tracing::warn!(catalog = catalog.cfg.id, error = %e, "mono index rejected");
+            }
+            let listing = catalog.render_listing(items.values());
+            Ok(Index { items, listing })
+        });
+        match index.await {
+            Ok(index) => {
+                tracing::info!(catalog = id, entries = index.items.len(), "catalog loaded");
+                if let Ok(mut g) = self.index.write() {
+                    *g = Arc::new(index);
+                }
+            }
+            Err(e) => tracing::error!(catalog = id, error = %e, "catalog index lost"),
         }
     }
 
     #[cfg(test)]
     pub fn load(&self, json: &[u8]) {
         let items = parse_index(self.cfg.format, json, &self.cfg.licenses).unwrap();
-        let listing = self.render_listing(&items);
+        let listing = self.render_listing(items.values());
         *self.index.write().unwrap() = Arc::new(Index { items, listing });
     }
 
-    fn render_listing(&self, items: &HashMap<String, Item>) -> Bytes {
-        let mut sorted: Vec<&Item> = items.values().collect();
+    pub fn listing_of(&self, slugs: &HashSet<String>) -> Bytes {
+        let index = self.current();
+        self.render_listing(index.items.values().filter(|i| slugs.contains(&i.slug)))
+    }
+
+    fn render_listing<'a>(&self, items: impl IntoIterator<Item = &'a Item>) -> Bytes {
+        let mut sorted: Vec<&Item> = items.into_iter().collect();
         sorted.sort_by(|a, b| {
             a.name
                 .to_lowercase()
@@ -331,33 +362,6 @@ impl Catalog {
             items: &sorted,
         };
         Bytes::from(serde_json::to_vec(&listing).unwrap_or_default())
-    }
-}
-
-pub struct Catalogs(Vec<Arc<Catalog>>);
-
-impl Catalogs {
-    pub fn new(cfgs: &[SlugCatalog]) -> Self {
-        Self(
-            cfgs.iter()
-                .cloned()
-                .filter_map(Catalog::new)
-                .map(Arc::new)
-                .collect(),
-        )
-    }
-
-    pub fn get(&self, id: &str) -> Option<&Arc<Catalog>> {
-        self.0.iter().find(|c| c.id() == id)
-    }
-
-    pub fn all(&self) -> &[Arc<Catalog>] {
-        &self.0
-    }
-
-    pub fn summaries(&self) -> Bytes {
-        let list: Vec<Summary<'_>> = self.0.iter().map(|c| c.summary()).collect();
-        Bytes::from(serde_json::to_vec(&list).unwrap_or_default())
     }
 }
 

@@ -2,6 +2,7 @@
 *.local.toml
 /cache
 /catalogs/bundle
+/catalogs/site
 AGENTS.local.md
 CLAUDE.local.md
 .claude/

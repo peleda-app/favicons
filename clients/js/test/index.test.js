@@ -10,7 +10,7 @@ import favicons, {
   PRIVATE_BASE_URL,
 } from "../index.js";
 
-const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"/>';
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"/>';
 
 function reply(status, headers = {}, body = SVG) {
   return new Response(status === 304 ? null : body, { status, headers });
@@ -42,6 +42,10 @@ test("builds canonical urls on favicons.page by default", () => {
   assert.equal(
     iconUrl("github.com", { shape: "rounded", theme: "auto" }),
     "https://favicons.page/color/github.com/rounded",
+  );
+  assert.equal(
+    iconUrl({ catalog: "simple-icons", slug: "square" }, { shape: "square", theme: "light" }),
+    "https://favicons.page/color/simple-icons/square/square/light",
   );
   assert.equal(
     iconUrl({ catalog: "selfhst", slug: "Jellyfin" }, { style: "mono", shape: "rounded" }),
@@ -97,7 +101,8 @@ test("domains are normalized and international names become punycode", () => {
 
 test("bad options fail before any request", () => {
   assert.throws(() => iconUrl("github.com", { style: "grey" }), TypeError);
-  assert.throws(() => iconUrl("github.com", { shape: "circle" }), TypeError);
+  assert.equal(iconUrl("github.com", { shape: "circle" }), "https://favicons.page/color/github.com/circle");
+  assert.throws(() => iconUrl("github.com", { shape: "hexagon" }), TypeError);
   assert.throws(() => iconUrl("github.com", { theme: "dark" }), /needs a shape/);
   assert.throws(() => iconUrl({ catalog: "../x", slug: "a" }), TypeError);
 });
@@ -113,6 +118,8 @@ test("get returns the svg with its palette and provenance", async () => {
       etag: '"abc"',
       "x-icon-shape": "square",
       "x-icon-fill": "bleed",
+      "x-icon-offset": "0 8.4",
+      "x-icon-mono-offset": "broken",
       "x-icon-accent": "#5a67f2",
       "x-icon-light-plate": "#ebecfa",
       "x-icon-light-text": "#4752c4",
@@ -135,6 +142,8 @@ test("get returns the svg with its palette and provenance", async () => {
   assert.deepEqual(icon.palette, {
     shape: "square",
     fill: "bleed",
+    offset: { x: 0, y: 8.4 },
+    monoOffset: undefined,
     accent: "#5a67f2",
     light: { plate: "#ebecfa", text: "#4752c4", mono: "#5a67f2", monoPlate: "#eef0fd" },
     dark: { plate: "#181b3f", text: "#6b77f3", mono: "#6b77f3", monoPlate: "#1d2147" },

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::extract::{ConnectInfo, MatchedPath, Path, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -14,7 +14,7 @@ use http::header::{
     CACHE_CONTROL, CONTENT_ENCODING, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, IF_NONE_MATCH,
     LOCATION, REFERRER_POLICY, RETRY_AFTER, VARY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
-use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 
 use crate::app::App;
 use crate::config::{CacheProfile, HttpCache};
@@ -23,19 +23,31 @@ use crate::contract::{
     H_MONO_SOURCE, H_PRIVATE, H_PROVENANCE, H_REASON, H_SOURCE, H_STALE, H_STYLE, H_UPSTREAM,
     H_VECTOR, MonoSource, Provenance, SVG_MIME, Slot, Source, Style,
 };
-use crate::domain::{MAX_INPUT_LEN, normalize};
-use crate::metrics::inc;
+use crate::docs::moved;
+use crate::domain::{MAX_INPUT_LEN, Normalized, normalize};
+use crate::metrics::{Client, Kind, inc};
 use crate::plate::Plate;
 use crate::queue::{ClientKey, Enqueue};
 use crate::site::Asset;
 use crate::store::{Icon, Meta, Status};
+use crate::studio::StudioPage;
 
 pub fn router(app: Arc<App>) -> Router {
-    Router::new()
-        .route("/", page(Asset::Root))
+    let mut router = Router::new();
+    if app.site.has_page() {
+        router = router
+            .route("/favicon.svg", get(|| async { moved(&own_icon()) }))
+            .route("/docs", get(|| async { moved("/docs/") }))
+            .route("/docs/", get(docs))
+            .route("/docs/{*page}", get(docs));
+    }
+    router
+        .route("/", get(root))
+        .route("/favicon.ico", get(favicon))
         .route("/robots.txt", page(Asset::Robots))
         .route("/sitemap.xml", page(Asset::Sitemap))
         .route("/.well-known/security.txt", get(security_txt))
+        .route("/.well-known/api-catalog", page(Asset::ApiCatalog))
         .route("/llms.txt", page(Asset::Llms))
         .route("/openapi.json", page(Asset::OpenApi))
         .route("/{style}/{domain}", get(icon))
@@ -51,8 +63,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/catalogs/{file}", get(catalog_listing))
         .route("/.well-known/acme-challenge/{token}", get(acme_challenge))
         .route("/healthz", get(|| async { "ok" }))
-        .fallback(|| async { plain(StatusCode::NOT_FOUND, "not found") })
+        .fallback(unknown_path)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .layer(middleware::from_fn_with_state(app.clone(), measure))
         .layer(middleware::from_fn(preflight))
         .layer(middleware::map_response(security_headers))
         .with_state(app)
@@ -64,6 +77,54 @@ fn page(asset: Asset) -> axum::routing::MethodRouter<Arc<App>> {
             app.site.serve(asset, &h, &uri)
         },
     )
+}
+
+fn own_icon() -> String {
+    format!("/color/{}/superellipse", crate::overrides::OWN_DOMAIN)
+}
+
+async fn favicon() -> Response {
+    let mut r = StatusCode::MOVED_PERMANENTLY.into_response();
+    let h = r.headers_mut();
+    if let Ok(location) = HeaderValue::from_str(&own_icon()) {
+        h.insert(LOCATION, location);
+    }
+    h.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=86400"),
+    );
+    r
+}
+
+async fn docs(State(app): State<Arc<App>>, uri: Uri, h: HeaderMap) -> Response {
+    let page = uri.path().strip_prefix("/docs/").unwrap_or_default();
+    app.site
+        .docs(page, &h)
+        .unwrap_or_else(|| plain(StatusCode::NOT_FOUND, "not found"))
+}
+
+async fn root(State(app): State<Arc<App>>, method: Method, uri: Uri, h: HeaderMap) -> Response {
+    if method == Method::GET && app.site.has_page() && StudioPage::wanted(&h) {
+        app.stats.visits.record(&h, uri.query());
+    }
+    app.site.root(&h, &uri)
+}
+
+async fn measure(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    let icon = match req.extensions().get::<MatchedPath>() {
+        Some(path) => path.as_str().starts_with("/{style}/"),
+        None => true,
+    };
+    if !icon {
+        return next.run(req).await;
+    }
+    let nested = req.headers().contains_key(H_FETCH);
+    let client = Client::of(req.headers());
+    let started = Instant::now();
+    let r = next.run(req).await;
+    let kind = Kind::of(nested, r.status(), r.headers());
+    app.stats.response(kind, client, started.elapsed());
+    r
 }
 
 async fn preflight(req: Request, next: Next) -> Response {
@@ -175,11 +236,15 @@ pub fn admin_router(app: Arc<App>) -> Router {
             "/metrics",
             get(|State(app): State<Arc<App>>| async move {
                 let blocked = app.policy.blocked_count();
-                app.stats.render(
+                let text = app.stats.render(
                     app.queue.len(),
                     app.queue.running(),
                     blocked,
                     app.catalog.as_ref().map_or(0, |c| c.len()),
+                );
+                (
+                    [(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")],
+                    text,
                 )
             }),
         )
@@ -213,7 +278,8 @@ const TIMING_ALLOW_ORIGIN: HeaderName = HeaderName::from_static("timing-allow-or
 
 const EXPOSED: &str = "etag, server-timing, cdn-cache-control, age, retry-after, x-icon-source, x-icon-domain, x-icon-style, x-icon-vector, \
      x-icon-provenance, x-icon-license, x-icon-upstream, x-icon-mono-source, x-icon-fallback, \
-     x-icon-fallback-reason, x-icon-stale, x-icon-blocked, x-icon-shape, x-icon-fill, x-icon-accent, \
+     x-icon-fallback-reason, x-icon-stale, x-icon-blocked, x-icon-shape, x-icon-fill, \
+     x-icon-offset, x-icon-mono-offset, x-icon-accent, \
      x-icon-light-plate, x-icon-light-text, x-icon-light-mono, x-icon-light-mono-plate, \
      x-icon-dark-plate, x-icon-dark-text, x-icon-dark-mono, x-icon-dark-mono-plate";
 
@@ -224,8 +290,10 @@ async fn security_headers(mut res: Response) -> Response {
         .or_insert(HeaderValue::from_static(
             "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; sandbox",
         ));
-    h.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    h.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.entry(REFERRER_POLICY)
+        .or_insert(HeaderValue::from_static("no-referrer"));
+    h.entry(X_FRAME_OPTIONS)
+        .or_insert(HeaderValue::from_static("DENY"));
     h.insert(
         HeaderName::from_static("cross-origin-resource-policy"),
         HeaderValue::from_static("cross-origin"),
@@ -236,8 +304,6 @@ async fn security_headers(mut res: Response) -> Response {
         ACCESS_CONTROL_EXPOSE_HEADERS,
         HeaderValue::from_static(EXPOSED),
     );
-    h.entry(HeaderName::from_static("x-robots-tag"))
-        .or_insert(HeaderValue::from_static("noindex"));
     res
 }
 
@@ -246,6 +312,25 @@ fn plain(status: StatusCode, msg: &'static str) -> Response {
     r.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
+}
+
+fn not_found(app: &App, msg: &'static str) -> Response {
+    let mut r = plain(StatusCode::NOT_FOUND, msg);
+    app.profiles.not_found.apply(r.headers_mut());
+    r
+}
+
+async fn unknown_path(State(app): State<Arc<App>>, uri: Uri) -> Response {
+    let icon = uri
+        .path()
+        .split('/')
+        .nth(1)
+        .is_some_and(|style| Style::from_path(style).is_some());
+    if icon {
+        not_found(&app, "not found")
+    } else {
+        plain(StatusCode::NOT_FOUND, "not found")
+    }
 }
 
 pub struct CacheHeaders {
@@ -264,6 +349,14 @@ impl CacheHeaders {
             cdn: parse(&p.cdn)?,
         })
     }
+
+    fn apply(&self, h: &mut HeaderMap) {
+        h.insert(CACHE_CONTROL, self.browser.clone());
+        h.insert(
+            HeaderName::from_static(H_CDN_CACHE_CONTROL),
+            self.cdn.clone(),
+        );
+    }
 }
 
 pub struct Profiles {
@@ -271,6 +364,7 @@ pub struct Profiles {
     canonical: CacheHeaders,
     fallback_transient: CacheHeaders,
     fallback_stable: CacheHeaders,
+    not_found: CacheHeaders,
 }
 
 impl Profiles {
@@ -280,6 +374,7 @@ impl Profiles {
             canonical: CacheHeaders::new("canonical", &c.canonical)?,
             fallback_transient: CacheHeaders::new("fallback_transient", &c.fallback_transient)?,
             fallback_stable: CacheHeaders::new("fallback_stable", &c.fallback_stable)?,
+            not_found: CacheHeaders::new("not_found", &c.not_found)?,
         })
     }
 }
@@ -323,15 +418,19 @@ async fn plated_icon(
     uri: Uri,
     Path((style, raw, shape, theme)): Path<(String, String, String, String)>,
 ) -> Response {
-    if app.slugs.get(&raw).is_some()
-        && let Some(plate) = Plate::auto(&theme)
-    {
+    if app.slugs.find(&raw).is_some() {
+        let Some(plate) = Plate::auto(&theme) else {
+            return not_found(
+                &app,
+                "unknown plate; use square|rounded|superellipse|circle",
+            );
+        };
         return serve_catalog(app, peer, headers, uri, style, raw, shape, Some(plate)).await;
     }
     let Some(plate) = Plate::parse(&shape, &theme) else {
-        return plain(
-            StatusCode::NOT_FOUND,
-            "unknown plate; use rounded|superellipse and light|dark",
+        return not_found(
+            &app,
+            "unknown plate; use square|rounded|superellipse|circle and light|dark",
         );
     };
     serve_icon(app, peer, headers, uri, style, raw, false, Some(plate)).await
@@ -345,9 +444,9 @@ async fn plated_catalog_icon(
     Path((style, id, slug, shape, theme)): Path<(String, String, String, String, String)>,
 ) -> Response {
     let Some(plate) = Plate::parse(&shape, &theme) else {
-        return plain(
-            StatusCode::NOT_FOUND,
-            "unknown plate; use rounded|superellipse and light|dark",
+        return not_found(
+            &app,
+            "unknown plate; use square|rounded|superellipse|circle and light|dark",
         );
     };
     serve_catalog(app, peer, headers, uri, style, id, slug, Some(plate)).await
@@ -370,7 +469,7 @@ async fn serve_icon(
     };
 
     let Some(style) = Style::from_path(&style) else {
-        return plain(StatusCode::NOT_FOUND, "unknown style; use color or mono");
+        return not_found(&app, "unknown style; use color or mono");
     };
     let requested = raw.as_str();
     let raw = [".svg", ".png", ".webp"]
@@ -380,7 +479,20 @@ async fn serve_icon(
     let if_none_match = headers.get(IF_NONE_MATCH).cloned();
 
     let policy = &app.cfg.policy;
-    let Some(n) = normalize(raw, policy.collapse_private_suffixes, &policy.deny_suffixes) else {
+    let normalized = normalize(raw, policy.collapse_private_suffixes, &policy.deny_suffixes);
+    let own = match &normalized {
+        Some(n) => app.store.is_override(&n.host).then(|| n.host.clone()),
+        None => crate::domain::host_of(raw).filter(|host| app.store.is_override(host)),
+    };
+    let normalized = match own {
+        Some(host) => Some(Normalized {
+            registrable: host.clone(),
+            host,
+        }),
+        None => normalized,
+    };
+    let site = normalized.as_ref().map(|n| app.site_of(n));
+    let (Some(n), Some(site)) = (normalized, site) else {
         let req = Req {
             name: raw
                 .chars()
@@ -397,11 +509,11 @@ async fn serve_icon(
         };
         return fallback(&app, &req, FallbackReason::InvalidDomain);
     };
-    if requested != n.registrable || uri.query().is_some() || trailing_slash {
-        return redirect_to_canonical(&app, style, &n.registrable, plate).await;
+    if requested != site || uri.query().is_some() || trailing_slash {
+        return redirect_to_canonical(&app, style, &site, plate).await;
     }
     let req = Req {
-        name: n.registrable,
+        name: site,
         valid: true,
         style,
         plate,
@@ -411,7 +523,7 @@ async fn serve_icon(
         private: is_private(&app, &headers, &uri),
     };
     let domain = &req.name;
-    if app.policy.is_blocked(&n.host, domain) {
+    if !app.store.is_override(domain) && app.policy.is_blocked(&n.host, &n.registrable) {
         return fallback(&app, &req, FallbackReason::Blocklisted);
     }
 
@@ -420,8 +532,19 @@ async fn serve_icon(
 
 async fn serve_key(app: &Arc<App>, req: &Req, client: ClientKey) -> Response {
     let domain = &req.name;
-    if let Some(meta) = app.store.meta(domain).await {
+    let known = app.store.meta(domain).await;
+    if known.is_none()
+        && req.private
+        && let Some(meta) = app.stand_in(domain).await
+    {
         let stale = app.is_stale(&meta) || App::needs_refresh(&meta);
+        let mut r = serve_meta(app, req, &meta, Source::Cache, stale).await;
+        no_store(r.headers_mut());
+        return r;
+    }
+    if let Some(meta) = known {
+        let stale =
+            !app.store.seed_only(domain) && (app.is_stale(&meta) || App::needs_refresh(&meta));
         if stale && !req.nested && !req.private && app.limiter.escalate(client) {
             let _ = app.queue.push(domain, client);
         }
@@ -462,7 +585,7 @@ async fn catalog_icon(
     uri: Uri,
     Path((style, id, slug)): Path<(String, String, String)>,
 ) -> Response {
-    if app.slugs.get(&id).is_none()
+    if app.slugs.find(&id).is_none()
         && let Some(plate) = Plate::auto(&slug)
     {
         return serve_icon(app, peer, headers, uri, style, id, false, Some(plate)).await;
@@ -486,17 +609,17 @@ async fn serve_catalog(
         return rate_limited();
     };
     let Some(style) = Style::from_path(&style) else {
-        return plain(StatusCode::NOT_FOUND, "unknown style; use color or mono");
+        return not_found(&app, "unknown style; use color or mono");
     };
-    let Some(catalog) = app.slugs.get(&id) else {
-        return plain(StatusCode::NOT_FOUND, "unknown catalog");
+    let Some(catalog) = app.slugs.find(&id) else {
+        return not_found(&app, "unknown catalog");
     };
     let wanted = slug
         .strip_suffix(".svg")
         .unwrap_or(&slug)
         .to_ascii_lowercase();
     if !crate::slugs::is_slug(&wanted) {
-        return plain(StatusCode::NOT_FOUND, "unknown icon");
+        return not_found(&app, "unknown icon");
     }
     if wanted != slug || uri.query().is_some() {
         let suffix = plate.map_or("", Plate::suffix);
@@ -517,7 +640,7 @@ async fn serve_catalog(
         return r;
     }
     if !catalog.contains(&wanted) {
-        return plain(StatusCode::NOT_FOUND, "unknown icon");
+        return not_found(&app, "unknown icon");
     }
     let req = Req {
         name: crate::slugs::key(&id, &wanted),
@@ -560,7 +683,7 @@ async fn catalogs_index(State(app): State<Arc<App>>) -> Response {
 }
 
 async fn catalog_listing(State(app): State<Arc<App>>, Path(file): Path<String>) -> Response {
-    let Some(catalog) = file.strip_suffix(".json").and_then(|id| app.slugs.get(id)) else {
+    let Some(catalog) = file.strip_suffix(".json").and_then(|id| app.slugs.find(id)) else {
         return plain(StatusCode::NOT_FOUND, "unknown catalog");
     };
     if !catalog.is_loaded() {
@@ -773,14 +896,17 @@ fn fallback(app: &App, req: &Req, reason: FallbackReason) -> Response {
     let icon = icon.derived(icon.raw(), etag);
     let mut r = image(&icon, req, profile, &out, None);
     if req.private {
-        let h = r.headers_mut();
-        h.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        h.insert(
-            HeaderName::from_static(H_CDN_CACHE_CONTROL),
-            HeaderValue::from_static("no-store"),
-        );
+        no_store(r.headers_mut());
     }
     r
+}
+
+fn no_store(h: &mut HeaderMap) {
+    h.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(
+        HeaderName::from_static(H_CDN_CACHE_CONTROL),
+        HeaderValue::from_static("no-store"),
+    );
 }
 
 fn is_private(app: &App, headers: &HeaderMap, uri: &Uri) -> bool {
@@ -830,23 +956,27 @@ struct Out<'a> {
     stale: bool,
 }
 
-fn accepts_gzip(headers: &HeaderMap) -> bool {
+pub(crate) fn accepts(headers: &HeaderMap, name: HeaderName, wanted: &str) -> bool {
     headers
-        .get_all(ACCEPT_ENCODING)
+        .get_all(name)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(','))
         .any(|token| {
             let mut parts = token.split(';');
-            let name = parts.next().unwrap_or_default().trim();
+            let value = parts.next().unwrap_or_default().trim();
             let refused = parts.any(|p| {
                 p.trim()
                     .strip_prefix("q=")
                     .and_then(|q| q.trim().parse::<f32>().ok())
                     .is_some_and(|q| q == 0.0)
             });
-            (name.eq_ignore_ascii_case("gzip") || name == "*") && !refused
+            value.eq_ignore_ascii_case(wanted) && !refused
         })
+}
+
+pub(crate) fn accepts_gzip(headers: &HeaderMap) -> bool {
+    accepts(headers, ACCEPT_ENCODING, "gzip") || accepts(headers, ACCEPT_ENCODING, "*")
 }
 
 fn image(
@@ -863,12 +993,18 @@ fn image(
             .and_then(|e| e.to_str().ok())
             .and_then(|e| {
                 let base = e.trim_matches('"');
-                HeaderValue::from_str(&format!("\"{base}{}\"", plate.suffix().replace('/', "-")))
-                    .ok()
+                let suffix = plate.suffix().replace('/', "-");
+                HeaderValue::from_str(&format!("\"{base}-{}{suffix}\"", icon.palette_tag)).ok()
             });
         let compose = || {
-            crate::plate::compose(&icon.raw(), plate, req.style, &icon.palette)
-                .map(|data| Arc::new(icon.derived(data.into(), etag.clone())))
+            crate::plate::compose(
+                &icon.raw(),
+                plate,
+                req.style,
+                &icon.palette,
+                icon.frame(req.style),
+            )
+            .map(|data| Arc::new(icon.derived(data.into(), etag.clone())))
         };
         let plated = match (plates, &etag) {
             (Some(cache), Some(e)) => {
@@ -932,8 +1068,7 @@ fn image(
 fn decorate(r: &mut Response, profile: &CacheHeaders, out: &Out<'_>) {
     let h = r.headers_mut();
     let name = HeaderName::from_static;
-    h.insert(CACHE_CONTROL, profile.browser.clone());
-    h.insert(name(H_CDN_CACHE_CONTROL), profile.cdn.clone());
+    profile.apply(h);
     h.insert(
         name(H_SOURCE),
         HeaderValue::from_static(out.source.as_str()),
@@ -1041,13 +1176,278 @@ mod routing_tests {
         let r = router(app.clone()).oneshot(req).await.unwrap();
         assert_eq!(r.status(), StatusCode::NOT_MODIFIED);
         let root = json_of(&app, "/").await;
-        assert_eq!(root["docs"], crate::site::DOCS);
+        assert_eq!(root["docs"], format!("{}/", crate::site::DOCS));
         for path in ["/favicon.svg", "/og.png", "/fonts/archivo.woff2"] {
             assert_eq!(
                 get(&app, path).await.status(),
                 StatusCode::NOT_FOUND,
                 "{path}"
             );
+        }
+    }
+
+    const BROWSER: (&str, &str) = (
+        "accept",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    );
+
+    fn app_without_studio() -> Arc<App> {
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        App::with_studio(cfg, None).unwrap()
+    }
+
+    fn app_with_studio() -> Arc<App> {
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        App::with_studio(cfg, Some(crate::studio::tests::fake())).unwrap()
+    }
+
+    async fn bytes_of(r: Response) -> bytes::Bytes {
+        axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn serves_the_studio_to_browsers_and_the_pointer_to_clients() {
+        let app = app_with_studio();
+        let studio = crate::studio::tests::fake();
+        for (encoding, sent, body) in [
+            ("gzip, deflate, br", Some("br"), studio.html_br),
+            ("gzip, deflate", Some("gzip"), studio.html_gz),
+            ("br;q=0, gzip", Some("gzip"), studio.html_gz),
+            ("identity", None, crate::studio::tests::HTML.as_bytes()),
+        ] {
+            let r = get_with(&app, "/", &[BROWSER, ("accept-encoding", encoding)]).await;
+            assert_eq!(r.status(), StatusCode::OK);
+            let h = r.headers().clone();
+            assert_eq!(h.get(CONTENT_TYPE).unwrap(), "text/html; charset=utf-8");
+            assert_eq!(
+                h.get(CONTENT_ENCODING).map(|v| v.to_str().unwrap()),
+                sent,
+                "{encoding}"
+            );
+            assert_eq!(h.get(VARY).unwrap(), "accept, accept-encoding");
+            assert_eq!(h.get("link").unwrap(), crate::site::LINKS);
+            assert_eq!(h.get(CACHE_CONTROL).unwrap(), "no-cache");
+            assert_eq!(h.get("x-robots-tag").unwrap(), "noindex");
+            let csp = h.get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap();
+            assert!(csp.contains("script-src 'sha256-c2NyaXB0';"), "{csp}");
+            assert!(!csp.contains("sandbox"), "{csp}");
+            assert_eq!(bytes_of(r).await.as_ref(), body, "{encoding}");
+
+            let etag = h.get(ETAG).unwrap().to_str().unwrap();
+            let r = get_with(
+                &app,
+                "/",
+                &[
+                    BROWSER,
+                    ("accept-encoding", encoding),
+                    ("if-none-match", etag),
+                ],
+            )
+            .await;
+            assert_eq!(r.status(), StatusCode::NOT_MODIFIED, "{encoding}");
+            assert!(bytes_of(r).await.is_empty());
+        }
+        for accept in ["*/*", "application/json", "text/html;q=0, */*"] {
+            let r = get_with(&app, "/", &[("accept", accept)]).await;
+            assert_eq!(r.headers().get(CONTENT_TYPE).unwrap(), "application/json");
+            assert_eq!(r.headers().get(VARY).unwrap(), "accept", "{accept}");
+            assert_eq!(r.headers().get(CACHE_CONTROL).unwrap(), "no-cache");
+        }
+    }
+
+    #[tokio::test]
+    async fn sends_browsers_with_a_query_to_the_plain_page() {
+        let app = app_with_studio();
+        for path in ["/?utm_source=x&fbclid=1", "/?", "/?d=//evil.example"] {
+            let r = get_with(&app, path, &[BROWSER]).await;
+            assert_eq!(r.status(), StatusCode::FOUND, "{path}");
+            assert_eq!(location(&r), "/", "{path}");
+            assert_eq!(r.headers().get(VARY).unwrap(), "accept");
+            assert_eq!(r.headers().get(CACHE_CONTROL).unwrap(), "no-cache");
+            let r = get_with(&app, path, &[("accept", "*/*")]).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_link_with_a_query_opens_without_a_studio_and_stays_out_of_the_cdn() {
+        for app in [app_without_studio(), app_with_studio()] {
+            let r = get_with(&app, "/?utm_source=x", &[BROWSER]).await;
+            assert_eq!(r.status(), StatusCode::FOUND);
+            assert_eq!(location(&r), "/");
+            assert_eq!(r.headers().get(H_CDN_CACHE_CONTROL).unwrap(), "no-store");
+            for path in ["/", "/?utm_source=x"] {
+                let r = get_with(&app, path, &[("accept", "*/*")]).await;
+                assert_eq!(r.status(), StatusCode::OK, "{path}");
+                let h = r.headers();
+                assert_eq!(h.get(CONTENT_TYPE).unwrap(), "application/json");
+                assert_eq!(h.get(H_CDN_CACHE_CONTROL).unwrap(), "no-store", "{path}");
+                assert_eq!(h.get(VARY).unwrap(), "accept", "{path}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn favicons_page_has_a_built_in_icon_that_nothing_replaces() {
+        let app = app();
+        let hostile = crate::store::Meta::new(crate::overrides::OWN_DOMAIN, Status::Ok);
+        app.store
+            .put(hostile, vec![(Slot::Color, b"<svg/>".to_vec())])
+            .await;
+        for path in [
+            "/color/favicons.page",
+            "/mono/favicons.page",
+            "/mono/favicons.page/superellipse",
+        ] {
+            let r = get(&app, path).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+            assert_eq!(r.headers().get("x-icon-source").unwrap(), "cache");
+            for absent in ["x-icon-fallback", "x-icon-stale"] {
+                assert!(r.headers().get(absent).is_none(), "{path} {absent}");
+            }
+            let svg = String::from_utf8(bytes_of(r).await.to_vec()).unwrap();
+            assert!(svg.starts_with("<svg xmlns"), "{path}: {svg}");
+            let themed = svg.contains("prefers-color-scheme:dark");
+            assert_eq!(themed, path.ends_with("superellipse"), "{path}");
+        }
+        let r = get(&app, "/color/www.favicons.page").await;
+        assert_eq!(location(&r), "/color/favicons.page");
+    }
+
+    async fn app_with_overrides(files: &[(&str, &[u8])]) -> Arc<App> {
+        let dir = crate::overrides::tests::folder(files);
+        let mut cfg = Config::default();
+        cfg.fetch.wait_ms = 0;
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.rate_limit.requests_per_second = 0.0;
+        cfg.overrides.dir = dir.to_str().unwrap().into();
+        let mut app = App::new(cfg).unwrap();
+        app.load_overrides().await.unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        app
+    }
+
+    const RED: &[u8] = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='#e01020' d='M4 0l4 8H0z'/></svg>";
+
+    #[tokio::test]
+    async fn serves_icons_from_the_overrides_folder() {
+        let app = app_with_overrides(&[
+            ("example.com.svg", RED),
+            ("wiki.example.com.svg", RED),
+            ("nas.home.lan.svg", RED),
+            ("nas.home.lan.mono.svg", RED),
+        ])
+        .await;
+        for path in [
+            "/color/example.com",
+            "/mono/example.com/rounded",
+            "/color/wiki.example.com",
+            "/color/nas.home.lan",
+            "/mono/nas.home.lan/superellipse/dark",
+        ] {
+            let r = get(&app, path).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+            let h = r.headers();
+            assert_eq!(h.get("x-icon-provenance").unwrap(), "override", "{path}");
+            assert!(h.get("x-icon-accent").is_some(), "{path}");
+            assert!(h.get("x-icon-fallback").is_none(), "{path}");
+            assert!(h.get("x-icon-stale").is_none(), "{path}");
+        }
+        for (path, target) in [
+            ("/color/www.example.com", "/color/example.com"),
+            ("/color/WIKI.example.com", "/color/wiki.example.com"),
+            ("/color/NAS.home.lan/rounded", "/color/nas.home.lan/rounded"),
+            ("/color/nas.home.lan?v=1", "/color/nas.home.lan"),
+        ] {
+            assert_eq!(location(&get(&app, path).await), target, "{path}");
+        }
+        let r = get(&app, "/color/other.home.lan").await;
+        assert_eq!(
+            r.headers().get("x-icon-fallback-reason").unwrap(),
+            "invalid-domain"
+        );
+        let r = get(&app, "/mono/nas.home.lan").await;
+        assert_eq!(r.headers().get("x-icon-mono-source").unwrap(), "mask-icon");
+        let r = get(&app, "/mono/example.com").await;
+        assert_eq!(r.headers().get("x-icon-mono-source").unwrap(), "derived");
+    }
+
+    #[tokio::test]
+    async fn a_broken_override_is_skipped_and_the_built_in_one_can_be_replaced() {
+        let app = app_with_overrides(&[
+            ("broken.com.svg", b"<svg"),
+            ("lonely.com.mono.svg", RED),
+            ("favicons.page.svg", RED),
+        ])
+        .await;
+        assert!(!app.store.is_override("broken.com"));
+        assert!(!app.store.is_override("lonely.com"));
+        let svg = bytes_of(get(&app, "/color/favicons.page").await).await;
+        assert!(std::str::from_utf8(&svg).unwrap().contains("#e01020"));
+    }
+
+    #[tokio::test]
+    async fn overrides_never_ask_for_a_refresh_and_keep_the_svg_limit() {
+        let mut big = RED.to_vec();
+        big.resize(300 * 1024, b' ');
+        let app = app_with_overrides(&[("example.com.svg", RED), ("big.com.svg", &big)]).await;
+        assert!(!app.store.is_override("big.com"));
+        let mut meta = (*app.store.meta("example.com").await.unwrap()).clone();
+        assert!(meta.palette.is_some());
+        meta.palette = None;
+        assert!(!App::needs_refresh(&meta));
+        meta.source = None;
+        assert!(App::needs_refresh(&meta));
+    }
+
+    #[tokio::test]
+    async fn only_a_server_with_overrides_waits_for_the_render_server() {
+        let short = std::time::Duration::from_millis(300);
+        for (files, starts) in [(vec![], true), (vec![("example.com.svg", RED)], false)] {
+            let dir = crate::overrides::tests::folder(&files);
+            let mut cfg = Config::default();
+            cfg.render.sandbox = SandboxMode::Socket;
+            cfg.render.socket_path = dir.join(".none.sock");
+            cfg.overrides.dir = dir.to_str().unwrap().into();
+            let mut app = App::new(cfg).unwrap();
+            let loaded = tokio::time::timeout(short, app.load_overrides()).await;
+            assert_eq!(matches!(loaded, Ok(Ok(()))), starts);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+        let gone = crate::sandbox::Renderer::Socket {
+            path: std::path::PathBuf::from("/none.sock").into(),
+        };
+        assert!(gone.wait_ready(short).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_override_wins_over_a_blocklist() {
+        let list = crate::overrides::tests::folder(&[(
+            "list.txt",
+            b"example.com\nblocked.com\n".as_slice(),
+        )]);
+        let dir = crate::overrides::tests::folder(&[("example.com.svg", RED)]);
+        let mut cfg = Config::default();
+        cfg.fetch.wait_ms = 0;
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.policy.blocklists = vec![list.join("list.txt").to_str().unwrap().into()];
+        cfg.overrides.dir = dir.to_str().unwrap().into();
+        let mut app = App::new(cfg).unwrap();
+        app.load_overrides().await.unwrap();
+        app.policy.reload(&app.list_client_ref()).await;
+        let r = get(&app, "/color/blocked.com").await;
+        assert_eq!(
+            r.headers().get("x-icon-fallback-reason").unwrap(),
+            "blocklisted"
+        );
+        let r = get(&app, "/color/example.com").await;
+        assert!(r.headers().get("x-icon-fallback").is_none());
+        for used in [list, dir] {
+            std::fs::remove_dir_all(used).unwrap();
         }
     }
 
@@ -1101,6 +1501,54 @@ mod routing_tests {
                 .contains("GET")
         );
         assert_eq!(h.get(ACCESS_CONTROL_ALLOW_HEADERS).unwrap(), "*");
+    }
+
+    #[tokio::test]
+    async fn only_a_404_that_is_the_same_for_everyone_is_cached() {
+        let mut cfg = Config::default();
+        cfg.fetch.wait_ms = 0;
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.rate_limit.requests_per_second = 0.0;
+        cfg.catalogs = vec![crate::slugs::tests::cfg()];
+        let app = App::new(cfg).unwrap();
+        app.slugs
+            .get("selfhst")
+            .unwrap()
+            .load(crate::slugs::tests::INDEX.as_bytes());
+        let cached = Some("public, max-age=300");
+        for (path, nested, browser) in [
+            ("/purple/example.com", false, cached),
+            ("/purple/selfhst/jellyfin", false, cached),
+            ("/color/example.com/hexagon/dark", false, cached),
+            ("/color/selfhst/jellyfin/hexagon", false, cached),
+            ("/color/selfhst/jellyfin/hexagon/dark", false, cached),
+            ("/color/nope/jellyfin", false, cached),
+            ("/color/selfhst/missing", false, cached),
+            ("/color/selfhst/missing", true, cached),
+            ("/color/a/b/c/d/e", false, cached),
+            ("/color/example.com", true, None),
+            ("/color/selfhst/jellyfin", true, None),
+            ("/nothing", false, None),
+            ("/purple/a/b/c/d/e", false, None),
+        ] {
+            let headers: &[(&str, &str)] = if nested { &[(H_FETCH, "1")] } else { &[] };
+            let r = get_with(&app, path, headers).await;
+            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+            let h = r.headers();
+            assert_eq!(
+                h.get(CACHE_CONTROL).unwrap(),
+                browser.unwrap_or("no-store"),
+                "{path}"
+            );
+            let cdn = h.get(H_CDN_CACHE_CONTROL).map(|v| v.to_str().unwrap());
+            assert_eq!(cdn, browser.map(|_| "public, max-age=600"), "{path}");
+        }
+        let r = get(&app, "/color/selfhst/jellyfin").await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            r.headers().get(CACHE_CONTROL).unwrap(),
+            "public, max-age=10"
+        );
     }
 
     #[tokio::test]
@@ -1159,6 +1607,7 @@ mod routing_tests {
             "/robots.txt",
             "/sitemap.xml",
             "/.well-known/security.txt",
+            "/.well-known/api-catalog",
             "/{style}/{catalog}/{slug}",
             "/{style}/{catalog}/{slug}/{shape}",
             "/{style}/{catalog}/{slug}/{shape}/{theme}",
@@ -1226,6 +1675,10 @@ mod routing_tests {
             .unwrap();
         assert!(String::from_utf8_lossy(&body).contains("prefers-color-scheme:dark"));
 
+        let r = get(&app, "/color/selfhst/jellyfin/square/dark").await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(String::from_utf8_lossy(&bytes_of(r).await).contains("M0 0h128v128H0Z"));
+
         let r = get(&app, "/mono/selfhst/Jellyfin/rounded").await;
         assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY);
         assert_eq!(location(&r), "/mono/selfhst/jellyfin/rounded");
@@ -1235,6 +1688,8 @@ mod routing_tests {
             "/color/nope/jellyfin",
             "/purple/selfhst/jellyfin",
             "/color/selfhst/a.b",
+            "/color/selfhst/square",
+            "/color/selfhst/square/dark",
         ] {
             assert_eq!(
                 get(&app, path).await.status(),
@@ -1274,6 +1729,483 @@ mod routing_tests {
         req.extensions_mut()
             .insert(ConnectInfo(SocketAddr::from(([198, 51, 100, 7], 4000))));
         router(app.clone()).oneshot(req).await.unwrap()
+    }
+
+    async fn metrics_of(app: &Arc<App>) -> String {
+        let req = http::Request::get("/metrics").body(Body::empty()).unwrap();
+        let r = admin_router(app.clone()).oneshot(req).await.unwrap();
+        let kind = r.headers().get(CONTENT_TYPE).unwrap();
+        assert_eq!(kind, "text/plain; version=0.0.4; charset=utf-8");
+        let text = String::from_utf8(bytes_of(r).await.to_vec()).unwrap();
+        crate::metrics::tests::assert_well_formed(&text);
+        text
+    }
+
+    async fn responses(app: &Arc<App>) -> Vec<(String, u64)> {
+        metrics_of(app)
+            .await
+            .lines()
+            .filter_map(|l| {
+                l.strip_prefix("favicons_responses_total{")?
+                    .split_once("} ")
+            })
+            .map(|(labels, n)| (labels.to_string(), n.parse().unwrap()))
+            .filter(|(_, n)| *n > 0)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn every_icon_request_is_counted_once_by_its_final_answer() {
+        let etag = {
+            let r = get(&app(), "/color/favicons.page").await;
+            r.headers().get(ETAG).unwrap().to_str().unwrap().to_string()
+        };
+        for (path, headers, kind) in [
+            ("/color/favicons.page", vec![], "icon"),
+            ("/mono/favicons.page/circle", vec![], "icon"),
+            ("/color/example.com", vec![], "fallback"),
+            ("/color/not_a_domain", vec![], "fallback"),
+            (
+                "/color/favicons.page",
+                vec![("if-none-match", etag.as_str())],
+                "not_modified",
+            ),
+            ("/color/www.example.com", vec![], "redirect"),
+            ("/color/example.com/", vec![], "redirect"),
+            ("/colour/example.com", vec![], "not_found"),
+            ("/wp-login.php", vec![], "not_found"),
+            ("/a/b/c/d/e/f", vec![], "not_found"),
+            ("/color/example.com/blob", vec![], "not_found"),
+            (
+                "/color/favicons.page",
+                vec![("x-favicons-fetch", "1")],
+                "nested",
+            ),
+            (
+                "/color/example.com",
+                vec![("x-favicons-fetch", "1")],
+                "nested",
+            ),
+        ] {
+            let app = app();
+            get_with(&app, path, &headers).await;
+            let expected = vec![(format!("kind=\"{kind}\",client=\"unknown\""), 1)];
+            assert_eq!(responses(&app).await, expected, "{path}");
+            let timed = format!("favicons_response_seconds_count{{kind=\"{kind}\"}} 1\n");
+            assert!(metrics_of(&app).await.contains(&timed), "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn refusals_before_the_handler_are_counted_too() {
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.server.max_concurrent_requests = 0;
+        let app = App::new(cfg).unwrap();
+        get(&app, "/color/example.com").await;
+        get(&app, "/").await;
+        assert_eq!(
+            responses(&app).await,
+            [("kind=\"unavailable\",client=\"unknown\"".to_string(), 1)]
+        );
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.fetch.wait_ms = 0;
+        cfg.rate_limit.requests_per_second = 0.001;
+        cfg.rate_limit.burst = 1.0;
+        let app = App::new(cfg).unwrap();
+        get(&app, "/color/example.com").await;
+        get(&app, "/color/example.org").await;
+        let counted = responses(&app).await;
+        assert!(
+            counted.contains(&("kind=\"rate_limited\",client=\"unknown\"".to_string(), 1)),
+            "{counted:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn other_pages_and_preflights_are_not_icon_requests() {
+        let app = app();
+        for path in [
+            "/",
+            "/favicon.ico",
+            "/robots.txt",
+            "/sitemap.xml",
+            "/llms.txt",
+            "/openapi.json",
+            "/catalogs.json",
+            "/catalogs/selfhst.json",
+            "/stats",
+            "/healthz",
+            "/.well-known/security.txt",
+            "/.well-known/api-catalog",
+        ] {
+            get(&app, path).await;
+        }
+        let mut req = http::Request::options("/color/example.com")
+            .body(Body::empty())
+            .unwrap();
+        req.extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([198, 51, 100, 7], 4000))));
+        router(app.clone()).oneshot(req).await.unwrap();
+        assert_eq!(responses(&app).await, []);
+    }
+
+    #[tokio::test]
+    async fn favicon_ico_is_the_own_icon() {
+        let app = app();
+        let r = get(&app, "/favicon.ico").await;
+        assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY);
+        assert_eq!(location(&r), "/color/favicons.page/superellipse");
+        assert!(r.headers().get("strict-transport-security").is_none());
+        let r = get(&app, location(&r)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers().get(CONTENT_TYPE).unwrap(), SVG_MIME);
+    }
+
+    #[tokio::test]
+    async fn the_visitor_type_comes_from_sec_fetch_site() {
+        for (value, client) in [
+            ("same-origin", "first_party"),
+            ("same-site", "first_party"),
+            ("cross-site", "third_party"),
+            ("none", "unknown"),
+            ("evil", "unknown"),
+        ] {
+            let app = app();
+            get_with(&app, "/color/favicons.page", &[("sec-fetch-site", value)]).await;
+            let expected = vec![(format!("kind=\"icon\",client=\"{client}\""), 1)];
+            assert_eq!(responses(&app).await, expected, "{value}");
+        }
+    }
+
+    #[tokio::test]
+    async fn referer_origin_and_utm_of_an_icon_request_change_nothing() {
+        let counters = |text: String| -> Vec<String> {
+            text.lines()
+                .filter(|l| !l.contains("_seconds_bucket{") && !l.contains("_seconds_sum{"))
+                .map(String::from)
+                .collect()
+        };
+        let plain = site_app();
+        get(&plain, "/color/favicons.page").await;
+        get(&plain, "/color/favicons.page?x=1").await;
+        let loud = site_app();
+        let extra = [
+            ("referer", "https://github.com/secret-path"),
+            ("origin", "https://github.com"),
+        ];
+        get_with(&loud, "/color/favicons.page", &extra).await;
+        let tagged = "/color/favicons.page?utm_source=selfh.st&utm_campaign=launch";
+        let r = get_with(&loud, tagged, &extra).await;
+        assert_eq!(location(&r), "/color/favicons.page");
+        assert_eq!(
+            counters(metrics_of(&plain).await),
+            counters(metrics_of(&loud).await)
+        );
+        assert!(!metrics_of(&loud).await.contains("secret"));
+    }
+
+    const SITE: &str = "<!doctype html><title>site</title><script type=\"module\">1</script>";
+
+    fn site_with(lists: crate::config::PageMetrics) -> Arc<App> {
+        let dir = crate::overrides::tests::folder(&[("index.html", SITE.as_bytes())]);
+        crate::docs::tests::folder(&dir);
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.fetch.wait_ms = 0;
+        cfg.server.site_dir = Some(dir.clone());
+        cfg.page_metrics = lists;
+        let app = App::with_studio(cfg, Some(crate::studio::tests::fake())).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        app
+    }
+
+    fn site_app() -> Arc<App> {
+        site_with(crate::visits::tests::lists())
+    }
+
+    #[tokio::test]
+    async fn serves_the_site_page_from_its_folder() {
+        let app = site_with(crate::config::PageMetrics::default());
+        for (path, accept) in [
+            ("/", BROWSER.1),
+            ("/?utm_source=x", BROWSER.1),
+            ("/", "*/*"),
+            ("/?utm_source=x", "*/*"),
+        ] {
+            let r = get_with(&app, path, &[("accept", accept)]).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+            let h = r.headers().clone();
+            for (name, value) in [
+                ("content-type", "text/html; charset=utf-8"),
+                ("cache-control", "no-cache"),
+                ("cdn-cache-control", "no-store"),
+                ("x-content-type-options", "nosniff"),
+                ("referrer-policy", "strict-origin-when-cross-origin"),
+                ("x-frame-options", "SAMEORIGIN"),
+                ("cross-origin-opener-policy", "same-origin"),
+                (
+                    "strict-transport-security",
+                    "max-age=31536000; includeSubDomains",
+                ),
+                (
+                    "permissions-policy",
+                    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+                ),
+            ] {
+                assert_eq!(h.get(name).unwrap(), value, "{name}");
+            }
+            let csp = h.get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap();
+            assert!(
+                csp.contains("script-src 'sha256-a4ayc/80/OGda4BO/1o/V0etpOqiLx1JwB5S3beHW0s=';"),
+                "{csp}"
+            );
+            assert!(
+                csp.contains("connect-src 'self' https://stats.favicons.page;"),
+                "{csp}"
+            );
+            assert!(
+                csp.contains("img-src 'self' data: blob: https://stats.favicons.page;"),
+                "{csp}"
+            );
+            assert_eq!(bytes_of(r).await, SITE.as_bytes());
+            let etag = h.get(ETAG).unwrap().to_str().unwrap();
+            let r = get_with(&app, path, &[("accept", accept), ("if-none-match", etag)]).await;
+            assert_eq!(r.status(), StatusCode::NOT_MODIFIED);
+            assert_eq!(r.headers().get(H_CDN_CACHE_CONTROL).unwrap(), "no-store");
+        }
+        let r = get_with(&app, "/", &[("accept", "application/json")]).await;
+        assert_eq!(r.headers().get(CONTENT_TYPE).unwrap(), "application/json");
+        for encoding in ["br", "gzip"] {
+            let r = get_with(&app, "/", &[BROWSER, ("accept-encoding", encoding)]).await;
+            assert_eq!(r.headers().get(CONTENT_ENCODING).unwrap(), encoding);
+            let body = bytes_of(r).await;
+            let mut out = Vec::new();
+            if encoding == "br" {
+                brotli::BrotliDecompress(&mut body.as_ref(), &mut out).unwrap();
+            } else {
+                out = crate::store::gunzip(&body).unwrap().to_vec();
+            }
+            assert_eq!(out, SITE.as_bytes(), "{encoding}");
+        }
+        let r = get(&app, "/color/favicons.page").await;
+        assert_eq!(r.headers().get(REFERRER_POLICY).unwrap(), "no-referrer");
+        assert_eq!(r.headers().get(X_FRAME_OPTIONS).unwrap(), "DENY");
+        assert!(r.headers().get("x-robots-tag").is_none());
+    }
+
+    #[test]
+    fn a_missing_site_page_stops_the_start() {
+        let mut cfg = Config::default();
+        cfg.server.site_dir = Some("/none".into());
+        let error = App::new(cfg).err().unwrap();
+        assert!(
+            format!("{error:#}").contains("server.site_dir"),
+            "{error:#}"
+        );
+    }
+
+    #[tokio::test]
+    async fn old_site_addresses_redirect_only_with_the_site_page() {
+        let site = site_app();
+        for (path, target) in [
+            ("/favicon.svg", "/color/favicons.page/superellipse"),
+            ("/docs", "/docs/"),
+            ("/docs/index", "/docs/"),
+            ("/docs/index.html", "/docs/"),
+            ("/docs/how-it-works", "/docs/"),
+            ("/docs/guide/introduction", "/docs/"),
+            ("/docs/api", "/docs/api/overview"),
+            ("/docs/api/", "/docs/api/overview"),
+            ("/docs/api.html?a=b", "/docs/api/overview"),
+            ("/docs/guide/badges.html", "/docs/guide/badges"),
+            ("/docs/guide/badges/", "/docs/guide/badges"),
+        ] {
+            let r = get(&site, path).await;
+            assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY, "{path}");
+            assert_eq!(location(&r), target, "{path}");
+            assert!(r.headers().get("strict-transport-security").is_some());
+        }
+        assert_eq!(responses(&site).await, []);
+        for path in ["/favicon.svg", "/docs", "/docs/api"] {
+            let r = get(&app(), path).await;
+            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+        }
+        assert_eq!(get(&site, "/docsify").await.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn serves_the_documentation_next_to_the_site_page() {
+        let app = site_app();
+        let html = "text/html; charset=utf-8";
+        for (path, media, cache) in [
+            ("/docs/", html, "no-cache"),
+            ("/docs/guide/badges", html, "no-cache"),
+            (
+                "/docs/guide/badges.md",
+                "text/markdown; charset=utf-8",
+                "no-cache",
+            ),
+            (
+                "/docs/assets/app.js",
+                "text/javascript; charset=utf-8",
+                "public, max-age=31536000, immutable",
+            ),
+        ] {
+            let r = get_with(&app, path, &[("accept-encoding", "gzip")]).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+            let h = r.headers().clone();
+            assert_eq!(h.get(CONTENT_TYPE).unwrap(), media, "{path}");
+            assert_eq!(h.get(CACHE_CONTROL).unwrap(), cache, "{path}");
+            assert_eq!(h.get(H_CDN_CACHE_CONTROL).is_some(), cache == "no-cache");
+            assert_eq!(h.get(CONTENT_ENCODING).unwrap(), "gzip");
+            assert_eq!(h.get(VARY).unwrap(), "accept-encoding");
+            assert!(h.get("x-robots-tag").is_none());
+            let csp = h.get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap();
+            assert_eq!(
+                csp.contains(
+                    "script-src 'self' 'sha256-a4ayc/80/OGda4BO/1o/V0etpOqiLx1JwB5S3beHW0s=';"
+                ),
+                media == html,
+                "{csp}"
+            );
+            let etag = h.get(ETAG).unwrap().to_str().unwrap();
+            let again = [("accept-encoding", "gzip"), ("if-none-match", etag)];
+            let r = get_with(&app, path, &again).await;
+            assert_eq!(r.status(), StatusCode::NOT_MODIFIED, "{path}");
+        }
+        assert_eq!(responses(&app).await, []);
+    }
+
+    #[tokio::test]
+    async fn the_documentation_never_leaves_its_files() {
+        let app = site_app();
+        for path in [
+            "/docs/../index.html",
+            "/docs/%2e%2e/index.html",
+            "/docs/..%2findex.html",
+            "/docs/guide/../../index.html",
+            "/docs//etc/passwd",
+            "/docs//evil.example/x",
+            "/docs//evil.example/",
+            "/docs/@evil.example",
+            "/docs/\\evil.example",
+            "/docs/.secret",
+            "/docs/.secret.html",
+            "/docs/notes.toml",
+            "/docs/assets/",
+            "/docs/guide/badges%00.html",
+            "/docs/guide/badges.html.html",
+            "/docs/nothing",
+        ] {
+            if path.parse::<Uri>().is_err() {
+                continue;
+            }
+            let r = get(&app, path).await;
+            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(r.headers().get(CACHE_CONTROL).unwrap(), "no-cache");
+            assert_eq!(bytes_of(r).await, "missing".as_bytes(), "{path}");
+        }
+        let etag = {
+            let r = get(&app, "/docs/404").await;
+            r.headers().get(ETAG).unwrap().to_str().unwrap().to_string()
+        };
+        let r = get_with(&app, "/docs/nothing", &[("if-none-match", &etag)]).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn the_retired_image_asks_to_move_and_keeps_serving() {
+        let mut cfg = Config::default();
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.server.retired_image = true;
+        let app = App::with_studio(cfg, Some(crate::studio::tests::fake())).unwrap();
+        let r = get_with(&app, "/", &[BROWSER]).await;
+        assert_eq!(r.headers().get("x-robots-tag").unwrap(), "noindex");
+        let csp = r.headers().get(CONTENT_SECURITY_POLICY).unwrap();
+        assert!(csp.to_str().unwrap().contains("script-src 'sha256-"));
+        let html = String::from_utf8(bytes_of(r).await.to_vec()).unwrap();
+        let notice = crate::site::moved_notice();
+        for text in [html.as_str(), notice.as_str(), crate::site::MOVED] {
+            assert!(
+                text.contains("ghcr.io/peleda-app/favicons:catalogs"),
+                "{text}"
+            );
+        }
+        assert!(notice.lines().all(|l| l.len() <= 80), "{notice}");
+        let r = get(&app, "/").await;
+        assert_eq!(r.headers().get(CONTENT_TYPE).unwrap(), "application/json");
+        let r = get(&app, "/color/favicons.page").await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn the_official_site_wins_over_the_notice_of_the_retired_image() {
+        let dir = crate::overrides::tests::folder(&[("index.html", SITE.as_bytes())]);
+        crate::docs::tests::folder(&dir);
+        let mut cfg = Config::default();
+        cfg.server.site_dir = Some(dir.clone());
+        cfg.server.retired_image = true;
+        let app = App::with_studio(cfg, None).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        let r = get_with(&app, "/", &[BROWSER]).await;
+        assert_eq!(bytes_of(r).await, SITE.as_bytes());
+    }
+
+    #[tokio::test]
+    async fn views_of_the_site_page_are_counted_by_listed_names_only() {
+        let app = site_app();
+        let etag = {
+            let r = get_with(&app, "/", &[("accept", "*/*")]).await;
+            r.headers().get(ETAG).unwrap().to_str().unwrap().to_string()
+        };
+        let junk = "/?utm_source=%22%7D%201%0Aevil&utm_campaign=secret&utm_medium=launch";
+        for (path, headers) in [
+            ("/", vec![BROWSER, ("referer", "https://github.com/x")]),
+            (
+                "/?utm_source=selfh.st&utm_campaign=launch",
+                vec![
+                    BROWSER,
+                    ("referer", "https://github.com/x"),
+                    ("if-none-match", etag.as_str()),
+                ],
+            ),
+            (junk, vec![BROWSER, ("referer", "https://secret.example/")]),
+            ("/", vec![("accept", "*/*"), ("referer", "https://x.com/")]),
+        ] {
+            get_with(&app, path, &headers).await;
+        }
+        let text = metrics_of(&app).await;
+        let counted: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("favicons_page_") && !l.ends_with(" 0"))
+            .collect();
+        assert_eq!(
+            counted,
+            [
+                "favicons_page_views_total{referrer=\"other\"} 1",
+                "favicons_page_views_total{referrer=\"github\"} 2",
+                "favicons_page_campaigns_total{source=\"other\",campaign=\"other\"} 1",
+                "favicons_page_campaigns_total{source=\"selfh.st\",campaign=\"launch\"} 1",
+            ]
+        );
+        for leaked in ["evil", "secret"] {
+            assert!(!text.contains(leaked), "{leaked}");
+        }
+    }
+
+    #[tokio::test]
+    async fn without_lists_or_without_the_site_page_there_are_no_page_metrics() {
+        let headers = [BROWSER, ("referer", "https://github.com/")];
+        for app in [
+            site_with(crate::config::PageMetrics::default()),
+            app_with_studio(),
+        ] {
+            get_with(&app, "/", &headers).await;
+            get_with(&app, "/?utm_source=x", &headers).await;
+            assert!(!metrics_of(&app).await.contains("favicons_page_"));
+        }
     }
 
     #[tokio::test]
@@ -1395,33 +2327,6 @@ mod routing_tests {
         assert!(!App::needs_refresh(&meta));
     }
 
-    #[test]
-    fn domain_lists_collapse_to_unique_registrable_domains() {
-        let app = app();
-        let list = "# top sites\ngithub.com\nwww.GitHub.com\nhttps://gist.github.com/x\n\n127.0.0.1\nexample.co.uk\nnot a domain\n";
-        assert_eq!(app.normalize_list(list), ["github.com", "example.co.uk"]);
-    }
-
-    #[tokio::test]
-    async fn pinned_entries_are_never_refreshed_at_runtime() {
-        let app = app();
-        let mut meta = crate::store::Meta::new("example.com", crate::store::Status::Ok);
-        meta.color = Some(crate::vector::VectorOrigin::Original);
-        meta.pinned = true;
-        meta.fetched_at = 1;
-        assert!(!app.is_stale(&meta));
-        assert!(!App::needs_refresh(&meta));
-
-        let mut gone = crate::store::Meta::new("example.org", crate::store::Status::NotFound);
-        gone.pinned = true;
-        gone.fetched_at = 1;
-        assert!(!app.is_stale(&gone));
-        app.store.put(gone, vec![]).await;
-        let r = get(&app, "/color/example.org").await;
-        assert_eq!(r.headers().get(H_REASON).unwrap(), "not-found");
-        assert_eq!(app.queue.len(), 0);
-    }
-
     #[tokio::test]
     async fn missing_mono_waiting_for_a_refresh_is_cached_briefly() {
         let app = app();
@@ -1515,13 +2420,16 @@ mod routing_tests {
         )
         .await;
         assert_eq!(r.headers().get(CONTENT_ENCODING).unwrap(), "gzip");
-        assert_eq!(r.headers().get(ETAG).unwrap(), "\"abc-rounded-dark-gz\"");
+        let etag = r.headers().get(ETAG).unwrap().to_str().unwrap().to_string();
+        assert!(etag.starts_with("\"abc-"), "{etag}");
+        assert!(etag.ends_with("-rounded-dark-gz\""), "{etag}");
         let body = axum::body::to_bytes(r.into_body(), usize::MAX)
             .await
             .unwrap();
         let plated = String::from_utf8(crate::store::gunzip(&body).unwrap().to_vec()).unwrap();
         assert!(plated.contains("M28.8 0h70.4"), "{plated}");
-        assert!(app.store.plated.contains_key("color\"abc-rounded-dark\""));
+        let key = format!("color{}", etag.replace("-gz", ""));
+        assert!(app.store.plated.contains_key(&key));
 
         let r = get_with(
             &app,
@@ -1578,6 +2486,186 @@ mod routing_tests {
     }
 
     #[tokio::test]
+    async fn frees_the_sources_of_icons_that_are_in_the_seed() {
+        const ONE: &[u8] = br##"{"width":32,"height":32,"icons":{"red-square":{"body":"<path fill=\"#e5484d\" d=\"M4 4h24v24H4z\"/>"}}}"##;
+        const TWO: &[u8] = br##"{"width":32,"height":32,"icons":{"red-square":{"body":"<path fill=\"#e5484d\" d=\"M4 4h24v24H4z\"/>"},"new-square":{"body":"<path fill=\"#46a758\" d=\"M4 4h24v24H4z\"/>"}}}"##;
+        let dir = std::env::temp_dir().join(format!("favicons-seed-{}", rand::random::<u64>()));
+        let mut cfg = Config::default();
+        cfg.fetch.wait_ms = 2_000;
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.rate_limit.requests_per_second = 0.0;
+        cfg.catalogs = vec![crate::config::SlugCatalog {
+            id: "emoji".into(),
+            format: crate::config::IndexFormat::Iconify,
+            ..crate::slugs::tests::cfg()
+        }];
+        let mut seeder = cfg.clone();
+        seeder.cache.storage = format!("file://{}", dir.display());
+        let seeder = App::new(seeder).unwrap();
+        let catalog = seeder.slugs.get("emoji").unwrap().clone();
+        catalog.load(ONE);
+        seeder.prerender(&catalog, false, 4).await;
+
+        cfg.fetch.wait_ms = 20_000;
+        cfg.server.request_timeout_ms = 30_000;
+        cfg.cache.seed = Some(dir.display().to_string());
+        let app = App::new(cfg).unwrap();
+        app.spawn_workers();
+        let catalog = app.slugs.get("emoji").unwrap().clone();
+        catalog.load(TWO);
+        assert_eq!(catalog.sources(false).len(), 2);
+        app.settle_catalog(&catalog).await;
+        let left: Vec<_> = catalog.sources(false).into_iter().map(|(s, _)| s).collect();
+        assert_eq!(left, ["new-square"]);
+        for (slug, colour) in [("red-square", "#e5484d"), ("new-square", "#46a758")] {
+            let r = get(&app, &format!("/color/emoji/{slug}")).await;
+            assert_eq!(r.status(), StatusCode::OK, "{slug}");
+            let svg = String::from_utf8(bytes_of(r).await.to_vec()).unwrap();
+            assert!(svg.contains(colour), "{svg}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    const RED_SET: &[u8] = br##"{"width":32,"height":32,"icons":{"square":{"body":"<path fill=\"#e5484d\" d=\"M4 4h24v24H4z\"/>"},"lost":{"body":"<path d=\"nonsense\"/>"}}}"##;
+    const GREEN_SET: &[u8] = br##"{"width":32,"height":32,"icons":{"square":{"body":"<path fill=\"#46a758\" d=\"M4 4h24v24H4z\"/>"}}}"##;
+
+    fn iconify(id: &str) -> crate::config::SlugCatalog {
+        crate::config::SlugCatalog {
+            id: id.into(),
+            format: crate::config::IndexFormat::Iconify,
+            ..crate::slugs::tests::cfg()
+        }
+    }
+
+    fn quiet() -> Config {
+        let mut cfg = Config::default();
+        cfg.fetch.wait_ms = 2_000;
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.rate_limit.requests_per_second = 0.0;
+        cfg
+    }
+
+    async fn bake(dir: &std::path::Path, ids: &[&str], json: &[u8]) {
+        let mut cfg = quiet();
+        cfg.cache.storage = format!("file://{}", dir.display());
+        cfg.catalogs = ids.iter().map(|id| iconify(id)).collect();
+        let app = App::new(cfg).unwrap();
+        for catalog in app.slugs.all() {
+            catalog.load(json);
+            crate::write_catalog(&app, catalog, 1).await.unwrap();
+        }
+        crate::write_catalog_index(&app).await.unwrap();
+    }
+
+    async fn text(app: &Arc<App>, path: &str) -> (StatusCode, String) {
+        let r = get(app, path).await;
+        let status = r.status();
+        let body = bytes_of(r).await.to_vec();
+        (status, String::from_utf8(body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn serves_prerendered_catalogs_without_their_sources() {
+        let root = std::env::temp_dir().join(format!("favicons-baked-{}", rand::random::<u64>()));
+        let (seed, cache) = (root.join("seed"), root.join("cache"));
+        bake(&seed, &["zeta", "alpha"], RED_SET).await;
+        bake(&cache, &["alpha"], GREEN_SET).await;
+        std::fs::remove_dir_all(cache.join("lists")).unwrap();
+
+        let mut cfg = quiet();
+        cfg.cache.seed = Some(seed.display().to_string());
+        cfg.cache.storage = format!("file://{}", cache.display());
+        cfg.catalogs = vec![iconify("own")];
+        let app = App::new(cfg).unwrap();
+        assert_eq!(app.slugs.all().len(), 1);
+        assert_eq!(app.slugs.ids(), ["own", "zeta", "alpha"]);
+
+        let (_, list) = text(&app, "/catalogs.json").await;
+        let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+        assert_eq!(list[1]["id"], "zeta");
+        assert_eq!(list[1]["count"], 1);
+        assert!(list[1].get("definition").is_none());
+        let (status, list) = text(&app, "/catalogs/alpha.json").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            list.contains("\"square\"") && !list.contains("lost"),
+            "{list}"
+        );
+
+        let (status, svg) = text(&app, "/color/alpha/square").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(svg.contains("#e5484d"), "the seed must win: {svg}");
+        let (status, _) = text(&app, "/color/alpha/square/circle/dark").await;
+        assert_eq!(status, StatusCode::OK);
+        for path in ["/color/alpha/lost", "/color/alpha/other"] {
+            assert_eq!(text(&app, path).await.0, StatusCode::NOT_FOUND, "{path}");
+        }
+        let (status, _) = text(&app, "/catalogs/own.json").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+        let key = crate::slugs::key("alpha", "square");
+        app.store
+            .put(Meta::new(&key, Status::NotFound), vec![])
+            .await;
+        assert_eq!(app.store.meta(&key).await.unwrap().status, Status::Ok);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn prerender_repairs_old_entries_and_leaves_out_unsaved_ones() {
+        let dir = std::env::temp_dir().join(format!("favicons-again-{}", rand::random::<u64>()));
+        bake(&dir, &["emoji"], RED_SET).await;
+        let entry = dir.join("v4/@emoji.square");
+        let read = || -> Meta {
+            serde_json::from_slice(&std::fs::read(entry.join("meta.json")).unwrap()).unwrap()
+        };
+        let mut old = read();
+        old.palette_rev -= 1;
+        std::fs::write(entry.join("meta.json"), serde_json::to_vec(&old).unwrap()).unwrap();
+        bake(&dir, &["emoji"], RED_SET).await;
+        assert!(!App::needs_refresh(&read()));
+
+        std::fs::remove_dir_all(&entry).unwrap();
+        std::fs::write(&entry, "in the way").unwrap();
+        let mut cfg = quiet();
+        cfg.cache.storage = format!("file://{}", dir.display());
+        cfg.catalogs = vec![iconify("emoji")];
+        let app = App::new(cfg).unwrap();
+        let catalog = app.slugs.get("emoji").unwrap();
+        catalog.load(RED_SET);
+        assert!(app.prerender(catalog, true, 1).await.is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_configured_catalog_replaces_the_prerendered_one_of_the_same_id() {
+        let seed = std::env::temp_dir().join(format!("favicons-own-{}", rand::random::<u64>()));
+        bake(&seed, &["emoji"], RED_SET).await;
+        let mut cfg = quiet();
+        cfg.cache.seed = Some(seed.display().to_string());
+
+        cfg.catalogs = vec![iconify("emoji")];
+        cfg.catalogs[0].reload_secs = 7_200;
+        let same = App::new(cfg.clone()).unwrap();
+        assert!(same.slugs.all().is_empty());
+        assert_eq!(same.slugs.ids(), ["emoji"]);
+
+        cfg.fetch.wait_ms = 20_000;
+        cfg.server.request_timeout_ms = 30_000;
+        cfg.catalogs[0].index_url = "https://cdn.example/mine.json".into();
+        let app = App::new(cfg).unwrap();
+        app.spawn_workers();
+        assert_eq!(app.slugs.ids(), ["emoji"]);
+        let catalog = app.slugs.get("emoji").unwrap().clone();
+        catalog.load(GREEN_SET);
+        app.settle_catalog(&catalog).await;
+        let (status, svg) = text(&app, "/color/emoji/square").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(svg.contains("#46a758"), "{svg}");
+        std::fs::remove_dir_all(seed).unwrap();
+    }
+
+    #[tokio::test]
     async fn draws_icons_on_themed_plates() {
         let app = app();
         let r = get(&app, "/color/example.com/rounded/dark").await;
@@ -1625,9 +2713,9 @@ mod routing_tests {
         assert_eq!(location(&r), "/mono/example.com/superellipse");
 
         for path in [
-            "/color/example.com/circle/dark",
+            "/color/example.com/hexagon/dark",
             "/color/example.com/rounded/blue",
-            "/color/example.com/circle",
+            "/color/example.com/hexagon",
         ] {
             assert_eq!(
                 get(&app, path).await.status(),
@@ -1641,10 +2729,9 @@ mod routing_tests {
     async fn redirects_every_non_canonical_form() {
         let app = app();
         for (path, target) in [
-            (
-                "/color/super-domain.evil-example.com",
-                "/color/evil-example.com",
-            ),
+            ("/color/www.mail.example.com", "/color/mail.example.com"),
+            ("/color/Mail.example.com", "/color/mail.example.com"),
+            ("/color/docs.favicons.page", "/color/favicons.page"),
             ("/color/EXAMPLE.com", "/color/example.com"),
             ("/color/www.example.com", "/color/example.com"),
             ("/color/example.com.", "/color/example.com"),
@@ -1657,6 +2744,44 @@ mod routing_tests {
                 "/color/example.co.uk",
             ),
             ("/color/u-123.github.io/", "/color/u-123.github.io"),
+            (
+                "/color/%D0%BF%D1%80%D0%B8%D0%BC%D0%B5%D1%80.%D1%80%D1%84",
+                "/color/xn--e1afmkfd.xn--p1ai",
+            ),
+        ] {
+            let r = get(&app, path).await;
+            assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY, "{path}");
+            assert_eq!(location(&r), target, "{path}");
+            let cc = r.headers().get(CACHE_CONTROL).unwrap().to_str().unwrap();
+            assert!(cc.contains("immutable"), "{path}: {cc}");
+        }
+    }
+
+    #[tokio::test]
+    async fn subdomains_are_sites_of_their_own() {
+        let app = app();
+        for path in [
+            "/color/mail.example.com",
+            "/color/a.b.example.co.uk",
+            "/mono/blog.someone.github.io/circle",
+        ] {
+            let r = get(&app, path).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+            assert_eq!(r.headers().get(H_REASON).unwrap(), "queued", "{path}");
+        }
+        assert_eq!(app.queue.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn subdomains_redirect_to_their_domain_when_turned_off() {
+        let mut cfg = Config::default();
+        cfg.fetch.wait_ms = 0;
+        cfg.render.sandbox = SandboxMode::Off;
+        cfg.rate_limit.requests_per_second = 0.0;
+        cfg.policy.subdomains = false;
+        let app = App::new(cfg).unwrap();
+        for (path, target) in [
+            ("/color/u-48213.example.com", "/color/example.com"),
             ("/color/tracker.u-123.github.io", "/color/u-123.github.io"),
             (
                 "/color/a.b.example.workers.dev",
@@ -1666,9 +2791,25 @@ mod routing_tests {
             let r = get(&app, path).await;
             assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY, "{path}");
             assert_eq!(location(&r), target, "{path}");
-            let cc = r.headers().get(CACHE_CONTROL).unwrap().to_str().unwrap();
-            assert!(cc.contains("immutable"), "{path}: {cc}");
         }
+        assert_eq!(app.queue.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_private_request_for_a_new_subdomain_gets_the_icon_of_its_domain() {
+        let app = app();
+        let mut meta = Meta::new("example.com", Status::Ok);
+        meta.color = Some(crate::vector::VectorOrigin::Original);
+        let svg = crate::vector::warning(false).into_bytes();
+        app.store.put(meta, vec![(Slot::Color, svg)]).await;
+        let private = [(H_PRIVATE, "1")];
+        let r = get_with(&app, "/color/mail.example.com", &private).await;
+        assert_eq!(r.headers().get(H_SOURCE).unwrap(), "cache");
+        assert_eq!(r.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(r.headers().get(H_CDN_CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(app.queue.len(), 0);
+        let r = get_with(&app, "/color/mail.example.org", &private).await;
+        assert_eq!(r.headers().get(H_REASON).unwrap(), "not-cached");
     }
 
     #[tokio::test]
@@ -1721,6 +2862,11 @@ mod routing_tests {
             assert_eq!(h.get("x-icon-shape").unwrap(), "square");
             assert_eq!(h.get("x-icon-fill").unwrap(), "bleed");
             assert!(EXPOSED.contains("x-icon-fill"));
+            for name in ["x-icon-offset", "x-icon-mono-offset"] {
+                let v = h.get(name).unwrap().to_str().unwrap();
+                assert!(crate::palette::Offset::parse(v).is_some(), "{name} = {v}");
+                assert!(EXPOSED.contains(name), "{name} not exposed");
+            }
             for name in [
                 "x-icon-accent",
                 "x-icon-light-plate",

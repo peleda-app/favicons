@@ -69,6 +69,8 @@ pub const H_PROVENANCE: &str = "x-icon-provenance";
 pub const H_LICENSE: &str = "x-icon-license";
 pub const H_SHAPE: &str = "x-icon-shape";
 pub const H_FILL: &str = "x-icon-fill";
+pub const H_OFFSET: &str = "x-icon-offset";
+pub const H_MONO_OFFSET: &str = "x-icon-mono-offset";
 pub const H_ACCENT: &str = "x-icon-accent";
 pub const H_LIGHT_PLATE: &str = "x-icon-light-plate";
 pub const H_LIGHT_TEXT: &str = "x-icon-light-text";
@@ -87,15 +89,17 @@ pub enum Provenance {
     Thesvg,
     Upstream,
     Catalog,
+    Override,
 }
 
 impl Provenance {
-    pub const ALL: [Provenance; 5] = [
+    pub const ALL: [Provenance; 6] = [
         Provenance::Site,
         Provenance::Bimi,
         Provenance::Thesvg,
         Provenance::Upstream,
         Provenance::Catalog,
+        Provenance::Override,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -105,6 +109,49 @@ impl Provenance {
             Provenance::Thesvg => "thesvg",
             Provenance::Upstream => "upstream",
             Provenance::Catalog => "catalog",
+            Provenance::Override => "override",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IconSource {
+    LinkIcon,
+    AppleTouch,
+    Manifest,
+    ManifestGuessed,
+    DefaultPath,
+    Bimi,
+    Thesvg,
+    Catalog,
+    Upstream,
+}
+
+impl IconSource {
+    pub const ALL: [IconSource; 9] = [
+        IconSource::LinkIcon,
+        IconSource::AppleTouch,
+        IconSource::Manifest,
+        IconSource::ManifestGuessed,
+        IconSource::DefaultPath,
+        IconSource::Bimi,
+        IconSource::Thesvg,
+        IconSource::Catalog,
+        IconSource::Upstream,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            IconSource::LinkIcon => "link_icon",
+            IconSource::AppleTouch => "apple_touch",
+            IconSource::Manifest => "manifest",
+            IconSource::ManifestGuessed => "manifest_guessed",
+            IconSource::DefaultPath => "default_path",
+            IconSource::Bimi => "bimi",
+            IconSource::Thesvg => "thesvg",
+            IconSource::Catalog => "catalog",
+            IconSource::Upstream => "upstream",
         }
     }
 }

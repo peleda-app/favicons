@@ -63,6 +63,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/color/example.com/superellipse/dark | grep -q 'clip-path="url(#c-'
           curl -fsS http://127.0.0.1:8080/llms.txt | grep -q '/color/'
           curl -fsS http://127.0.0.1:8080/ | grep -q '"openapi": "http://127.0.0.1:8080/openapi.json"'
+          curl -fsS --compressed -H 'Accept: text/html' http://127.0.0.1:8080/ | grep -q '<div id="app">'
           curl -fsS http://127.0.0.1:8080/openapi.json | grep -q '"openapi": "3.1.0"'
           curl -fsS http://127.0.0.1:8080/sitemap.xml | grep -q '/llms.txt</loc>'
           page=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/fonts/archivo.woff2)
@@ -107,25 +108,6 @@ jobs:
   publish:
     if: github.event_name != 'pull_request'
     needs: build
-    strategy:
-      matrix:
-        include:
-          - variant: api
-            image: favicons
-            prefix: ""
-            tags: |
-              type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-              type=ref,event=branch
-              type=semver,pattern={{version}}
-              type=semver,pattern={{major}}.{{minor}}
-              type=semver,pattern={{major}}
-              type=sha,format=short
-          - variant: page
-            image: favicons.page
-            prefix: bare-
-            tags: |
-              type=raw,value=bare,enable={{is_default_branch}}
-              type=sha,format=short,prefix=bare-sha-
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -133,8 +115,7 @@ jobs:
       id-token: write
       attestations: write
     env:
-      SOURCE: ghcr.io/${{ github.repository_owner }}/favicons
-      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/favicons
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -151,21 +132,25 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          tags: ${{ matrix.tags }}
+          tags: |
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=sha,format=short
       - name: create multi-arch manifest
         working-directory: /tmp/digests
         run: |
           mapfile -t tags < <(jq -r '.tags[] | "-t", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
           refs=()
-          for digest in *; do refs+=("$SOURCE@sha256:$digest"); done
+          for digest in *; do refs+=("$IMAGE@sha256:$digest"); done
           docker buildx imagetools create "${tags[@]}" "${refs[@]}"
       - id: digest
         name: inspect
-        env:
-          PREFIX: ${{ matrix.prefix }}
         run: |
-          docker buildx imagetools inspect "$IMAGE:${PREFIX}sha-${GITHUB_SHA::7}"
-          digest=$(docker buildx imagetools inspect "$IMAGE:${PREFIX}sha-${GITHUB_SHA::7}" --format '{{json .Manifest}}' | jq -r .digest)
+          docker buildx imagetools inspect "$IMAGE:sha-${GITHUB_SHA::7}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:sha-${GITHUB_SHA::7}" --format '{{json .Manifest}}' | jq -r .digest)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@v2
         with:
@@ -183,29 +168,29 @@ jobs:
           done
           cosign sign --yes "$IMAGE@$DIGEST"
       - uses: docker/login-action@v3
-        if: vars.DOCKERHUB_USERNAME != '' && matrix.variant == 'api'
+        if: vars.DOCKERHUB_USERNAME != ''
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: mirror to Docker Hub
-        if: vars.DOCKERHUB_USERNAME != '' && matrix.variant == 'api'
+        if: vars.DOCKERHUB_USERNAME != ''
         env:
-          HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.image }}
+          HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}/favicons
           DIGEST: ${{ steps.digest.outputs.digest }}
         run: |
           mapfile -t tags < <(jq -r --arg hub "$HUB" '.tags[] | sub("^[^:]+"; $hub) | "-t", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
           docker buildx imagetools create "${tags[@]}" "$IMAGE@$DIGEST"
           docker buildx imagetools inspect "$HUB:sha-${GITHUB_SHA::7}" --format '{{json .Manifest}}' | jq -r .digest | grep -qx "$DIGEST"
       - uses: actions/attest-build-provenance@v2
-        if: vars.DOCKERHUB_USERNAME != '' && matrix.variant == 'api'
+        if: vars.DOCKERHUB_USERNAME != ''
         with:
-          subject-name: docker.io/${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.image }}
+          subject-name: docker.io/${{ vars.DOCKERHUB_USERNAME }}/favicons
           subject-digest: ${{ steps.digest.outputs.digest }}
           push-to-registry: true
       - name: sign on Docker Hub
-        if: vars.DOCKERHUB_USERNAME != '' && matrix.variant == 'api'
+        if: vars.DOCKERHUB_USERNAME != ''
         env:
-          HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.image }}
+          HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}/favicons
           DIGEST: ${{ steps.digest.outputs.digest }}
         run: |
           for attempt in 1 2 3; do
@@ -260,7 +245,11 @@ jobs:
             cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
       - name: create release
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*
+        run: |
+          gh api "repos/$GH_REPO/contents/CHANGELOG.md?ref=$GITHUB_REF_NAME" -H 'Accept: application/vnd.github.raw' \
+            | awk -v head="## [${GITHUB_REF_NAME#v}]" 'index($0, "## ") == 1 { on = index($0, head) == 1; next } /^\[/ { on = 0 } on' > notes.md
+          grep -q . notes.md || { echo "CHANGELOG.md has no section for $GITHUB_REF_NAME"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md --generate-notes dist/*
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -275,11 +264,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: build the studio page
+        working-directory: web
+        run: bun install --frozen-lockfile && bun run build
       - id: auth
         uses: rust-lang/crates-io-auth-action@v1
         continue-on-error: true
       - name: publish to crates.io
         env:
+          REQUIRE_STUDIO: "1"
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
         run: |
           if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
@@ -289,4 +285,5 @@ jobs:
           tag="${GITHUB_REF_NAME#v}"
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
           [ "$tag" = "$version" ] || { echo "tag $tag does not match Cargo.toml version $version"; exit 1; }
-          cargo publish --locked
+          git diff --exit-code
+          cargo publish --locked --allow-dirty

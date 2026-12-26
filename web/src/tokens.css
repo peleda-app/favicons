@@ -1,0 +1,62 @@
+:root,
+[data-scheme='dark'] {
+  color-scheme: dark;
+  --pl-color-bg: #0f0f0f;
+  --pl-color-bg-subtle: #141414;
+  --pl-color-surface: #181818;
+  --pl-color-bg-soft: #1e1e1e;
+  --pl-color-raised: #333333;
+  --pl-color-bg-hover: #202020;
+  --pl-color-border-subtle: #1b1b1b;
+  --pl-color-border: #262626;
+  --pl-color-border-strong: #333333;
+  --pl-color-border-control: #3f3f3f;
+  --pl-color-fg: #e8e8e8;
+  --pl-color-fg-muted: #c7c7c7;
+  --pl-color-fg-subtle: #a0a0a0;
+  --pl-color-accent: #3ba3ff;
+  --pl-color-accent-hover: #81c0ff;
+  --pl-color-accent-fg: #0f0f0f;
+  --pl-color-accent-subtle: #10304d;
+  --pl-color-accent-subtle-fg: #add6ff;
+  --pl-color-focus: #7abdff;
+  --pl-color-danger: #f0716b;
+  --pl-color-overlay: rgb(0 0 0 / 0.66);
+  --pl-color-green-soft-fg: #ade0b5;
+  --pl-color-amber-soft-fg: #e9ce94;
+  --pl-color-rose-soft-fg: #ffbdc0;
+  --pl-color-violet-soft-fg: #d9c6fe;
+  --pl-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4);
+  --pl-shadow-overlay: 0 16px 48px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+[data-scheme='light'] {
+  color-scheme: light;
+  --pl-color-bg: #ffffff;
+  --pl-color-bg-subtle: #fafafa;
+  --pl-color-surface: #ffffff;
+  --pl-color-bg-soft: #f4f4f4;
+  --pl-color-raised: #ffffff;
+  --pl-color-bg-hover: #eeeeee;
+  --pl-color-border-subtle: #f1f1f1;
+  --pl-color-border: #e7e7e7;
+  --pl-color-border-strong: #d5d5d5;
+  --pl-color-border-control: #d5d5d5;
+  --pl-color-fg: #181818;
+  --pl-color-fg-muted: #545454;
+  --pl-color-fg-subtle: #6c6c6c;
+  --pl-color-accent: #0076c9;
+  --pl-color-accent-hover: #00599a;
+  --pl-color-accent-fg: #ffffff;
+  --pl-color-accent-subtle: #e5f2ff;
+  --pl-color-accent-subtle-fg: #00599a;
+  --pl-color-focus: #368ad6;
+  --pl-color-danger: #b91c1c;
+  --pl-color-overlay: rgb(17 24 39 / 0.4);
+  --pl-color-green-soft-fg: #055723;
+  --pl-color-amber-soft-fg: #5c4300;
+  --pl-color-rose-soft-fg: #772933;
+  --pl-color-violet-soft-fg: #523779;
+  --pl-shadow-raised: 0 1px 2px rgb(17 24 39 / 0.12);
+  --pl-shadow-overlay: 0 16px 48px rgb(17 24 39 / 0.18), 0 2px 6px rgb(17 24 39 / 0.06);
+}

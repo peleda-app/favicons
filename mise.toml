@@ -1,9 +1,11 @@
 [tools]
 rust = "1.99"
+bun = "1.4.4"
 
 [tasks.check]
 description = "Everything CI runs on every push, plus the fuzz workspace and dojo"
 run = [
+  { task = "web-check" },
   "bash scripts/check-unsafe.sh",
   "cargo fmt --check",
   "cargo fmt --check --manifest-path fuzz/Cargo.toml",
@@ -12,6 +14,21 @@ run = [
   "cargo test --locked",
   "cargo run -q --manifest-path ../dojo/Cargo.toml -p dojo -- check .",
 ]
+
+[tasks.web]
+description = "Build the Studio page into web/dist, which the server embeds"
+dir = "web"
+run = ["bun install --frozen-lockfile", "bun run build"]
+
+[tasks.web-check]
+description = "Format, types, tests and both builds of the Studio page"
+dir = "web"
+run = ["bun install --frozen-lockfile", "bun run check"]
+
+[tasks.docs]
+description = "Serve favicons.page and its documentation while editing docs/ or web/"
+dir = "web"
+run = ["bun install --frozen-lockfile", "bun run dev:site"]
 
 [tasks.fuzz]
 description = "Fuzz: `mise run fuzz -- all 60` (every target 60 s), `mise run fuzz -- <target> [secs]`, `build`, `list`, `replay <target> <file>`"

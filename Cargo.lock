@@ -717,6 +717,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "blake3",
+ "brotli",
  "bytes",
  "figment",
  "flate2",

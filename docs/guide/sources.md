@@ -7,7 +7,7 @@ description: Discovery order, curated sources, tracing and the SVG the service w
 
 ## Sources
 
-Sources are tried in this order, and the first usable one wins:
+An icon from the server's own [overrides folder](../self-hosting/overrides.md) is used before anything else, and nothing is fetched for it. Otherwise sources are tried in this order, and the first usable one wins:
 
 1. **BIMI** (`bimi.enabled`, on by default). The domain's `default._bimi.<domain>` TXT record names the logo its owner publishes for mail clients, often backed by a Verified Mark Certificate. The certificate is not validated; the record itself is the owner's statement.
 2. **theSVG catalog** (`catalog.thesvg`, off by default). Curated brand SVGs. The index is synced daily, and an entry matches only when its `url` is the site's root. Only the configured licenses are used (`CC0-1.0` by default) and the license is returned in `X-Icon-License`. The catalog's `mono` variant becomes the monochrome icon.
@@ -39,3 +39,5 @@ Every SVG is `128×128` (`viewBox="0 0 128 128"`). Its content is **fitted to th
 ## Safe to inline
 
 Gradient ids look like `g0-941ba8` and the badge's classes and ids like `.p-bf9106`, with a short hash of the icon, so any number of SVGs can be pasted into one page without one restyling or borrowing gradients from another.
+
+The server never copies markup from a site: every SVG is built anew from paths and gradients. The [JavaScript client](../clients/javascript.md#inlining-the-svg) filters it once more before you put it into a page, in case the server itself was broken into. In other languages, prefer `<img>` or allow only the elements you see in our SVGs.

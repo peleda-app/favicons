@@ -2,3 +2,7 @@ target
 .git
 *.local.toml
 cache
+web/node_modules
+web/dist
+web/dist-site
+docs

@@ -2,7 +2,7 @@ export declare const DEFAULT_BASE_URL: "https://favicons.page";
 export declare const PRIVATE_BASE_URL: "https://private.favicons.page";
 
 export type Style = "color" | "mono";
-export type Shape = "rounded" | "superellipse";
+export type Shape = "square" | "rounded" | "superellipse" | "circle";
 export type Theme = "light" | "dark" | "auto";
 
 export type FallbackReason =
@@ -43,9 +43,16 @@ export interface Scheme {
   monoPlate?: string;
 }
 
+export interface Offset {
+  x: number;
+  y: number;
+}
+
 export interface Palette {
   shape?: "square" | "rounded" | "circle" | "none";
   fill?: "bleed" | "inset";
+  offset?: Offset;
+  monoOffset?: Offset;
   accent?: string;
   light: Scheme;
   dark: Scheme;
@@ -59,7 +66,7 @@ export interface IconInfo {
   style?: Style;
   vector?: "original" | "traced" | "generated";
   monoSource?: "mask-icon" | "derived" | "generated";
-  provenance?: "bimi" | "thesvg" | "site" | "upstream" | "catalog";
+  provenance?: "bimi" | "thesvg" | "site" | "upstream" | "catalog" | "override";
   license?: string;
   upstream?: string;
   fallback?: { reason?: FallbackReason };
@@ -71,12 +78,35 @@ export interface IconInfo {
 }
 
 export interface Icon extends IconInfo {
+  /** Rebuilt by `sanitizeSvg`, safe to put into a page. */
   svg: string;
+  /** The answer held something an icon never has, and it was removed. */
+  filtered: boolean;
 }
 
 export interface MaskOptions {
   size?: string;
   position?: string;
+}
+
+export interface BadgeOptions {
+  size?: number;
+  theme?: "light" | "dark";
+  style?: Style;
+}
+
+export interface BadgeStyles {
+  plate: {
+    display: "inline-flex";
+    boxSizing: "border-box";
+    overflow: "hidden";
+    width: string;
+    height: string;
+    padding: string;
+    background?: string;
+    color?: string;
+  };
+  icon: { width: string; height: string; translate?: string };
 }
 
 export interface CatalogSummary {
@@ -126,6 +156,8 @@ export declare class FaviconsError extends Error {
 
 export declare function createFavicons(config?: FaviconsConfig): Favicons;
 export declare function normalizeDomain(input: string | URL): string;
+export declare function sanitizeSvg(svg: string): string;
+export declare function badgeStyles(palette: Palette | undefined, options?: BadgeOptions): BadgeStyles;
 export declare function maskCss(url: string, options?: MaskOptions): string;
 
 export declare const iconUrl: Favicons["url"];

@@ -23,7 +23,7 @@ All lookups go through a built-in [hickory](https://github.com/hickory-dns/hicko
 - Queries are encrypted and authenticated (TLS with the server name pinned), so neither the network nor the hosting provider can see or spoof which domains are looked up.
 - Cloudflare answers `0.0.0.0` for domains it classifies as malware or phishing. The worker resolves the domain before fetching anything. A sinkholed domain is stored as `blocked` and served as a red warning icon with reason `dns-blocked` and `X-Icon-Blocked: dns-filter`; the site is never contacted.
 - Quad9 (`provider = "quad9"`) also blocks malware; `cloudflare` and `google` don't filter; `custom` takes any DoH/DoT/UDP server; `system` uses the OS config.
-- Trade-off: because requests are collapsed to the registrable domain for privacy, a malicious **subdomain** on a clean domain is not caught by DNS. Resolving it would let its owner see the lookup and defeat the read-receipt protection. Blocklists still match the full requested host without resolving it.
+- A subdomain is resolved like any other host, so a malicious one on a clean domain is caught too. With `policy.subdomains = false` it is never resolved, and only blocklists, which match the full requested host, can catch it.
 - The resolver runs on the async runtime (no blocking `getaddrinfo` threads) and caches answers (`dns.cache_size`, capped at `dns.max_ttl_secs`).
 - The resolver sees the queried domains, though not which user asked: queries come from the service and are shared and cached across all users.
 
@@ -48,7 +48,7 @@ All lookups go through a built-in [hickory](https://github.com/hickory-dns/hicko
 ## Malicious or throw-away domains
 
 - **Blocklists** (`policy.blocklists`). A match on the requested host or any parent returns a generated icon and **never contacts the site**.
-- **Domain age** (`policy.min_domain_age_days`, default 30). The registration date comes from the registry's RDAP server via the IANA bootstrap file, with no third-party aggregator. This blocks the "fresh domain per campaign" pattern.
+- **Domain age** (`policy.min_domain_age_days`, off by default; 30 is a good value for mail). The registration date comes from the registry's RDAP server via the IANA bootstrap file, with no third-party aggregator. This blocks the "fresh domain per campaign" pattern.
 - **Filtering DNS** (above).
 - **Allowlist** (`policy.allowlist`) overrides blocklists and domain age.
 
@@ -58,7 +58,7 @@ Sites often serve icons from a CDN (`github.com` → `github.githubassets.com`).
 
 1. A valid public DNS name with a known suffix.
 2. Blocklists: the host and every parent domain.
-3. Domain age via RDAP, for hosts outside the requested registrable domain; answers are cached for a day.
+3. Domain age via RDAP, if it is on, for hosts outside the requested registrable domain; answers are cached for a day.
 4. Filtering DNS.
 5. SSRF rules: public addresses only, https on port 443, no IP hosts.
 

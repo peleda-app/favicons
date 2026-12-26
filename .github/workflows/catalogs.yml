@@ -4,26 +4,62 @@ on:
   workflow_run:
     workflows: [docker]
     types: [completed]
-    branches: [main]
+    branches: [main, "v*"]
   schedule:
     - cron: "41 4 * * *"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - catalogs/**
-      - .github/workflows/catalogs.yml
+    inputs:
+      allow_removed:
+        description: publish although more than 2% of the icons are gone
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: catalogs
-  cancel-in-progress: false
-
 jobs:
+  plan:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          BUILT: ${{ github.event.workflow_run.head_branch }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          images='[]'
+          release=$(gh api "repos/$GH_REPO/releases?per_page=100" -q '[.[] | select((.draft or .prerelease) | not) | .tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | first // ""')
+          echo "newest release: $release"
+          if [ -n "$release" ] && { [ -z "$BUILT" ] || [ "$BUILT" = "$release" ]; }; then
+            if gh api "repos/$GH_REPO/contents/catalogs/changes.py?ref=$release" >/dev/null 2>&1; then
+              images=$(jq -c --arg ref "$release" '. + [{tag: "catalogs", also: "catalogs-\($ref | ltrimstr("v"))", ref: $ref, target: "catalogs"}]' <<< "$images")
+            else
+              echo "::notice::$release cannot build the catalogs image"
+            fi
+          fi
+          if [ -z "$BUILT" ] || [ "$BUILT" = main ]; then
+            images=$(jq -c --arg ref "$COMMIT" '. + [{tag: "catalogs-main", also: "", ref: $ref, target: "site"}]' <<< "$images")
+          fi
+          echo "$images"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
   image:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: plan
+    if: needs.plan.outputs.images != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.plan.outputs.images) }}
+    name: ${{ matrix.image.tag }}
+    concurrency:
+      group: ${{ matrix.image.tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -31,9 +67,25 @@ jobs:
       id-token: write
       attestations: write
     env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/favicons.page
+      IMAGE: ghcr.io/${{ github.repository_owner }}/favicons
+      RETIRED: ghcr.io/${{ github.repository_owner }}/favicons.page
+      TAG: ${{ matrix.image.tag }}
+      ALSO: ${{ matrix.image.also }}
+      TARGET: ${{ matrix.image.target }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.image.ref }}
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.image.target == 'site'
+        with:
+          bun-version: 1.4.4
+      - name: build the site and its documentation
+        if: matrix.image.target == 'site'
+        run: |
+          (cd web && bun install --frozen-lockfile && bun run build:site)
+          cp -r web/dist-site catalogs/site
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -41,17 +93,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: base
-        name: pick the site image
-        env:
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        name: pick the base image
         run: |
-          sha="${RUN_SHA:-$GITHUB_SHA}"
-          ref="$IMAGE:bare-sha-${sha::7}"
-          docker buildx imagetools inspect "$ref" >/dev/null 2>&1 || ref="$IMAGE:bare"
+          sha=$(git rev-parse HEAD)
+          ref="$IMAGE:sha-${sha::7}"
+          docker buildx imagetools inspect "$ref" >/dev/null || { echo "::error::no image for $sha, run the docker workflow first"; exit 1; }
           digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
           echo "ref=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
-          echo "sha=${sha::7}" >> "$GITHUB_OUTPUT"
+          echo "revision=$sha" >> "$GITHUB_OUTPUT"
           echo "base: $ref ($digest)"
+      - id: published
+        name: read what is published
+        run: |
+          if docker pull -q "$IMAGE:$TAG"; then
+            id=$(docker create "$IMAGE:$TAG")
+            docker cp "$id:/catalogs/manifest.txt" /tmp/published.txt || true
+            docker rm "$id" >/dev/null
+            echo "revision=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE:$TAG")" >> "$GITHUB_OUTPUT"
+          fi
       - name: prerender
         env:
           BASE: ${{ steps.base.outputs.ref }}
@@ -67,83 +126,179 @@ jobs:
           licenses=$(python3 catalogs/notice.py catalogs/catalogs.toml catalogs/bundle/NOTICE)
           cp catalogs/catalogs.toml catalogs/bundle/catalogs.toml
           echo "LICENSES=$licenses" >> "$GITHUB_ENV"
-          echo "entries: $(find catalogs/bundle/v4 -mindepth 1 -maxdepth 1 | wc -l)"
+      - id: changes
+        name: compare with the published catalogs
+        env:
+          ALLOW_REMOVED: ${{ inputs.allow_removed }}
+          PUBLISHED: ${{ steps.published.outputs.revision }}
+          REVISION: ${{ steps.base.outputs.revision }}
+        run: |
+          python3 catalogs/changes.py catalogs/bundle /tmp/published.txt catalogs/manifest.txt > /tmp/changes.txt
+          cat /tmp/changes.txt
+          publish=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$PUBLISHED" = "$REVISION" ] && grep -qx changed=false /tmp/changes.txt; then
+            publish=false
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          { echo '```'; cat /tmp/changes.txt; echo "publish=$publish"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: pack
+        if: steps.changes.outputs.publish == 'true'
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+        run: |
+          mv catalogs/manifest.txt catalogs/bundle/manifest.txt
           docker run --rm -v "$PWD/catalogs/bundle:/out" "$BASE" pack /out /out/catalogs.pack
           sudo rm -rf catalogs/bundle/v4
           ls -la catalogs/bundle
           du -sh catalogs/bundle
-      - id: sites
-        name: pick the top sites layer
-        env:
-          SITES: ghcr.io/${{ github.repository_owner }}/favicons-sites
-        run: |
-          digest=$(docker buildx imagetools inspect "$SITES:latest" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || true)
-          if [ -n "$digest" ]; then
-            echo "context=docker-image://$SITES@$digest" >> "$GITHUB_OUTPUT"
-            echo "present=true" >> "$GITHUB_OUTPUT"
-            echo "LICENSES=$LICENSES AND CC-BY-SA-4.0 AND CC-BY-3.0" >> "$GITHUB_ENV"
-            echo "sites: $SITES@$digest"
-          else
-            mkdir -p /tmp/no-sites/sites
-            echo "context=/tmp/no-sites" >> "$GITHUB_OUTPUT"
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "sites: none yet"
-          fi
-      - id: push
-        name: build and push
+      - name: build for the smoke test
+        if: steps.changes.outputs.publish == 'true'
         env:
           BASE: ${{ steps.base.outputs.ref }}
-          SHA: ${{ steps.base.outputs.sha }}
-          SITES_CONTEXT: ${{ steps.sites.outputs.context }}
         run: |
           docker buildx build catalogs \
+            --target "$TARGET" \
             --platform linux/amd64 \
-            --build-context "sites=$SITES_CONTEXT" \
             --build-arg "BASE=$BASE" \
             --build-arg "LICENSES=$LICENSES" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            -t "$IMAGE:latest" -t "$IMAGE:sha-$SHA" \
-            --provenance=mode=max --sbom=true \
-            --metadata-file /tmp/meta.json \
-            --push
-          echo "digest=$(jq -r '."containerimage.digest"' /tmp/meta.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/attest-build-provenance@v2
-        with:
-          subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-      - name: sign
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: |
-          for attempt in 1 2 3; do
-            cosign sign --yes "$IMAGE@$DIGEST" && exit 0
-            sleep $((attempt * 30))
-          done
-          cosign sign --yes "$IMAGE@$DIGEST"
+            -t favicons:smoke --load
+      - name: build the retired image for the smoke test
+        if: steps.changes.outputs.publish == 'true' && matrix.image.tag == 'catalogs'
+        run: docker build --builder default -t retired:smoke --build-arg BASE=favicons:smoke - < catalogs/retired.Dockerfile
       - name: smoke test
-        env:
-          SITES: ${{ steps.sites.outputs.present }}
+        if: steps.changes.outputs.publish == 'true'
         run: |
-          { printf '[cache]\nseed = "/catalogs"\n\n'; cat catalogs/catalogs.toml; } > /tmp/serve.toml
-          docker run -d --name smoke -p 8080:8080 -v /tmp/serve.toml:/etc/serve.toml:ro \
-            "$IMAGE:latest" --config /etc/serve.toml
-          for _ in $(seq 1 60); do
-            curl -fs http://127.0.0.1:8080/catalogs.json | jq -e 'map(select(.id == "iconito" and .count > 0)) | length == 1' >/dev/null && break
-            sleep 1
-          done
+          docker run -d --name smoke -p 8080:8080 favicons:smoke
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:8080/catalogs.json > /tmp/catalogs.json
+          jq -r '.[] | "\(.id) \(.count)"' /tmp/catalogs.json
+          jq -e --argjson want "$(grep -c '^\[\[catalogs\]\]' catalogs/catalogs.toml)" 'length == $want and all(.count > 0)' /tmp/catalogs.json
+          curl -fsS --compressed http://127.0.0.1:8080/catalogs/iconito.json | jq -e '.items | length > 0' >/dev/null
           headers=$(curl -fsS -D - -o /dev/null -H 'accept-encoding: gzip' http://127.0.0.1:8080/color/iconito/apple)
           echo "$headers"
           echo "$headers" | grep -qi '^x-icon-source: cache'
           echo "$headers" | grep -qi '^content-encoding: gzip'
-          if [ "$SITES" = true ]; then
-            for site in github.com wikipedia.org mozilla.org; do
-              headers=$(curl -fsS -D - -o /dev/null "http://127.0.0.1:8080/color/$site")
-              if echo "$headers" | grep -qi '^x-icon-fallback-reason: queued'; then
-                echo "$site was not prerendered"; echo "$headers"; exit 1
-              fi
-            done
-            echo "$headers" | grep -qi '^x-icon-source: \(cache\|generated\)'
-          fi
+          docker logs smoke 2>&1 | tee /tmp/smoke.log
+          if grep -q 'ignoring' /tmp/smoke.log; then exit 1; fi
           docker rm -f smoke
+      - name: smoke test of the site
+        if: steps.changes.outputs.publish == 'true' && matrix.image.target == 'site'
+        run: |
+          docker run -d --name site -p 8080:8080 -e FAVICONS_SERVER__SITE_DIR=/site favicons:smoke
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 0.5; done
+          curl -fsS --compressed http://127.0.0.1:8080/ | grep -q '<link rel="canonical" href="https://favicons.page/">'
+          curl -fsS --compressed http://127.0.0.1:8080/docs/ | grep -q '<link rel="canonical" href="https://favicons.page/docs/">'
+          docker rm -f site
+      - name: smoke test of the retired image
+        if: steps.changes.outputs.publish == 'true' && matrix.image.tag == 'catalogs'
+        run: |
+          docker run -d --name retired -p 8080:8080 retired:smoke
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 0.5; done
+          curl -fsS --compressed -H 'accept: text/html' http://127.0.0.1:8080/ | grep -q 'This image has moved'
+          docker logs retired 2>&1 | grep -q 'favicons:catalogs'
+          docker rm -f retired
+      - id: push
+        name: build and push
+        if: steps.changes.outputs.publish == 'true'
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+          REVISION: ${{ steps.base.outputs.revision }}
+        run: |
+          docker buildx build catalogs \
+            --target "$TARGET" \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg "BASE=$BASE" \
+            --build-arg "LICENSES=$LICENSES" \
+            --label "org.opencontainers.image.revision=$REVISION" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --provenance=mode=max --sbom=true \
+            --metadata-file /tmp/meta.json
+          digest=$(jq -r '."containerimage.digest"' /tmp/meta.json)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - id: retired
+        name: build and push the retired image
+        if: steps.changes.outputs.publish == 'true' && matrix.image.tag == 'catalogs'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REVISION: ${{ steps.base.outputs.revision }}
+        run: |
+          if [[ $(date -u +%F) > 2027-03-31 ]]; then
+            echo "::notice::favicons.page no longer gets updates"
+            exit 0
+          fi
+          docker buildx build catalogs -f catalogs/retired.Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg "BASE=$IMAGE@$DIGEST" \
+            --label "org.opencontainers.image.revision=$REVISION" \
+            --output "type=image,name=$RETIRED,push-by-digest=true,name-canonical=true,push=true" \
+            --provenance=mode=max --sbom=true \
+            --metadata-file /tmp/retired.json
+          echo "digest=$(jq -r '."containerimage.digest"' /tmp/retired.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@v2
+        if: steps.changes.outputs.publish == 'true'
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - uses: actions/attest-build-provenance@v2
+        if: steps.retired.outputs.digest != ''
+        with:
+          subject-name: ${{ env.RETIRED }}
+          subject-digest: ${{ steps.retired.outputs.digest }}
+          push-to-registry: true
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        if: steps.changes.outputs.publish == 'true'
+      - name: sign
+        if: steps.changes.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          RETIRED_DIGEST: ${{ steps.retired.outputs.digest }}
+        run: |
+          for image in "$IMAGE@$DIGEST" ${RETIRED_DIGEST:+"$RETIRED@$RETIRED_DIGEST"}; do
+            for attempt in 1 2 3; do
+              cosign sign --yes "$image" && continue 2
+              sleep $((attempt * 30))
+            done
+            cosign sign --yes "$image"
+          done
+      - uses: docker/login-action@v3
+        if: steps.changes.outputs.publish == 'true' && vars.DOCKERHUB_USERNAME != ''
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: mirror to Docker Hub
+        if: steps.changes.outputs.publish == 'true' && vars.DOCKERHUB_USERNAME != ''
+        env:
+          HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}/favicons
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          docker buildx imagetools create -t "$HUB:$TAG" ${ALSO:+-t "$HUB:$ALSO"} "$IMAGE@$DIGEST"
+          docker buildx imagetools inspect "$HUB:$TAG" --format '{{json .Manifest}}' | jq -r .digest | grep -qx "$DIGEST"
+      - uses: actions/attest-build-provenance@v2
+        if: steps.changes.outputs.publish == 'true' && vars.DOCKERHUB_USERNAME != ''
+        with:
+          subject-name: docker.io/${{ vars.DOCKERHUB_USERNAME }}/favicons
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: sign on Docker Hub
+        if: steps.changes.outputs.publish == 'true' && vars.DOCKERHUB_USERNAME != ''
+        env:
+          HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}/favicons
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          for attempt in 1 2 3; do
+            cosign sign --yes "$HUB@$DIGEST" && exit 0
+            sleep $((attempt * 30))
+          done
+          cosign sign --yes "$HUB@$DIGEST"
+      - name: move the tags
+        if: steps.changes.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          RETIRED_DIGEST: ${{ steps.retired.outputs.digest }}
+        run: |
+          if [ -n "$RETIRED_DIGEST" ]; then
+            docker buildx imagetools create -t "$RETIRED:latest" "$RETIRED@$RETIRED_DIGEST"
+          fi
+          docker buildx imagetools create -t "$IMAGE:$TAG" ${ALSO:+-t "$IMAGE:$ALSO"} "$IMAGE@$DIGEST"
+          docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest | grep -qx "$DIGEST"

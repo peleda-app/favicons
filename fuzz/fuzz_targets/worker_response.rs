@@ -12,7 +12,7 @@ fuzz_target!(|data: &[u8]| {
     }
     let _ = sandbox::decode_palette(data);
     let scope = fuzz_scope();
-    if let Ok(page) = sandbox::decode_page(data, &scope) {
+    if let Ok(page) = sandbox::decode_page(data, &scope, &sandbox::HTML_SOURCES) {
         for c in &page.icons {
             match &c.location {
                 discover::Location::Remote(u) => assert!(scope.allows(u)),

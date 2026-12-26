@@ -6,7 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::contract::{
     H_ACCENT, H_DARK_MONO, H_DARK_MONO_PLATE, H_DARK_PLATE, H_DARK_TEXT, H_FILL, H_LIGHT_MONO,
-    H_LIGHT_MONO_PLATE, H_LIGHT_PLATE, H_LIGHT_TEXT, H_SHAPE,
+    H_LIGHT_MONO_PLATE, H_LIGHT_PLATE, H_LIGHT_TEXT, H_MONO_OFFSET, H_OFFSET, H_SHAPE,
 };
 use crate::vector;
 
@@ -18,7 +18,7 @@ const GRAPHIC_CONTRAST: f64 = 3.0;
 const VISIBLE_CONTRAST: f64 = 1.6;
 const HOLE_CONTRAST: f64 = 2.0;
 const OPAQUE: u8 = 200;
-pub const REVISION: u32 = 2;
+pub const REVISION: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -62,6 +62,86 @@ impl Fill {
 }
 
 const BLEED_MAX_RADIUS: f64 = 0.25;
+const OFFSET_IGNORED: f64 = 0.015;
+const OFFSET_PULL: f64 = 0.6;
+const OFFSET_MIN: f64 = 0.005;
+const OFFSET_MAX: f64 = 0.1;
+const OFFSET_REACH: f64 = 0.45 / 0.64;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offset {
+    x: i16,
+    y: i16,
+}
+
+impl Offset {
+    fn new(x: f64, y: f64) -> Self {
+        let tenths = |v: f64| (v * 1000.0).round() as i16;
+        Self {
+            x: tenths(x),
+            y: tenths(y),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<(f64, f64)> {
+        let (x, y) = s.split_once(' ')?;
+        let part = |v: &str| {
+            v.parse::<f64>()
+                .ok()
+                .filter(|v| v.abs() <= OFFSET_MAX * 100.0)
+        };
+        Some((part(x)?, part(y)?))
+    }
+}
+
+const GLYPH_REACH: f64 = 0.4;
+const SCALE_MIN: f64 = 0.75;
+const TILE_INK_MIN: f64 = 0.6;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cutout {
+    pub tile: Rgb,
+    window: [u16; 4],
+    pub round: bool,
+}
+
+impl Cutout {
+    pub fn window(&self) -> [f64; 4] {
+        self.window.map(|v| f64::from(v) / 1000.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Frame {
+    scale: u16,
+    pub cutout: Option<Cutout>,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            scale: 1000,
+            cutout: None,
+        }
+    }
+}
+
+impl Frame {
+    pub fn scale(&self) -> f64 {
+        f64::from(self.scale) / 1000.0
+    }
+}
+
+impl fmt::Display for Offset {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} {}",
+            f64::from(self.x) / 10.0,
+            f64::from(self.y) / 10.0
+        )
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Rgb(pub [u8; 3]);
@@ -100,6 +180,13 @@ impl Rgb {
         }
         let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
         Some(Rgb([byte(0)?, byte(2)?, byte(4)?]))
+    }
+
+    fn apart(self, other: Rgb) -> u8 {
+        (0..3)
+            .map(|i| self.0[i].abs_diff(other.0[i]))
+            .max()
+            .unwrap_or(0)
     }
 
     fn luminance(self) -> f64 {
@@ -178,6 +265,14 @@ pub struct Palette {
     pub shape: Shape,
     #[serde(default)]
     pub fill: Fill,
+    #[serde(default)]
+    pub offset: Offset,
+    #[serde(default)]
+    pub mono_offset: Offset,
+    #[serde(default)]
+    pub frame: Frame,
+    #[serde(default)]
+    pub mono_frame: Frame,
     pub accent: Rgb,
     pub light: Scheme,
     pub dark: Scheme,
@@ -186,6 +281,12 @@ pub struct Palette {
 pub type Headers = Vec<(HeaderName, HeaderValue)>;
 
 impl Palette {
+    pub fn with_mono(mut self, mono: &Palette) -> Self {
+        self.mono_offset = mono.offset;
+        self.mono_frame = mono.frame;
+        self
+    }
+
     pub fn headers(&self) -> Headers {
         let colour = |name: &'static str, c: Rgb| {
             HeaderValue::from_str(&c.to_string())
@@ -202,6 +303,14 @@ impl Palette {
                 HeaderValue::from_static(self.fill.as_str()),
             ),
         ];
+        out.extend(
+            [(H_OFFSET, self.offset), (H_MONO_OFFSET, self.mono_offset)]
+                .into_iter()
+                .filter_map(|(name, o)| {
+                    let value = HeaderValue::from_str(&o.to_string()).ok()?;
+                    Some((HeaderName::from_static(name), value))
+                }),
+        );
         out.extend(
             [
                 colour(H_ACCENT, self.accent),
@@ -254,7 +363,7 @@ impl Pixels {
 
 pub fn analyze(img: &RgbaImage) -> Palette {
     let p = Pixels::new(img);
-    let (shape, tile) = shape(&p);
+    let (shape, tile, solid) = shape(&p);
     let fill = match shape {
         Shape::Square => Fill::Bleed,
         Shape::Rounded if corner_radius(&p) <= BLEED_MAX_RADIUS => Fill::Bleed,
@@ -280,7 +389,10 @@ pub fn analyze(img: &RgbaImage) -> Palette {
             )
         };
         Scheme {
-            plate: pick_plate(&p, tile, holes, preferred),
+            plate: match tile {
+                Some(tile) if fill == Fill::Bleed && !holes => tile,
+                _ => pick_plate(&p, tile, holes, preferred),
+            },
             text,
             mono,
             mono_plate,
@@ -291,6 +403,12 @@ pub fn analyze(img: &RgbaImage) -> Palette {
     Palette {
         shape,
         fill,
+        offset: offset(&p, shape),
+        mono_offset: Offset::default(),
+        frame: tile
+            .filter(|_| solid && fill == Fill::Bleed)
+            .map_or_else(Frame::default, |tile| frame(&p, tile)),
+        mono_frame: Frame::default(),
         accent,
         light: scheme(
             LIGHT_BACKGROUND,
@@ -353,7 +471,7 @@ fn ring(p: &Pixels, radius: f64) -> f64 {
     )
 }
 
-fn shape(p: &Pixels) -> (Shape, Option<Rgb>) {
+fn shape(p: &Pixels) -> (Shape, Option<Rgb>, bool) {
     let n = f64::from(p.side);
     let shape = if corners(p) >= 0.99 && edge(p, 0.0, 1.0) >= 0.95 {
         Shape::Square
@@ -365,7 +483,7 @@ fn shape(p: &Pixels) -> (Shape, Option<Rgb>) {
         Shape::None
     };
     if shape == Shape::None {
-        return (shape, None);
+        return (shape, None, false);
     }
     let inset = 2;
     let far = p.side - 1 - inset;
@@ -375,7 +493,146 @@ fn shape(p: &Pixels) -> (Shape, Option<Rgb>) {
         .filter(|&(x, y)| p.opaque(x, y))
         .map(|(x, y)| p.at(x, y).0)
         .collect();
-    (shape, median(&samples))
+    let tile = median(&samples);
+    let same = samples
+        .iter()
+        .filter(|c| tile.is_some_and(|t| c.apart(t) <= 12))
+        .count();
+    let solid = same as f64 >= samples.len() as f64 * 0.95;
+    (shape, tile, solid)
+}
+
+fn enclosed_holes(p: &Pixels) -> (Vec<bool>, Vec<bool>) {
+    let n = p.side as usize;
+    let clear = |i: usize| p.px[i].1 < 0.5;
+    let mut outside = vec![false; n * n];
+    let mut next: Vec<usize> = (0..n)
+        .flat_map(|i| [i, (n - 1) * n + i, i * n, i * n + n - 1])
+        .collect();
+    while let Some(i) = next.pop() {
+        if outside[i] || !clear(i) {
+            continue;
+        }
+        outside[i] = true;
+        let (x, y) = (i % n, i / n);
+        if x > 0 {
+            next.push(i - 1);
+        }
+        if x + 1 < n {
+            next.push(i + 1);
+        }
+        if y > 0 {
+            next.push(i - n);
+        }
+        if y + 1 < n {
+            next.push(i + n);
+        }
+    }
+    let holes = (0..n * n).map(|i| clear(i) && !outside[i]).collect();
+    (holes, outside)
+}
+
+fn frame(p: &Pixels, tile: Rgb) -> Frame {
+    let n = p.side as usize;
+    let (holes, outside) = enclosed_holes(p);
+    let area = |v: &[bool]| v.iter().filter(|b| **b).count() as f64;
+    let (cut, tiled) = (area(&holes), (n * n) as f64 - area(&outside));
+    let cut_out = cut / tiled > 0.02;
+    let from_centre = |i: usize| {
+        let at = |v: usize| (v as f64 + 0.5) / n as f64 - 0.5;
+        at(i % n).hypot(at(i / n))
+    };
+    let drawn = |i: usize| p.px[i].1 >= 0.9 && p.px[i].0.apart(tile) > 40;
+    let reach = (0..n * n)
+        .filter(|&i| holes[i] || (!cut_out && drawn(i)))
+        .map(from_centre)
+        .fold(0.0, f64::max);
+    let cutout = if cut_out {
+        let share = |v: f64| (v * 1000.0) as u16;
+        let radius = reach + 1.5 / n as f64;
+        let bounds = (0..n * n)
+            .filter(|i| holes[*i])
+            .map(|i| (i % n, i / n))
+            .fold((n, n, 0, 0), |(x0, y0, x1, y1), (x, y)| {
+                (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1))
+            });
+        let (x0, y0) = (bounds.0.saturating_sub(1), bounds.1.saturating_sub(1));
+        let (x1, y1) = ((bounds.2 + 1).min(n), (bounds.3 + 1).min(n));
+        let disc_hides = radius < 0.5 && (0..n * n).all(|i| !outside[i] || from_centre(i) > radius);
+        let box_hides = (y0..y1).all(|y| (x0..x1).all(|x| !outside[y * n + x]));
+        let window = if disc_hides {
+            let (start, side) = (share(0.5 - radius), share(2.0 * radius));
+            [start, start, side, side]
+        } else {
+            let part = |v: usize| share(v as f64 / n as f64);
+            [part(x0), part(y0), part(x1 - x0), part(y1 - y0)]
+        };
+        if !(disc_hides || box_hides) || 1.0 - cut / tiled < TILE_INK_MIN {
+            return Frame::default();
+        }
+        Some(Cutout {
+            tile,
+            window,
+            round: disc_hides,
+        })
+    } else {
+        None
+    };
+    let far = n - 3;
+    let to_the_edge = !cut_out
+        && (0..n).any(|i| {
+            [(i, 2), (i, far), (2, i), (far, i)]
+                .into_iter()
+                .any(|(x, y)| drawn(y * n + x))
+        });
+    let scale = if reach > GLYPH_REACH && !to_the_edge {
+        (GLYPH_REACH / reach).max(SCALE_MIN)
+    } else {
+        1.0
+    };
+    Frame {
+        scale: (scale * 1000.0).round() as u16,
+        cutout,
+    }
+}
+
+fn offset(p: &Pixels, shape: Shape) -> Offset {
+    if shape != Shape::None {
+        return Offset::default();
+    }
+    let n = f64::from(p.side);
+    let ink: Vec<(f64, f64, f64)> = (0..p.side)
+        .flat_map(|y| (0..p.side).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let at = |v: u32| (f64::from(v) + 0.5) / n - 0.5;
+            (at(x), at(y), p.at(x, y).1)
+        })
+        .filter(|(_, _, a)| *a > 0.0)
+        .collect();
+    let mass: f64 = ink.iter().map(|(_, _, a)| a).sum();
+    if mass <= 0.0 {
+        return Offset::default();
+    }
+    let cx = ink.iter().map(|(x, _, a)| x * a).sum::<f64>() / mass;
+    let cy = ink.iter().map(|(_, y, a)| y * a).sum::<f64>() / mass;
+    let away = cx.hypot(cy);
+    let pull = ((away - OFFSET_IGNORED) * OFFSET_PULL).min(OFFSET_MAX);
+    if pull < OFFSET_MIN {
+        return Offset::default();
+    }
+    let (dx, dy) = (-cx / away * pull, -cy / away * pull);
+    let reach = |k: f64| {
+        ink.iter()
+            .filter(|(_, _, a)| *a >= 0.25)
+            .map(|(x, y, _)| (x + dx * k).hypot(y + dy * k))
+            .fold(0.0, f64::max)
+    };
+    let limit = reach(0.0).max(OFFSET_REACH);
+    (1..=20)
+        .rev()
+        .map(|step| f64::from(step) / 20.0)
+        .find(|&k| reach(k) <= limit)
+        .map_or_else(Offset::default, |k| Offset::new(dx * k, dy * k))
 }
 
 fn corner_radius(p: &Pixels) -> f64 {
@@ -625,6 +882,56 @@ mod tests {
     }
 
     #[test]
+    fn lopsided_logos_move_towards_their_visual_centre() {
+        let offset = |body: &str| {
+            let text = palette(body).offset.to_string();
+            Offset::parse(&text).unwrap()
+        };
+        let (x, y) = offset(
+            r##"<path d="M10 0H118V90H10z" fill="#3b82f6"/><path d="M62 90H66V128H62z" fill="#3b82f6"/>"##,
+        );
+        assert_eq!(x, 0.0);
+        assert!((5.0..=10.0).contains(&y), "{y}");
+        let (x, y) = offset(r##"<path d="M8 0L120 64L8 128z" fill="#e11d48"/>"##);
+        assert!(x > 3.0 && y == 0.0, "{x} {y}");
+        for centred in [
+            r##"<path d="M54 0H74V54H128V74H74V128H54V74H0V54H54z" fill="#e11d48"/>"##,
+            r##"<rect width="128" height="128" rx="26" fill="#1d4ed8"/>"##,
+            r##"<path fill="#000000" fill-rule="evenodd" d="M0 0H128V128H0zM10 10H88V50H10z"/>"##,
+            "",
+        ] {
+            assert_eq!(offset(centred), (0.0, 0.0), "{centred}");
+        }
+    }
+
+    #[test]
+    fn the_offset_never_pushes_a_corner_towards_the_edge_of_a_circle() {
+        let p = palette(
+            r##"<path d="M0 0H128V20H0z" fill="#111111"/><path d="M0 0H20V128H0z" fill="#111111"/><path d="M124 124H128V128H124z" fill="#111111"/>"##,
+        );
+        assert!(p.offset.x <= 5 && p.offset.y <= 5, "{:?}", p.offset);
+    }
+
+    #[test]
+    fn offsets_travel_in_headers_and_old_entries_have_none() {
+        let mut p = palette(r##"<path d="M8 0L120 64L8 128z" fill="#e11d48"/>"##);
+        p.offset = Offset::new(0.084, -0.0155);
+        let headers = p.headers();
+        let value = |name: &str| headers.iter().find(|(n, _)| n == name).unwrap().1.clone();
+        assert_eq!(value("x-icon-offset"), "8.4 -1.6");
+        assert_eq!(value("x-icon-mono-offset"), "0 0");
+        assert_eq!(Offset::parse("8.4 -1.6"), Some((8.4, -1.6)));
+        for bad in ["", "8", "a b", "NaN 0", "50 0", "1  2"] {
+            assert_eq!(Offset::parse(bad), None, "{bad}");
+        }
+        let mut stored = serde_json::to_value(p).unwrap();
+        stored.as_object_mut().unwrap().remove("offset");
+        stored.as_object_mut().unwrap().remove("mono_offset");
+        let old: Palette = serde_json::from_value(stored).unwrap();
+        assert_eq!(old.offset, Offset::default());
+    }
+
+    #[test]
     fn cutout_tile_never_gets_a_plate_of_its_own_colour() {
         let p = palette(
             r##"<path fill="#000000" fill-rule="evenodd" d="M0 0H128V128H0zM40 40H88V88H40z"/>"##,
@@ -636,6 +943,51 @@ mod tests {
                 "{scheme:?}"
             );
         }
+    }
+
+    const CUT_TILE: &str = r##"<path fill="#000000" fill-rule="evenodd" d="M24 2H104A24 24 0 0 1 128 26V102A24 24 0 0 1 104 126H24A24 24 0 0 1 0 102V26A24 24 0 0 1 24 2zM12 40H54V88H12zM70 40H116V88H70z"/>"##;
+
+    #[test]
+    fn a_solid_tile_lends_its_colour_to_the_plate_and_keeps_its_logo_off_the_edge() {
+        let p = palette(
+            r##"<path fill="#470137" d="M24 2H104A24 24 0 0 1 128 26V102A24 24 0 0 1 104 126H24A24 24 0 0 1 0 102V26A24 24 0 0 1 24 2z"/><path fill="#ff61f6" d="M12 40H116V88H12z"/>"##,
+        );
+        assert_eq!(p.fill, Fill::Bleed);
+        for scheme in [p.light, p.dark] {
+            assert_eq!(scheme.plate.to_string(), "#470137");
+        }
+        assert!(p.frame.scale() < 0.95 && p.frame.cutout.is_none());
+        let roomy = palette(
+            r##"<rect width="128" height="128" fill="#5865f2"/><path fill="#ffffff" d="M44 44H84V84H44z"/>"##,
+        );
+        assert_eq!(roomy.frame, Frame::default());
+        let to_the_edge = palette(
+            r##"<rect width="128" height="128" fill="#5865f2"/><path fill="#ffffff" d="M8 0H20V128H8z"/>"##,
+        );
+        assert_eq!(to_the_edge.frame, Frame::default());
+    }
+
+    #[test]
+    fn a_cut_out_tile_remembers_where_its_holes_are() {
+        let p = palette(CUT_TILE);
+        let cutout = p.frame.cutout.unwrap();
+        let [x, y, w, h] = cutout.window();
+        assert!(x < 0.094 && y < 0.313 && x + w > 0.906 && y + h > 0.687);
+        assert_eq!(cutout.tile, Rgb([0, 0, 0]));
+        assert!(p.frame.scale() < 0.95);
+        assert!(p.light.plate.contrast(cutout.tile) >= HOLE_CONTRAST);
+    }
+
+    #[test]
+    fn an_outlined_square_is_a_logo_and_a_gradient_is_not_a_solid_tile() {
+        let outline = palette(
+            r##"<path fill="#000000" fill-rule="evenodd" d="M0 0H128V128H0zM12 12H116V116H12z"/>"##,
+        );
+        assert_eq!(outline.frame, Frame::default());
+        let gradient = palette(
+            r##"<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="128" height="128" fill="url(#g)"/><path fill="#ffffff" d="M8 40H120V88H8z"/>"##,
+        );
+        assert_eq!(gradient.frame, Frame::default());
     }
 
     #[test]

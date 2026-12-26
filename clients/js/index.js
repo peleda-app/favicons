@@ -1,10 +1,15 @@
+import { sanitizeSvg } from "./sanitize.js";
+
+export { sanitizeSvg };
+
 export const DEFAULT_BASE_URL = "https://favicons.page";
 export const PRIVATE_BASE_URL = "https://private.favicons.page";
 
 const STYLES = new Set(["color", "mono"]);
-const SHAPES = new Set(["rounded", "superellipse"]);
+const SHAPES = new Set(["square", "rounded", "superellipse", "circle"]);
 const THEMES = new Set(["light", "dark"]);
 const TRANSIENT = new Set(["queued", "overloaded"]);
+const HEX = /^#[0-9a-f]{6}$/i;
 const SLUG = /^[a-z0-9][a-z0-9._-]*$/;
 
 export class FaviconsError extends Error {
@@ -60,11 +65,21 @@ function path(input, options = {}) {
   return `/${parts.join("/")}`;
 }
 
+function colour(headers, name) {
+  const value = headers.get(name) ?? "";
+  return HEX.test(value) ? value : undefined;
+}
+
 function scheme(headers, theme) {
-  const get = (name) => headers.get(`x-icon-${theme}-${name}`) ?? undefined;
+  const get = (name) => colour(headers, `x-icon-${theme}-${name}`);
   const plate = get("plate");
   if (plate === undefined) return undefined;
   return { plate, text: get("text"), mono: get("mono"), monoPlate: get("mono-plate") };
+}
+
+function offset(headers, name) {
+  const match = /^(-?\d{1,2}(?:\.\d+)?) (-?\d{1,2}(?:\.\d+)?)$/.exec(headers.get(name) ?? "");
+  return match ? { x: Number(match[1]), y: Number(match[2]) } : undefined;
 }
 
 function palette(headers) {
@@ -74,7 +89,9 @@ function palette(headers) {
   return {
     shape: headers.get("x-icon-shape") ?? undefined,
     fill: headers.get("x-icon-fill") ?? undefined,
-    accent: headers.get("x-icon-accent") ?? undefined,
+    offset: offset(headers, "x-icon-offset"),
+    monoOffset: offset(headers, "x-icon-mono-offset"),
+    accent: colour(headers, "x-icon-accent"),
     light,
     dark,
   };
@@ -123,6 +140,30 @@ function wait(ms, signal) {
 export function maskCss(url, { size = "contain", position = "center" } = {}) {
   const value = `url("${String(url).replace(/["\\\n]/g, encodeURIComponent)}") ${position} / ${size} no-repeat`;
   return `-webkit-mask: ${value}; mask: ${value};`;
+}
+
+export function badgeStyles(palette, { size = 40, theme = "light", style = "color" } = {}) {
+  const colours = palette?.[theme];
+  const mono = style === "mono";
+  const inset = mono || palette?.fill === "inset";
+  const move = inset ? palette?.[mono ? "monoOffset" : "offset"] : undefined;
+  return {
+    plate: {
+      display: "inline-flex",
+      boxSizing: "border-box",
+      overflow: "hidden",
+      width: `${size}px`,
+      height: `${size}px`,
+      padding: inset ? `${Number((size * 0.18).toFixed(2))}px` : "0",
+      background: mono ? colours?.monoPlate : colours?.plate,
+      color: mono ? colours?.mono : undefined,
+    },
+    icon: {
+      width: "100%",
+      height: "100%",
+      translate: move && (move.x || move.y) ? `${move.x}% ${move.y}%` : undefined,
+    },
+  };
 }
 
 function trimmed(value) {
@@ -200,7 +241,14 @@ export function createFavicons(config = {}) {
 
   async function get(input, options) {
     const info = await request(input, options, "GET");
-    return { ...info, svg: await info.response.text() };
+    const text = await info.response.text();
+    try {
+      const svg = sanitizeSvg(text);
+      return { ...info, svg, filtered: svg !== text.trim() };
+    } catch (error) {
+      const { status, url, response } = info;
+      throw new FaviconsError(error.message, { status, url, response });
+    }
   }
 
   async function head(input, options) {

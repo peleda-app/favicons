@@ -12,7 +12,9 @@ curl -O https://raw.githubusercontent.com/peleda-app/favicons/main/docker-compos
 docker compose up -d
 ```
 
-This starts `api` and an isolated `renderer` with no network, a read-only root, no capabilities and a seccomp-confined worker process per image. See [Render sandbox](../security/sandbox.md).
+This uses the `catalogs` image: the server together with 39,000 ready-made icons. For a 9 MB download without them, change the tag to `latest` in both places; see [Images](#images).
+
+It starts `api` and an isolated `renderer` with no network, a read-only root, no capabilities and a seccomp-confined worker process per image. See [Render sandbox](../security/sandbox.md).
 
 ## A single container
 
@@ -23,7 +25,7 @@ docker run -d --name favicons -p 8080:8080 \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   -v favicons-cache:/var/cache/favicons \
   -e FAVICONS_CACHE__STORAGE=/var/cache/favicons \
-  favicons/favicons
+  favicons/favicons:catalogs
 ```
 
 ```bash
@@ -42,27 +44,48 @@ x-icon-style: color
 x-icon-vector: original
 ```
 
+Open `http://localhost:8080/` in a browser for the Studio: look a site up, pick a style and copy the code with your server's address in it.
+
 ## Images
 
-| Image | What |
-| ----- | ---- |
-| `favicons/favicons`, `ghcr.io/peleda-app/favicons` | The API alone: a `scratch` image with one static binary for amd64 and arm64, running as uid 65534, about 9 MB to download. |
-| `ghcr.io/peleda-app/favicons.page` | The same API as the base of what runs favicons.page, with every catalog and the [top 100 000 sites](./storage.md#prerendered-icons) prerendered on top. Its `latest` follows the main branch, as favicons.page does. |
+`ghcr.io/peleda-app/favicons`, also on Docker Hub as `favicons/favicons`, is a `scratch` image with one static binary, running as uid 65534.
+
+- **`catalogs`** is the one to start with. It adds [17 icon catalogs](../guide/catalogs.md), already rendered: the server reads them from the image and downloads nothing for them. They take about 180 MB of disk and 10 MB of memory. To get new icons, update the image.
+- **`latest`** is the server alone, about 9 MB to download, for small machines or when icons of sites are all you need.
+
+Both take [catalogs of your own](./configuration.md#catalogs).
 
 | Tag | Follows |
 | --- | ------- |
-| `latest` | The newest release |
-| `1`, `1.2`, `1.2.3` | Release tags |
+| `catalogs` | The newest release with every catalog, updated when the catalogs change |
+| `catalogs-1.2.3` | The same for one release |
+| `latest` | The newest release without catalogs |
+| `1`, `1.2`, `1.2.3` | Releases without catalogs |
 | `main` | The main branch, ahead of the newest release |
+| `catalogs-main` | The main branch with every catalog and [the site](./site.md) in `/site`. favicons.page runs it. |
 | `sha-<commit>` | One exact build |
+
+Every tag is for amd64 and arm64. The catalogs are checked every night, and the `catalogs` tags move when icons were added, updated or removed, not only when the code changes. That includes `catalogs-1.2.3`, so pin a digest when the content must not change. `/catalogs/manifest.txt` in the image lists every icon with a hash.
 
 Every image is signed; see [Verifying builds](../security/hardening.md#verifying-builds).
 
+### Moving from the favicons.page image
+
+`ghcr.io/peleda-app/favicons.page` is now the `catalogs` tag of the same image as everything else. Change one line and restart; the config, the cache volume and the icon URLs stay the same:
+
+```diff
+- image: ghcr.io/peleda-app/favicons.page:latest
++ image: ghcr.io/peleda-app/favicons:catalogs
+```
+
+The old name gets the same updates until 31 March 2027; after that the image stays available but no longer changes. It prints a notice at start and shows one instead of the Studio; icons are served as before.
+
 ## Binaries and cargo
 
-Each [release](https://github.com/peleda-app/favicons/releases) carries static binaries as `favicons-<version>-<arch>-linux-musl` (x86_64 and aarch64) with a `SHA256SUMS` file. `cargo install favicons` builds the API from crates.io. From a checkout:
+Each [release](https://github.com/peleda-app/favicons/releases) carries static binaries as `favicons-<version>-<arch>-linux-musl` (x86_64 and aarch64) with a `SHA256SUMS` file. `cargo install favicons` builds the API from crates.io. From a checkout, with [bun](https://bun.sh) to build the Studio page (skip the first line to run the API alone):
 
 ```bash
+(cd web && bun install --frozen-lockfile && bun run build)
 cargo run --release -- --config config.example.toml
 ```
 

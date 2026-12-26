@@ -10,6 +10,7 @@ description: Operational checklist, signed builds and reporting vulnerabilities.
 - Run as non-root with a read-only root filesystem and drop all capabilities.
 - Put a CDN in front: `CDN-Cache-Control` defaults to 30 days for real icons.
 - Egress firewall: allow only TCP 80/443 outbound plus DNS, a second line of defence against SSRF.
+- Do not let the CDN store `/`: it answers browsers and other clients differently. The server sends `CDN-Cache-Control: no-store` for it.
 - Expose `/metrics` only on `server.admin_listen` bound to a private interface.
 - Set `client_ip.source` only when a trusted proxy sets that header.
 

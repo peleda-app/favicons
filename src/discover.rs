@@ -5,7 +5,7 @@ use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::contract::Theme;
+use crate::contract::{IconSource, Theme};
 use crate::net::UrlPolicy;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -33,6 +33,7 @@ pub enum Location {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub location: Location,
+    pub source: IconSource,
     pub declared: u32,
     pub svg: bool,
     pub theme: Option<Theme>,
@@ -100,6 +101,7 @@ pub fn parse_html(html: &[u8], page_url: &Url, scope: &Scope) -> Page {
             if let Some(location) = resolve(&base, href, scope) {
                 page.icons.push(Candidate {
                     location,
+                    source: IconSource::LinkIcon,
                     declared: SIZE_ANY,
                     svg: true,
                     theme: None,
@@ -126,6 +128,11 @@ pub fn parse_html(html: &[u8], page_url: &Url, scope: &Scope) -> Page {
         let theme = el.attr("media").and_then(parse_media_theme);
         page.icons.push(Candidate {
             location,
+            source: if apple {
+                IconSource::AppleTouch
+            } else {
+                IconSource::LinkIcon
+            },
             declared,
             svg,
             theme,
@@ -181,6 +188,7 @@ pub fn parse_manifest(json: &[u8], manifest_url: &Url, scope: &Scope) -> Vec<Can
             if mono {
                 out.push(Candidate {
                     location: location.clone(),
+                    source: IconSource::Manifest,
                     declared,
                     svg,
                     theme: None,
@@ -193,6 +201,7 @@ pub fn parse_manifest(json: &[u8], manifest_url: &Url, scope: &Scope) -> Vec<Can
                 }
                 out.push(Candidate {
                     location,
+                    source: IconSource::Manifest,
                     declared,
                     svg,
                     theme: None,
@@ -211,6 +220,7 @@ pub fn default_candidates(origin: &Url) -> Vec<Candidate> {
         .filter_map(|(path, declared)| {
             Some(Candidate {
                 location: Location::Remote(origin.join(path).ok()?),
+                source: IconSource::DefaultPath,
                 declared,
                 svg: false,
                 theme: None,
@@ -454,6 +464,7 @@ mod tests {
     fn ranks_svg_then_large_raster_then_dark() {
         let mk = |d: u32, svg: bool, theme| Candidate {
             location: Location::Remote(Url::parse(&format!("https://e.com/{d}{svg}")).unwrap()),
+            source: IconSource::LinkIcon,
             declared: d,
             svg,
             theme,
@@ -516,6 +527,42 @@ mod tests {
     }
 
     #[test]
+    fn every_candidate_knows_where_it_came_from() {
+        let html = br#"<head>
+            <link rel="icon" href="/a.png">
+            <link rel="shortcut icon" href="/b.ico">
+            <link rel="apple-touch-icon-precomposed" href="/c.png">
+            <link rel="mask-icon" href="/d.svg">
+            </head>"#;
+        let from = |icons: Vec<Candidate>| icons.iter().map(|c| c.source).collect::<Vec<_>>();
+        assert_eq!(
+            from(parse_html(html, &page(), &scope(0)).icons),
+            [
+                IconSource::LinkIcon,
+                IconSource::LinkIcon,
+                IconSource::AppleTouch,
+                IconSource::LinkIcon
+            ]
+        );
+        let json = br#"{"icons":[{"src":"/a.png","purpose":"any monochrome"}]}"#;
+        assert_eq!(
+            from(parse_manifest(json, &page(), &scope(0))),
+            [IconSource::Manifest; 2]
+        );
+        assert_eq!(
+            from(default_candidates(&page())),
+            [IconSource::DefaultPath; 2]
+        );
+        let declared = Candidate {
+            source: IconSource::LinkIcon,
+            ..default_candidates(&page())[1].clone()
+        };
+        let ranked = rank([vec![declared], default_candidates(&page())].concat());
+        assert_eq!(ranked.len(), 2);
+        assert_eq!(ranked[1].source, IconSource::LinkIcon);
+    }
+
+    #[test]
     fn guesses_manifest_paths_on_origin() {
         let urls = guessed_manifests(&Url::parse("https://www.example.com/deep/page?x=1").unwrap());
         let got: Vec<_> = urls.iter().map(Url::as_str).collect();
@@ -542,6 +589,7 @@ mod tests {
     fn detects_large_candidates() {
         let mk = |declared| Candidate {
             location: Location::Inline(vec![]),
+            source: IconSource::LinkIcon,
             declared,
             svg: false,
             theme: None,

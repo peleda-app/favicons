@@ -7,18 +7,26 @@ license = "MIT"
 description = "Privacy-first favicon and logo API: any site's icon as a clean, sandboxed SVG with light and dark theme colours"
 repository = "https://github.com/peleda-app/favicons"
 homepage = "https://favicons.page"
-documentation = "https://github.com/peleda-app/favicons/blob/main/docs/API.md"
+documentation = "https://favicons.page/docs/"
 readme = "README.md"
 keywords = ["favicon", "icons", "svg", "logo", "api"]
 categories = ["web-programming::http-server", "multimedia::images", "command-line-utilities"]
 include = [
+  "/build.rs",
   "/src/**/*.rs",
+  "/site/icon.svg",
+  "/site/icon-mono.svg",
+  "/site/moved.html",
   "/site/robots.txt",
   "/site/llms.txt",
   "/site/sitemap.xml",
+  "/web/dist/*",
+  "/web/licenses/*",
   "/config.example.toml",
   "/README.md",
+  "/CHANGELOG.md",
   "/LICENSE",
+  "/NOTICE",
 ]
 
 [package.metadata.dojo]
@@ -26,9 +34,10 @@ kind = "app"
 
 [dependencies]
 anyhow = "1"
-axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "query", "tracing"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "query", "tracing", "matched-path"] }
 base64 = "0.22"
 blake3 = "1"
+brotli = { version = "9", default-features = false, features = ["std"] }
 bytes = "1"
 figment = { version = "0.10", features = ["toml", "env"] }
 hickory-resolver = { version = "0.26", features = ["tokio", "https-ring", "tls-ring", "webpki-roots"] }

@@ -1,6 +1,6 @@
 # Logos in the banner
 
-The banner shows the logos of open-source self-hosted projects to illustrate the
+The banner and the social picture (`.birdcount/`) show the logos of open-source self-hosted projects to illustrate the
 kind of icons favicons serves. Each logo belongs to its project and stays its
 trademark; it is used only to identify that project.
 

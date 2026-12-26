@@ -11,16 +11,24 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      REQUIRE_STUDIO: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: studio page
+        working-directory: web
+        run: bun install --frozen-lockfile && bun run check
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - run: cargo publish --dry-run --locked
+      - run: git diff --exit-code && cargo publish --dry-run --locked --allow-dirty
       - name: sandbox selftest
         run: |
           cargo build --locked
@@ -52,11 +60,11 @@ jobs:
       - if: matrix.node == 24
         uses: oven-sh/setup-bun@v2
       - if: matrix.node == 24
-        run: bun test ./test/index.test.js ./test/frameworks.test.js ./test/element.test.js
+        run: bun test ./test/index.test.js ./test/frameworks.test.js ./test/element.test.js ./test/sanitize.test.js
       - if: matrix.node == 24
         uses: denoland/setup-deno@v2
       - if: matrix.node == 24
-        run: deno test -A --no-check test/index.test.js test/frameworks.test.js test/element.test.js
+        run: deno test -A --no-check test/index.test.js test/frameworks.test.js test/element.test.js test/sanitize.test.js
 
   audit:
     runs-on: ubuntu-latest

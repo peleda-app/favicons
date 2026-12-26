@@ -1,16 +1,34 @@
+---
+title: Overview
+description: Any website's icon as a clean, safe SVG, with colours that fit every theme.
+---
+
 # favicons documentation
 
-Published at [favicons.page/docs](https://favicons.page/docs/).
+One URL per site, no key, no query parameters and open CORS:
+
+```html
+<img src="https://favicons.page/color/github.com" width="32" height="32" alt="" />
+<img src="https://favicons.page/color/github.com/superellipse" width="40" height="40" alt="" />
+```
+
+- **Vector output.** Sites that publish SVG keep their exact shapes. Bitmaps are traced, so even a 32 px `favicon.ico` scales to any size.
+- **Colours for both themes.** Every response names a badge fill, a readable text colour and a mask tint for light and dark.
+- **Badges and masks.** The server draws the icon on a plate, or returns a single-colour shape for CSS.
+- **Icons by name.** About 39,000 self-hosted apps and brands from open catalogs.
+- **Hardened.** Every image is decoded in a sandbox and rebuilt by an allowlist writer.
+
+Start with the [Quick start](guide/quick-start.md), or [run your own server](self-hosting/install.md).
 
 ## Guide
 
-- [Introduction](guide/introduction.md)
 - [Quick start](guide/quick-start.md)
 - [Where icons come from](guide/sources.md)
 - [Themes and palettes](guide/themes.md)
 - [Monochrome masks](guide/monochrome.md)
 - [Badges and shapes](guide/badges.md)
 - [Catalogs](guide/catalogs.md)
+- [Troubleshooting](guide/troubleshooting.md)
 
 ## HTTP API
 
@@ -33,9 +51,12 @@ Published at [favicons.page/docs](https://favicons.page/docs/).
 
 - [Install](self-hosting/install.md)
 - [Configuration](self-hosting/configuration.md)
+- [Your own icons](self-hosting/overrides.md)
 - [Storage and cache](self-hosting/storage.md)
 - [HTTPS](self-hosting/tls.md)
 - [Small servers](self-hosting/small-server.md)
+- [Health and metrics](self-hosting/metrics.md)
+- [Running the site](self-hosting/site.md)
 
 ## Security
 

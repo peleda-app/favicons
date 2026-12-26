@@ -4,6 +4,14 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- [Lists of the most popular websites](docs/self-hosting/sites.md#the-most-popular-sites) in ten sizes, from 100 to 1,000,000.
+
+### Changed
+
+- `top-100k.txt` is sorted by name instead of popularity. Put `top-1k.txt` in front of it to fetch the most popular sites first.
+
 ## [2.3.0] - 2026-12-26
 
 ### Added

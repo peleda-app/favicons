@@ -203,7 +203,7 @@ dir = "/etc/favicons/icons"
 domains = []                  # e.g. ["example.com", "docs.example.org"]
 # Text files or https URLs: one domain or address per line, "1,example.com" as in
 # ranked lists is fine too, # starts a comment. The first lines are fetched first.
-# The 100 000 most popular websites, updated every week:
+# The 100 000 most popular websites; there are lists from top-100 to top-1m:
 # lists = ["https://raw.githubusercontent.com/peleda-app/favicons/lists/top-100k.txt"]
 lists = []
 max = 200000                  # sites from all lists together; the rest is left out

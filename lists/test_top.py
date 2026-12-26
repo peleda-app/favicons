@@ -1,7 +1,10 @@
 import gzip
 import io
+import pathlib
+import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import top
 
@@ -42,14 +45,45 @@ class Top(unittest.TestCase):
 
     def test_notices_a_broken_source(self):
         old = [f"site{i}.example" for i in range(10)]
-        self.assertIsNone(top.problem(old, [], 10))
-        self.assertIsNone(top.problem(old[:8] + ["a.example", "b.example"], old, 10))
-        self.assertIn("previous", top.problem(old[:5] + ["x"] * 5, old, 10))
-        self.assertIn("only 9", top.problem(old[:9], old, 10))
+        with mock.patch.multiple(top, SIZES=[5, 10], CHECKED=10):
+            self.assertIsNone(top.problem(old, []))
+            self.assertIsNone(top.problem(old[:8] + ["a.example", "b.example"], old))
+            self.assertIn("previous", top.problem(old[:5] + ["x"] * 5, old))
+            self.assertIn("only 9", top.problem(old[:9], old))
 
-    def test_the_list_explains_itself_in_comments(self):
-        for line in top.header(100_000, "2026-01-01").splitlines():
-            self.assertTrue(line.startswith("#"), line)
+    def test_names_the_files_after_their_size(self):
+        self.assertEqual(
+            [top.name(size) for size in (100, 500, 1_000, 200_000, 1_000_000)],
+            ["top-100.txt", "top-500.txt", "top-1k.txt", "top-200k.txt", "top-1m.txt"],
+        )
+
+    def test_writes_the_most_popular_sites_of_each_size_by_name(self):
+        ranked = ["d.example", "b.example", "c.example", "a.example"]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(top, "SIZES", [2, 4]):
+            out = pathlib.Path(tmp) / "out"
+            top.write(out, ranked, pathlib.Path(tmp) / "none")
+            self.assertEqual(
+                {path.name for path in out.iterdir()},
+                {"README.md", "LICENSE", "top-2.txt", "top-4.txt"},
+            )
+            self.assertEqual(top.domains(out / "top-2.txt"), ["b.example", "d.example"])
+            self.assertEqual(top.domains(out / "top-4.txt"), sorted(ranked))
+            self.assertIn("ShareAlike 4.0", (out / "LICENSE").read_text(encoding="utf-8"))
+            for size in (2, 4):
+                self.assertIn(top.name(size), (out / "README.md").read_text(encoding="utf-8"))
+
+    def test_keeps_a_file_until_enough_of_it_changed(self):
+        old = [f"site{i:03}.example" for i in range(100)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "top-100.txt"
+            published = top.page(old, 100)
+            path.write_text(published, encoding="utf-8")
+            for changed, kept in ((0, True), (2, True), (3, False)):
+                new = old[changed:] + [f"new{i}.example" for i in range(changed)]
+                self.assertEqual(top.current(path, new, 100) == published, kept, changed)
+                self.assertIn(top.current(path, new, 100), (published, top.page(new, 100)))
+            path.write_text("# older format\n" + "\n".join(reversed(old)) + "\n", encoding="utf-8")
+            self.assertEqual(top.current(path, old, 100), published)
 
 
 if __name__ == "__main__":

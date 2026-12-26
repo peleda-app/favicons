@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 import argparse
 import csv
-import datetime
 import gzip
 import io
 import ipaddress
+import pathlib
+import shutil
 import sys
 import urllib.request
 import zipfile
@@ -34,8 +35,11 @@ SOURCES = {
 }
 PSL_URL = "https://publicsuffix.org/list/public_suffix_list.dat"
 DEPTH = 1_000_000
-NAME = "top-100k.txt"
+SIZES = [100, 500, 1_000, 10_000, 100_000, 200_000, 300_000, 400_000, 500_000, 1_000_000]
+CHECKED = 100_000
+RAW = "https://raw.githubusercontent.com/peleda-app/favicons/lists"
 MIN_KEPT = 0.7
+MIN_CHANGED = 0.03
 
 
 def fetch(url):
@@ -140,28 +144,41 @@ def combine(lists, limit):
     return sorted((d for d in score if d in web), key=lambda d: (-score[d], d))[:limit]
 
 
-def header(limit, today):
+def name(size):
+    if size % 1_000_000 == 0:
+        return f"top-{size // 1_000_000}m.txt"
+    return f"top-{size // 1_000}k.txt" if size % 1_000 == 0 else f"top-{size}.txt"
+
+
+def page(sites, size):
     return "\n".join([
-        f"# The {limit:,} most popular websites, most popular first. Made on {today}.",
+        f"# The {size:,} most popular websites, in alphabetical order.",
         "# From Majestic Million, the Cisco Umbrella Popularity List and the Chrome UX Report.",
         "# License: CC BY-SA 4.0. How it is made: https://github.com/peleda-app/favicons/tree/lists",
+        *sorted(sites),
         "",
     ])
 
 
-def readme(counts, limit, today):
+def readme():
     lines = [
         "# Top sites",
         "",
-        f"`{NAME}` holds the {limit:,} most popular websites, one domain per line, most popular",
-        f"first. A workflow rebuilds it every week; this copy is from {today}. The branch has a",
-        "single commit that each run replaces, so it never grows.",
+        "The most popular websites, one domain per line. A workflow rebuilds the lists every week",
+        f"and updates a file when at least {MIN_CHANGED:.0%} of its sites changed.",
         "",
-        "[favicons](https://github.com/peleda-app/favicons) can keep the icons of all of them ready:",
+        "| Websites | File |",
+        "| -------: | ---- |",
+        *(f"| {size:,} | [{name(size)}]({RAW}/{name(size)}) |" for size in SIZES),
+        "",
+        "Every file has the most popular sites of its size, sorted by name, so that a diff shows",
+        "which ones came and went.",
+        "",
+        "[favicons](https://github.com/peleda-app/favicons) can keep the icons of a list ready:",
         "",
         "```toml",
         "[sites]",
-        f'lists = ["https://raw.githubusercontent.com/peleda-app/favicons/lists/{NAME}"]',
+        f'lists = ["{RAW}/{name(CHECKED)}"]',
         "```",
         "",
         "## How it is made",
@@ -171,43 +188,58 @@ def readme(counts, limit, today):
         "domains that Majestic or the Chrome UX Report know as websites are kept, because",
         "Umbrella counts DNS queries and also has API hosts.",
         "",
-        "| Source | Domains used | License |",
-        "| ------ | ------------ | ------- |",
+        "| Source | License |",
+        "| ------ | ------- |",
     ]
-    for key, meta in SOURCES.items():
+    for meta in SOURCES.values():
         lines.append(
-            f"| [{meta['name']}]({meta['home']}) | {counts.get(key, 0):,} | "
+            f"| [{meta['name']}]({meta['home']}) | "
             f"[{meta['license']}]({meta['license_url']}) |"
         )
     lines += [
         "",
-        "The list is licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/),",
-        "because it is derived from the Chrome UX Report. It says how popular a site is, not",
-        "whether it is safe or suitable for everyone.",
+        "The lists are licensed [CC BY-SA 4.0](LICENSE), because they are derived from the Chrome UX",
+        "Report. They say how popular a site is, not whether it is safe or suitable for everyone.",
         "",
     ]
     return "\n".join(lines)
 
 
 def domains(path):
-    lines = open(path, encoding="utf-8").read().splitlines()
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     return [line for line in lines if line and not line.startswith("#")]
 
 
-def problem(new, old, limit):
-    if len(new) < limit:
-        return f"only {len(new):,} of {limit:,} domains"
-    if old and len(set(new) & set(old)) < len(old) * MIN_KEPT:
+def problem(top, old):
+    if len(top) < max(SIZES):
+        return f"only {len(top):,} of {max(SIZES):,} domains"
+    if old and len(set(top[:CHECKED]) & set(old)) < len(old) * MIN_KEPT:
         return f"less than {MIN_KEPT:.0%} of the previous list is left; a source is probably broken"
     return None
 
 
+def current(path, sites, size):
+    old = domains(path)
+    if len(old) == size and path.read_text(encoding="utf-8") == page(old, size):
+        if len(set(sites) - set(old)) < size * MIN_CHANGED:
+            return page(old, size)
+    return page(sites, size)
+
+
+def write(out, top, previous):
+    out.mkdir(parents=True, exist_ok=True)
+    for size in SIZES:
+        text = current(previous / name(size), top[:size], size)
+        (out / name(size)).write_text(text, encoding="utf-8")
+    (out / "README.md").write_text(readme(), encoding="utf-8")
+    shutil.copyfile(pathlib.Path(__file__).with_name("LICENSE"), out / "LICENSE")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Build the list of popular sites in the lists branch")
-    ap.add_argument("--limit", type=int, default=100_000)
-    ap.add_argument("--out", default=NAME)
-    ap.add_argument("--readme", default="README.md")
-    ap.add_argument("--previous", help="the published list, to notice a broken source")
+    ap.add_argument("--out", type=pathlib.Path, default=pathlib.Path("out"), help="a directory")
+    ap.add_argument("--previous", type=pathlib.Path, default=pathlib.Path("previous"),
+                    help="a directory with the published lists, to notice a broken source")
     ap.add_argument("--input", nargs=2, action="append", metavar=("SOURCE", "FILE"), default=[],
                     help="use a downloaded copy instead of fetching, e.g. --input majestic majestic.csv")
     ap.add_argument("--psl", help="a downloaded public_suffix_list.dat")
@@ -215,26 +247,21 @@ def main():
 
     local = {k: v for k, v in args.input}
     suffixes = Suffixes(open(args.psl, encoding="utf-8").read() if args.psl else fetch(PSL_URL).decode())
-    lists, counts = {}, {}
+    lists = {}
     for key, meta in SOURCES.items():
         raw = open(local[key], "rb").read() if key in local else fetch(meta["url"])
         best = ranks(PARSERS[key](raw), suffixes)
         if not best:
             sys.exit(f"{key}: no domains parsed")
         lists[key] = best
-        counts[key] = len(best)
         print(f"{key}: {len(best):,} registrable domains", file=sys.stderr)
 
-    top = combine(lists, args.limit)
-    wrong = problem(top, domains(args.previous) if args.previous else [], args.limit)
+    top = combine(lists, max(SIZES))
+    wrong = problem(top, domains(args.previous / name(CHECKED)))
     if wrong:
         sys.exit(wrong)
-    today = datetime.date.today().isoformat()
-    with open(args.out, "w", encoding="utf-8") as f:
-        f.write(header(len(top), today) + "\n".join(top) + "\n")
-    with open(args.readme, "w", encoding="utf-8") as f:
-        f.write(readme(counts, len(top), today))
-    print(f"wrote {len(top):,} domains to {args.out}", file=sys.stderr)
+    write(args.out, top, args.previous)
+    print(f"wrote {len(SIZES)} lists to {args.out}", file=sys.stderr)
 
 
 if __name__ == "__main__":

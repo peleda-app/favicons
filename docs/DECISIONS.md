@@ -191,3 +191,19 @@ It is off by default, because it lets strangers spend CPU time and most servers 
 The Studio shows the mode even when it is off, with a notice how to turn it on. A hidden mode would never be found by the people who run the server.
 
 Phosphor and Lucide were added as the sets to pick from. Phosphor Fill reads best at 16 px, Duotone and Bold give two other moods, and Lucide covers thin outlines. Tabler looks too close to Lucide to be worth another 6,000 files. The thin styles of Phosphor are left out, because they disappear in a browser tab. Catalogs of brands stay out of the mode.
+
+## The server keeps listed sites fresh itself
+
+Icons of the 100,000 most popular sites used to be rendered in CI and shipped in an image. That made a large image for everybody and icons that aged until the next one. Now `sites.lists` names the sites and the running server fetches them. Nothing is listed by default.
+
+The list has its own workers. The queue of visitors holds 10,000 entries and shares workers between clients, so a long list would fill it and take half of them. Its limits are a number of workers, a number of fetches a minute without bursts, and one place in the render sandbox. It stops while any visitor waits in the queue; under a constant flood it makes no progress, which is the right side to fail on.
+
+The schedule is only in memory and is rebuilt from the dates in `meta.json`, so there is no second file that could disagree with the cache. Icons are checked at 80 to 95% of their life, at a place that depends on the name, so a list that was loaded in one go does not come back in one go. Failures are counted in `meta.json` and wait six times longer each time, up to the life of an icon. About a fifth of the popular sites have no usable icon, and with the hourly retry that visitors get they would cost far more than all the others.
+
+Background fetches skip upstream providers, or a third party would receive the list. The entry remembers that, and the first visitor who wants the site has them asked. They skip the age of the domain and of the hosts it points to: registries limit lookups, and the operator picked the sites.
+
+A storage that cannot be read is not an empty one. The site waits for an hour, or an outage would download everything again and replace good icons with failures. For the same reason nothing starts before the blocklists are loaded.
+
+An icon that did not change is written again, and so is one that could not be refreshed when the storage is not a local directory. Writing only its date would save requests to object storage, but the docs recommend lifecycle rules there, and those would then delete the images under a fresh `meta.json`.
+
+The list is in its own branch, `lists`, with one commit that the weekly workflow replaces. In `main` it would add over a megabyte to the history every week, and its license, CC BY-SA, differs from the code. The workflow refuses a list that is too short or lost more than 30% of the previous one.

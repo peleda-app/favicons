@@ -1,5 +1,5 @@
 import { SearchIcon, UploadIcon } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
 import { createCopy as copy } from '../content/create.ts'
 import { type Loadable, useCatalogLists } from '../data/catalogs.ts'
@@ -18,6 +18,7 @@ import { ChoiceRow, InspectorHint } from './inspector.tsx'
 import { checkerboard } from './studio-canvas.tsx'
 
 const PAGE = 120
+const AHEAD = '400px'
 
 function moveFocus(event: KeyboardEvent<HTMLElement>): void {
   const cells = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
@@ -46,6 +47,31 @@ function withStyle(items: readonly CatalogItem[], suffix?: string): readonly Cat
 
 function Message({ children }: { children: ReactNode }) {
   return <p className="px-3.5 py-3 text-xs text-fg-subtle">{children}</p>
+}
+
+function More({ shown, onMore }: { shown: number; onMore: () => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  const latest = useRef(onMore)
+  latest.current = onMore
+  useEffect(() => {
+    const end = row.current
+    if (!end || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some(({ isIntersecting }) => isIntersecting)) latest.current()
+      },
+      { root: end.parentElement, rootMargin: `0px 0px ${AHEAD} 0px` },
+    )
+    observer.observe(end)
+    return () => observer.disconnect()
+  }, [shown])
+  return (
+    <div ref={row} className="mt-2">
+      <Button size="sm" variant="ghost" className="w-full" onClick={onMore}>
+        {copy.more}
+      </Button>
+    </div>
+  )
 }
 
 export function librarySetsOf(catalogs: Loadable<CatalogSummary[]>) {
@@ -156,7 +182,10 @@ export function Library({ origin, fetch, catalogs, icon, onPick, offer }: Librar
           />
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-3">
+      <div
+        key={`${set.id} ${style?.suffix} ${query}`}
+        className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-3"
+      >
         {list?.status === 'error' ? (
           <div className="flex flex-col items-start gap-2 px-1 py-2">
             <p role="alert" className="text-xs text-danger">
@@ -173,7 +202,6 @@ export function Library({ origin, fetch, catalogs, icon, onPick, offer }: Librar
         ) : (
           <>
             <div
-              key={`${set.id} ${style?.suffix} ${query}`}
               data-slot="icon-grid"
               role="group"
               aria-label={copy.icons}
@@ -206,14 +234,7 @@ export function Library({ origin, fetch, catalogs, icon, onPick, offer }: Librar
               })}
             </div>
             {found.length > shown && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="mt-2 w-full"
-                onClick={() => setShown(shown + PAGE)}
-              >
-                {copy.more}
-              </Button>
+              <More shown={shown} onMore={() => setShown((n) => n + PAGE)} />
             )}
           </>
         )}

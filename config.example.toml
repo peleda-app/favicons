@@ -196,6 +196,21 @@ cdn = "public, max-age=600"
 # folder is fine; "" turns it off.
 dir = "/etc/favicons/icons"
 
+[sites]
+# Sites whose icons the server downloads in the background and refreshes before
+# they expire, so that visitors never wait for them. Off while both lists are
+# empty; needs cache.storage. Visitors always go first.
+domains = []                  # e.g. ["example.com", "docs.example.org"]
+# Text files or https URLs: one domain or address per line, "1,example.com" as in
+# ranked lists is fine too, # starts a comment. The first lines are fetched first.
+# The 100 000 most popular websites, updated every week:
+# lists = ["https://raw.githubusercontent.com/peleda-app/favicons/lists/top-100k.txt"]
+lists = []
+max = 200000                  # sites from all lists together; the rest is left out
+workers = 2                   # sites fetched at the same time, 1-16
+per_minute = 60               # at most this many fetches a minute: 100 000 sites take 28 hours
+reload_secs = 86400           # how often the lists are read again, at least 300
+
 [policy]
 # mail.example.com has an icon of its own, or that of example.com when it has none.
 # false redirects every subdomain to its registrable domain and never contacts it. Use

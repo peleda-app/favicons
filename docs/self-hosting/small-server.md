@@ -12,7 +12,7 @@ The defaults suit a 1 vCPU / 512 MB box, with the `catalogs` image too. If disk 
 3. **Keep `fetch.workers` low** (4–8). Fetching is the expensive part; the fair queue keeps honest users served under a flood.
 4. **Keep `render.decode_concurrency` at 1–2.** Decoding is CPU-bound and the limit caps the worst case of hostile images.
 5. **Set `min_domain_age_days` and a blocklist** if you serve a mail client: most spam domains are rejected without any outbound request. See [For mail](./configuration.md#for-mail-and-other-private-uses).
-6. **Pre-warm** the top few thousand domains after deployment by requesting them once.
+6. **Pre-warm** the sites you expect with [a list](./sites.md). The server fetches them slowly in the background and lets visitors go first.
 7. **Set `client_ip.source`** correctly behind a proxy ([details](./tls.md#behind-a-proxy)).
 
 Measured throughput is in [Benchmarks](../performance/benchmarks.md).

@@ -28,6 +28,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - run: python3 lists/test_top.py
       - run: git diff --exit-code && cargo publish --dry-run --locked --allow-dirty
       - name: sandbox selftest
         run: |

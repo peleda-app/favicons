@@ -1,17 +1,20 @@
 use std::collections::{BinaryHeap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use tokio::sync::Notify;
+
+use crate::sites::Sites;
 
 const BLOCK: u64 = 4096;
 const TOUCH_AFTER: Duration = Duration::from_secs(86_400);
 const CANDIDATES: usize = 8192;
 const RECENT: Duration = Duration::from_secs(60);
 const LOW_WATER: f64 = 0.9;
+const CROWDED: f64 = 0.95;
 
 pub struct Disk {
     root: PathBuf,
@@ -21,6 +24,10 @@ pub struct Disk {
     entries: AtomicU64,
     known: AtomicBool,
     unused_catalogs: OnceLock<HashSet<String>>,
+    sites: OnceLock<Arc<Sites>>,
+    kept_bytes: AtomicU64,
+    kept_entries: AtomicU64,
+    warned: AtomicBool,
     pub wake: Notify,
 }
 
@@ -41,6 +48,10 @@ impl Disk {
             entries: AtomicU64::new(0),
             known: AtomicBool::new(false),
             unused_catalogs: OnceLock::new(),
+            sites: OnceLock::new(),
+            kept_bytes: AtomicU64::new(0),
+            kept_entries: AtomicU64::new(0),
+            warned: AtomicBool::new(false),
             wake: Notify::new(),
         })
     }
@@ -49,11 +60,15 @@ impl Disk {
         self.root.join(domain).is_dir()
     }
 
-    pub fn added(&self, sizes: impl IntoIterator<Item = usize>, new_entry: bool) {
+    pub fn added(&self, domain: &str, sizes: impl IntoIterator<Item = usize>, new_entry: bool) {
         let mut bytes: u64 = sizes.into_iter().map(|n| allocated(n as u64)).sum();
         if new_entry {
             bytes += BLOCK;
             self.entries.fetch_add(1, Ordering::Relaxed);
+            if self.sites.get().is_some_and(|s| s.contains(domain)) {
+                self.kept_bytes.fetch_add(bytes, Ordering::Relaxed);
+                self.kept_entries.fetch_add(1, Ordering::Relaxed);
+            }
         }
         self.bytes.fetch_add(bytes, Ordering::Relaxed);
         if self.over() {
@@ -91,6 +106,24 @@ impl Disk {
         let _ = self.unused_catalogs.set(ids.clone());
     }
 
+    pub fn set_sites(&self, sites: Arc<Sites>) {
+        let _ = self.sites.set(sites);
+    }
+
+    pub fn is_crowded(&self) -> bool {
+        let nearly = |used: &AtomicU64, max: u64| {
+            max > 0 && used.load(Ordering::Relaxed) as f64 >= low_water(max) as f64 * CROWDED
+        };
+        let crowded = nearly(&self.kept_bytes, self.max_bytes)
+            || nearly(&self.kept_entries, self.max_entries);
+        if self.warned.swap(crowded, Ordering::Relaxed) != crowded && crowded {
+            tracing::warn!(
+                "the sites of sites.lists fill the disk cap of the cache; the rest will wait"
+            );
+        }
+        crowded
+    }
+
     fn is_unused(&self, name: &str) -> bool {
         crate::slugs::parse_key(name)
             .is_some_and(|(id, _)| self.unused_catalogs.get().is_some_and(|c| c.contains(id)))
@@ -98,7 +131,9 @@ impl Disk {
 
     pub fn sweep(&self) -> Sweep {
         let mut total = Sweep::default();
-        let mut oldest: BinaryHeap<(SystemTime, u64, String)> = BinaryHeap::new();
+        let mut oldest: BinaryHeap<(bool, SystemTime, u64, String)> = BinaryHeap::new();
+        let sites = self.sites.get().map(|s| s.names()).unwrap_or_default();
+        let mut kept = Sweep::default();
         let Ok(dir) = fs::read_dir(&self.root) else {
             self.store(&total);
             return total;
@@ -116,6 +151,11 @@ impl Disk {
             };
             total.bytes += used;
             total.entries += 1;
+            let listed = sites.contains(name.as_str());
+            if listed {
+                kept.bytes += used;
+                kept.entries += 1;
+            }
             let seen = if self.is_unused(&name) {
                 SystemTime::UNIX_EPOCH
             } else {
@@ -125,7 +165,7 @@ impl Disk {
             if catalog || now.duration_since(seen).is_ok_and(|age| age < RECENT) {
                 continue;
             }
-            oldest.push((seen, used, name));
+            oldest.push((listed, seen, used, name));
             if oldest.len() > CANDIDATES {
                 oldest.pop();
             }
@@ -133,17 +173,23 @@ impl Disk {
         if exceeds(total.bytes, total.entries, self.max_bytes, self.max_entries) {
             let goal_bytes = low_water(self.max_bytes);
             let goal_entries = low_water(self.max_entries);
-            for (_, used, name) in oldest.into_sorted_vec() {
+            for (listed, _, used, name) in oldest.into_sorted_vec() {
                 if total.bytes <= goal_bytes && total.entries <= goal_entries {
                     break;
                 }
                 if fs::remove_dir_all(self.root.join(&name)).is_ok() {
                     total.bytes = total.bytes.saturating_sub(used);
                     total.entries = total.entries.saturating_sub(1);
+                    if listed {
+                        kept.bytes = kept.bytes.saturating_sub(used);
+                        kept.entries = kept.entries.saturating_sub(1);
+                    }
                     total.evicted.push(name);
                 }
             }
         }
+        self.kept_bytes.store(kept.bytes, Ordering::Relaxed);
+        self.kept_entries.store(kept.entries, Ordering::Relaxed);
         self.store(&total);
         total
     }
@@ -276,6 +322,36 @@ mod tests {
     }
 
     #[test]
+    fn sites_of_the_lists_go_last_and_say_when_they_fill_the_disk() {
+        let root = tmp();
+        for name in ["listed-a.com", "listed-b.com"] {
+            entry(&root, name, 30, 10);
+        }
+        for name in ["x.com", "y.com"] {
+            entry(&root, name, 1, 10);
+        }
+        let sites = Arc::new(Sites::default());
+        sites.set(["listed-a.com", "listed-b.com"].map(Arc::from).into());
+        let disk = Disk::new(root.clone(), 0, 3).unwrap();
+        disk.set_sites(sites.clone());
+        assert_eq!(disk.sweep().evicted, ["x.com", "y.com"]);
+        assert!(disk.is_crowded());
+        let roomy = Disk::new(root.clone(), 0, 10).unwrap();
+        roomy.set_sites(sites.clone());
+        roomy.sweep();
+        for i in 2..9 {
+            assert!(!roomy.is_crowded(), "{i}");
+            roomy.added("visited.com", [10], true);
+            roomy.added("listed-a.com", [10], true);
+        }
+        assert!(roomy.is_crowded());
+        let tight = Disk::new(root.clone(), 0, 1).unwrap();
+        tight.set_sites(sites);
+        assert_eq!(tight.sweep().evicted.len(), 2);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn touch_marks_an_entry_as_recently_used() {
         let root = tmp();
         entry(&root, "old.com", 30, 10);
@@ -292,9 +368,9 @@ mod tests {
         let root = tmp();
         let disk = Disk::new(root.clone(), 3 * BLOCK, 0).unwrap();
         disk.sweep();
-        disk.added([10, 10], true);
+        disk.added("a.com", [10, 10], true);
         assert!(!disk.needs_sweep());
-        disk.added([10], false);
+        disk.added("a.com", [10], false);
         assert!(disk.needs_sweep());
         assert!(Disk::new(root.clone(), 0, 0).is_none());
         let _ = fs::remove_dir_all(root);

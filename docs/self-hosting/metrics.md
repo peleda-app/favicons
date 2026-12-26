@@ -27,6 +27,8 @@ description: The health check and every Prometheus metric with its labels.
 | `favicons_fetch_errors_total{stage,reason}` | counter |
 | `favicons_fetch_results_total{result,refresh}` | counter |
 | `favicons_create_total{result}` | counter |
+| `favicons_sites{state}` | gauge |
+| `favicons_sites_fetched_total{result}` | counter |
 | `favicons_page_views_total{referrer}` | counter |
 | `favicons_page_campaigns_total{source,campaign}` | counter |
 
@@ -84,6 +86,10 @@ These count the fetches that requests cause. Prerendered catalogs, overrides rea
 | `bimi`, `thesvg`, `catalog`, `upstream` | The BIMI record, theSVG, an icon catalog, an upstream provider. |
 
 `reason` of `favicons_fetch_errors_total` is `dns`, `connect`, `timeout`, `status_4xx`, `status_5xx`, `too_large`, `redirects`, `forbidden` (an address the fetch policy refuses), `decode` or `other`. Its `stage` is where the error ended the step, so a failed connection counts under `html`, `manifest` or `image`, and a job over `fetch.job_timeout_ms` under `total`.
+
+## Listed sites
+
+`favicons_sites` counts the sites of [`sites.lists`](./sites.md) by `state`: `ready` has an icon, `missing` was checked and has none or is blocked, `waiting` was not checked yet since the start. `favicons_sites_fetched_total` counts their background fetches with the same `result` as above. They are left out of every other fetch metric except `favicons_fetch_running` and `favicons_decode_errors_total`.
 
 ## Uploads
 

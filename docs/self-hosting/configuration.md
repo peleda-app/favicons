@@ -14,6 +14,7 @@ description: The config file, environment variables, catalogs and upstream provi
 | `FAVICONS_LOG_FORMAT=json` | JSON logs |
 | `FAVICONS_CACHE__STORAGE` | `none`, a directory, or `s3://`, `gs://`, `az://` ([storage](./storage.md)) |
 | `FAVICONS_OVERRIDES__DIR` | Folder with [your own icons](./overrides.md), `/etc/favicons/icons` by default |
+| `FAVICONS_SITES__LISTS` | Lists of sites to [keep ready](./sites.md) in the background |
 | `FAVICONS_TLS__ENABLED`, `FAVICONS_TLS__DOMAINS` | Built-in HTTPS ([TLS](./tls.md)) |
 | `FAVICONS_POLICY__BLOCKLISTS` | Hosts, adblock or plain-domain lists to refuse |
 | `FAVICONS_SERVER__PRIVATE_HOSTS` | Hosts that answer from the cache only ([private requests](../api/private.md)) |

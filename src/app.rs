@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use moka::sync::Cache;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use url::Url;
 
 use crate::age::DomainAge;
@@ -22,6 +22,7 @@ use crate::palette::Palette;
 use crate::policy::Policy;
 use crate::queue::FairQueue;
 use crate::sandbox::Renderer;
+use crate::sites::{Sites, is_background};
 use crate::store::{Icon, Meta, Status, Store, now};
 use crate::vector::Vector;
 use crate::visits::Visits;
@@ -57,6 +58,8 @@ pub struct App {
     pub instance: String,
     pub started_at: u64,
     decode_slots: Arc<Semaphore>,
+    background_decode: Arc<Semaphore>,
+    pub sites: Arc<Sites>,
     pub request_slots: Arc<Semaphore>,
     pub create: crate::create::Create,
 }
@@ -109,6 +112,10 @@ impl App {
         let slugs = crate::catalogs::Catalogs::new(&cfg.catalogs, baked.unwrap_or_default());
         let mut store = Store::new(&cfg.cache, &cfg.http_cache)?;
         store.set_seeds(slugs.seeds());
+        let sites = Arc::new(Sites::default());
+        if let Some(disk) = &store.disk {
+            disk.set_sites(sites.clone());
+        }
         Ok(Arc::new(Self {
             store,
             profiles: crate::http::Profiles::new(&cfg.http_cache)?,
@@ -154,6 +161,8 @@ impl App {
                 .time_to_idle(Duration::from_secs(3_600))
                 .build(),
             decode_slots: Arc::new(Semaphore::new(cfg.render.decode_concurrency)),
+            background_decode: Arc::new(Semaphore::new(1)),
+            sites,
             request_slots: Arc::new(Semaphore::new(cfg.server.max_concurrent_requests)),
             create: crate::create::Create::new(&cfg.create),
             client,
@@ -173,7 +182,14 @@ impl App {
         }
     }
 
+    pub fn is_incomplete(&self, meta: &Meta) -> bool {
+        meta.upstream_skipped && !self.cfg.upstream.providers.is_empty() && !is_background()
+    }
+
     pub fn is_stale(&self, meta: &Meta) -> bool {
+        if self.is_incomplete(meta) {
+            return true;
+        }
         if meta.status == Status::Ok && meta.source.is_some() {
             return false;
         }
@@ -211,9 +227,16 @@ impl App {
         }
     }
 
-    async fn decode_slot(&self) -> anyhow::Result<tokio::sync::OwnedSemaphorePermit> {
+    async fn decode_slot(
+        &self,
+    ) -> anyhow::Result<(Option<OwnedSemaphorePermit>, OwnedSemaphorePermit)> {
         let _timer = self.stats.stage(Stage::DecodeWait);
-        Ok(self.decode_slots.clone().acquire_owned().await?)
+        let own = if is_background() {
+            Some(self.background_decode.clone().acquire_owned().await?)
+        } else {
+            None
+        };
+        Ok((own, self.decode_slots.clone().acquire_owned().await?))
     }
 
     pub async fn create_icon(&self, image: Vec<u8>) -> anyhow::Result<Made> {
@@ -287,11 +310,37 @@ impl App {
         }
     }
 
-    async fn work(&self, domain: &str, waited: Duration) {
-        let _flight = match self.parent_of(domain) {
+    async fn flight_of<'a>(&'a self, domain: &'a str) -> Option<crate::flight::Flight<'a>> {
+        match self.parent_of(domain) {
             None => Some(self.flights.board(domain).await),
             Some(_) => None,
+        }
+    }
+
+    pub async fn keep_fresh(&self, domain: &str) {
+        let _flight = self.flight_of(domain).await;
+        let Ok(prev) = self.store.try_meta(domain).await else {
+            return;
         };
+        let prev = prev.map(Arc::new);
+        match &prev {
+            Some(meta) if crate::sites::next_check(self, domain, meta) > now() => {
+                self.refresh(meta).await;
+            }
+            _ => measured(false, self.load(domain, prev)).await,
+        }
+    }
+
+    async fn save(&self, meta: Meta, images: Images) {
+        if is_background() {
+            self.store.put_cold(meta, images).await;
+        } else {
+            self.store.put(meta, images).await;
+        }
+    }
+
+    async fn work(&self, domain: &str, waited: Duration) {
+        let _flight = self.flight_of(domain).await;
         let prev = self.store.meta(domain).await;
         if let Some(prev) = &prev
             && !self.is_stale(prev)
@@ -320,6 +369,15 @@ impl App {
             source,
         } = loaded;
         let failed = matches!(meta.status, Status::NotFound | Status::FetchFailed);
+        let asked = prev.as_ref().is_some_and(|p| {
+            matches!(p.status, Status::NotFound | Status::FetchFailed) && !p.upstream_skipped
+        });
+        meta.upstream_skipped =
+            failed && !asked && is_background() && !self.cfg.upstream.providers.is_empty();
+        let failures = match meta.status {
+            Status::Ok => 0,
+            _ => prev.as_ref().map_or(0, |p| p.failures).saturating_add(1),
+        };
         let is_icon = |m: &Arc<Meta>| m.status == Status::Ok;
         let prev = match prev.filter(is_icon) {
             None if failed => self.store.meta(domain).await.filter(is_icon),
@@ -342,6 +400,7 @@ impl App {
                 images = copies;
             }
             (Parent::Missing, Some(prev)) if failed => {
+                images = self.renewed(prev).await;
                 meta = Meta {
                     fetched_at: self.retry_like(Status::FetchFailed),
                     ..(**prev).clone()
@@ -357,9 +416,36 @@ impl App {
             meta.palette_rev = crate::palette::REVISION;
         }
         meta.mono_rev = crate::render::MONO_REVISION;
-        tracing::info!(domain, status = ?meta.status, ms = started.elapsed().as_millis() as u64, "fetched");
-        self.store.put(meta, images).await;
+        meta.failures = failures;
+        meta.failed_at = (failures > 0).then(now);
+        let ms = started.elapsed().as_millis() as u64;
+        if is_background() {
+            tracing::debug!(domain, status = ?meta.status, ms, "fetched for sites.lists");
+        } else {
+            tracing::info!(domain, status = ?meta.status, ms, "fetched");
+        }
+        self.save(meta, images).await;
         drop(timer);
+    }
+
+    async fn renewed(&self, meta: &Meta) -> Images {
+        let mut images = Vec::new();
+        if self.cfg.cache.is_local_dir() {
+            return images;
+        }
+        for (slot, there) in [
+            (Slot::Color, meta.color.is_some()),
+            (Slot::Mono, meta.mono.is_some()),
+        ] {
+            if there && let Some(icon) = self.store.image(meta, slot).await {
+                images.push((slot, icon.raw().to_vec()));
+            }
+        }
+        images
+    }
+
+    fn vouched_for(&self, site: &str) -> bool {
+        is_background() || self.sites.contains(site)
     }
 
     fn retry_like(&self, status: Status) -> u64 {
@@ -383,6 +469,10 @@ impl App {
             .to_string()
     }
 
+    pub fn site(&self, raw: &str) -> Option<String> {
+        self.normalize(raw).map(|n| self.site_of(&n))
+    }
+
     fn registrable(&self, site: &str) -> String {
         self.normalize(site)
             .map_or_else(|| site.to_string(), |n| n.registrable)
@@ -395,7 +485,7 @@ impl App {
         Some(self.registrable(site)).filter(|parent| parent != site)
     }
 
-    fn refuses(&self, site: &str) -> bool {
+    pub fn refuses(&self, site: &str) -> bool {
         !self.store.is_override(site) && self.policy.is_blocked(site, site)
     }
 
@@ -515,7 +605,7 @@ impl App {
             None => {}
         }
         meta.mono_rev = crate::render::MONO_REVISION;
-        self.store.put(meta, images).await;
+        self.save(meta, images).await;
         true
     }
 
@@ -524,11 +614,11 @@ impl App {
             return self.fetch_catalog_item(domain, id, slug).await;
         }
         let too_new = match &self.age {
-            Some(age) => {
+            Some(age) if !self.vouched_for(domain) => {
                 let _timer = self.stats.stage(Stage::Age);
                 age.is_too_new(&self.registrable(domain)).await
             }
-            None => false,
+            _ => false,
         };
         if too_new {
             return Meta::new(domain, Status::TooNew).into();
@@ -548,11 +638,11 @@ impl App {
         drop(timer);
         match site {
             SiteLookup::Blocked => {
-                tracing::info!(domain, "blocked by the filtering DNS resolver");
+                tracing::debug!(domain, "blocked by the filtering DNS resolver");
                 return Meta::new(domain, Status::Blocked).into();
             }
             SiteLookup::NotFound => {
-                tracing::info!(domain, "domain does not resolve");
+                tracing::debug!(domain, "domain does not resolve");
                 return Meta::new(domain, Status::NotFound).into();
             }
             SiteLookup::Resolvable => {}
@@ -638,7 +728,7 @@ impl App {
             meta.provenance = Some(Provenance::Site);
             images.push((Slot::Color, vector.svg.into_bytes()));
         }
-        if meta.color.is_none() && self.parent_of(domain).is_none() {
+        if meta.color.is_none() && !is_background() && self.parent_of(domain).is_none() {
             for template in &self.cfg.upstream.providers {
                 let Some(url) = crate::config::Upstream::url(template, domain) else {
                     continue;
@@ -786,6 +876,7 @@ impl App {
             return Ok(());
         }
         if let Some(age) = &self.age
+            && !self.vouched_for(site)
             && age.is_too_new(&n.registrable).await
         {
             return Err("domain too new");
@@ -1282,6 +1373,9 @@ impl App {
         };
         let app = self.clone();
         tokio::spawn(async move {
+            if app.cfg.sites.is_on() {
+                app.sites.loaded().await;
+            }
             loop {
                 let d = disk.clone();
                 let Ok(sweep) = tokio::task::spawn_blocking(move || d.sweep()).await else {
@@ -1448,7 +1542,9 @@ impl App {
             let every = Duration::from_secs(app.cfg.policy.reload_secs.max(60));
             loop {
                 app.policy.reload(&app.list_client).await;
-                tokio::time::sleep(every).await;
+                let retry = Duration::from_secs(300);
+                let wait = if app.policy.is_ready() { every } else { retry };
+                tokio::time::sleep(wait.min(every)).await;
             }
         });
     }
@@ -1590,7 +1686,7 @@ mod tests {
     }
 
     fn metric(app: &App, series: &str) -> f64 {
-        let text = app.stats.render(0, 0, 0, 0);
+        let text = app.stats.render(0, 0, 0, 0, &app.sites);
         crate::metrics::tests::assert_well_formed(&text);
         crate::metrics::tests::sample(&text, series).unwrap_or_else(|| panic!("no {series}"))
     }
@@ -1715,6 +1811,35 @@ mod tests {
         assert_eq!(meta.domain, domain);
         let icon = app.store.image(&meta, Slot::Color).await.unwrap();
         icon.raw().to_vec()
+    }
+
+    #[tokio::test]
+    async fn an_icon_that_is_kept_is_written_again_where_objects_expire() {
+        let dir = std::env::temp_dir().join(format!("favicons-kept-{}", rand::random::<u64>()));
+        for (storage, copies) in [("memory:///".into(), 1), (dir.display().to_string(), 0)] {
+            let mut cfg = offline().cfg.clone();
+            cfg.cache.storage = storage;
+            let app = App::with_studio(cfg, None).unwrap();
+            put_icon(&app, "example.com", crate::vector::warning(false)).await;
+            let meta = app.store.meta("example.com").await.unwrap();
+            assert_eq!(app.renewed(&meta).await.len(), copies);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn listed_sites_and_what_they_point_to_skip_the_age_check() {
+        let mut cfg = offline().cfg.clone();
+        cfg.policy.min_domain_age_days = 30;
+        cfg.policy.unknown_domain_age = crate::config::UnknownAge::Block;
+        let app = App::with_studio(cfg, None).unwrap();
+        let cdn = Url::parse("https://cdn.example.net/icon.png").unwrap();
+        assert!(app.host_allowed("example.com", &cdn).await.is_err());
+        let job = crate::sites::background(app.host_allowed("example.com", &cdn));
+        assert!(job.await.is_ok());
+        app.sites.set([Arc::from("example.com")].into());
+        assert!(app.host_allowed("example.com", &cdn).await.is_ok());
+        assert!(app.host_allowed("example.org", &cdn).await.is_err());
     }
 
     #[tokio::test]

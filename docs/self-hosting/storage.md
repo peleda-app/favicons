@@ -19,13 +19,13 @@ description: Cache backends, TTLs, disk caps, prerendered icons and the storage 
 
 `[cache.options]` is passed to `object_store` for regions, endpoints and credentials. TTLs are separate for real icons (`ttl_secs`, 7 days), missing icons, failures, too-new and blocked domains. Storage misses are remembered in memory for `absent_ttl_secs`.
 
-On a local disk, cap the cache with `cache.max_disk_bytes` or `cache.max_disk_entries`: the least recently used domains are deleted until usage is back under 90% of the cap. The cap costs no memory per icon; a background pass walks the directory when usage crosses it, at most once a minute, otherwise once an hour. On object storage use lifecycle rules.
+On a local disk, cap the cache with `cache.max_disk_bytes` or `cache.max_disk_entries`: the least recently used domains are deleted until usage is back under 90% of the cap; [listed sites](./sites.md) go last. The cap costs no memory per icon; a background pass walks the directory when usage crosses it, at most once a minute, otherwise once an hour. On object storage use lifecycle rules.
 
 ## Prerendered icons
 
 `cache.seed` points at a read-only directory consulted when the working cache has no entry: `.pack` files made by `favicons pack DIR OUT.pack`, then a `v4/` tree. The directory is never written to or evicted. For sites, a copy of the same entry in the working cache wins.
 
-The `favicons:catalogs` image has its icon catalogs in `/catalogs`, in one `.pack` file: a sorted index plus the data, instead of tens of thousands of small files. Sites are not prerendered; the server fetches each one on its first request.
+The `favicons:catalogs` image has its icon catalogs in `/catalogs`, in one `.pack` file: a sorted index plus the data, instead of tens of thousands of small files. Sites are not prerendered: the server fetches each one on its first request, or in the background when it is [on a list](./sites.md).
 
 The lists of those catalogs are next to the pack, in `lists/`. The server reads them at start and serves their icons only from the image: it never downloads, renders or refreshes them, and an old copy in the cache volume is ignored. So an updated image shows its new icons at once.
 

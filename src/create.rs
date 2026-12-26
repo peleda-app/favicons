@@ -266,7 +266,7 @@ mod tests {
         assert!(crate::palette::Rgb::parse(plate).is_some());
         assert!(
             app.stats
-                .render(0, 0, 0, 0)
+                .render(0, 0, 0, 0, &Default::default())
                 .contains("favicons_create_total{result=\"ok\"} 1")
         );
     }
@@ -386,7 +386,7 @@ mod tests {
         let _place = slot.acquire_owned().await.unwrap();
         assert!(
             app.stats
-                .render(0, 0, 0, 0)
+                .render(0, 0, 0, 0, &Default::default())
                 .contains("favicons_create_total{result=\"ok\"} 1")
         );
     }
@@ -401,7 +401,7 @@ mod tests {
         assert_eq!(send(&app, TRIANGLE, &[]).await.status(), 503);
         assert!(
             app.stats
-                .render(0, 0, 0, 0)
+                .render(0, 0, 0, 0, &Default::default())
                 .contains("favicons_create_total{result=\"busy\"} 1")
         );
     }

@@ -17,6 +17,7 @@ mod domain;
 mod flight;
 mod http;
 mod limiter;
+mod lists;
 mod metrics;
 mod net;
 mod openapi;
@@ -30,6 +31,7 @@ mod render;
 mod sandbox;
 mod server;
 mod site;
+mod sites;
 mod slugs;
 mod store;
 mod studio;
@@ -124,6 +126,7 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let _ = net::crypto_provider().install_default();
     let cfg = config::Config::load(config_path.as_deref())?;
     if check_only {
+        sites::check(&cfg)?;
         println!("config ok");
         return Ok(());
     }
@@ -276,6 +279,7 @@ async fn run(cfg: config::Config) -> anyhow::Result<()> {
     app.spawn_slug_reloaders();
     app.spawn_workers();
     app.spawn_disk_sweeper();
+    sites::spawn(&app);
 
     if let Some(addr) = app.cfg.server.admin_listen {
         let admin = http::admin_router(app.clone());

@@ -240,6 +240,7 @@ pub fn admin_router(app: Arc<App>) -> Router {
                     app.queue.running(),
                     blocked,
                     app.catalog.as_ref().map_or(0, |c| c.len()),
+                    &app.sites,
                 );
                 (
                     [(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")],
@@ -536,6 +537,7 @@ async fn serve_icon(
 async fn serve_key(app: &Arc<App>, req: &Req, client: ClientKey) -> Response {
     let domain = &req.name;
     let known = app.store.meta(domain).await;
+    let known = known.filter(|m| req.nested || req.private || !app.is_incomplete(m));
     if known.is_none()
         && req.private
         && let Some(meta) = app.stand_in(domain).await
@@ -574,7 +576,10 @@ async fn serve_key(app: &Arc<App>, req: &Req, client: ClientKey) -> Response {
                     .is_ok()
                 && let Some(meta) = app.store.meta(domain).await
             {
-                return serve_meta(app, req, &meta, Source::Origin, false).await;
+                if !app.is_incomplete(&meta) {
+                    return serve_meta(app, req, &meta, Source::Origin, false).await;
+                }
+                let _ = app.queue.push(domain, client);
             }
             fallback(app, req, FallbackReason::Queued)
         }
@@ -2323,6 +2328,29 @@ mod routing_tests {
         let r = get_with(&app, "/color/example.org", &[("x-icon-private", "0")]).await;
         assert_eq!(r.headers().get(H_REASON).unwrap(), "queued");
         assert_eq!(app.queue.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_visitor_makes_up_for_a_provider_the_list_did_not_ask() {
+        let with = |providers: Vec<String>| {
+            let mut cfg = app().cfg.clone();
+            cfg.upstream.providers = providers;
+            crate::app::App::with_studio(cfg, None).unwrap()
+        };
+        let providers = vec!["https://icons.example/{domain}".to_string()];
+        for (app, reason) in [(with(providers), "queued"), (with(vec![]), "not-found")] {
+            let mut meta = crate::store::Meta::new("example.com", Status::NotFound);
+            meta.upstream_skipped = true;
+            app.store.put(meta, vec![]).await;
+            let r = get_with(&app, "/color/example.com", &[]).await;
+            assert_eq!(r.headers().get("x-icon-fallback-reason").unwrap(), reason);
+            let private = [("x-icon-private", "1")];
+            let r = get_with(&app, "/color/example.com", &private).await;
+            assert_eq!(
+                r.headers().get("x-icon-fallback-reason").unwrap(),
+                "not-found"
+            );
+        }
     }
 
     #[tokio::test]

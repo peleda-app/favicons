@@ -4,6 +4,19 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
+### Added
+
+- [`sites.lists`](docs/self-hosting/sites.md) and `sites.domains`: the server downloads the icons of these websites in the background and refreshes them before they expire. Lists are text files or addresses. The speed is limited and visitors go first.
+- A list of the 100,000 most popular websites, updated every week in the [`lists` branch](https://github.com/peleda-app/favicons/tree/lists).
+- `favicons --check-config` also reads the local lists and names the lines that are not a domain.
+- `favicons_sites` and `favicons_sites_fetched_total` show how far the server is with the lists.
+
+### Changed
+
+- "Create icon" shows more icons of a set by itself when you scroll to the end.
+
 ## [2.2.0] - 2026-12-26
 
 ### Added
@@ -221,7 +234,8 @@ min_domain_age_days = 30
 
 - Fallbacks that may soon be replaced by a real icon are cached for a short time only.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/peleda-app/favicons/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/peleda-app/favicons/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/peleda-app/favicons/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/peleda-app/favicons/compare/v2.0.0...v2.1.0

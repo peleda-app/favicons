@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="262" viewBox="0 0 720 262" font-family="system-ui, sans-serif" font-size="14">
+<rect width="720" height="262" rx="10" fill="#1c1c1e"/>
+<text x="24" y="34" fill="#f4f4f5" font-size="16" font-weight="600">One icon, saved and sent in different ways</text>
+<text x="24" y="56" fill="#a1a1aa" font-size="13">The favicons.page logo, a very simple drawing. ICO files hold 16, 32 and 48 px.</text>
+<text x="24" y="98" fill="#f4f4f5">ICO, bitmaps, sent as is</text><rect x="224" y="82" width="360.0" height="22" rx="4" fill="#f87171"/><text x="594.0" y="98" fill="#f4f4f5">15,086 bytes</text>
+<text x="24" y="142" fill="#f4f4f5">ICO, PNG inside</text><rect x="224" y="126" width="47.4" height="22" rx="4" fill="#fbbf24"/><text x="281.4" y="142" fill="#f4f4f5">1,987 bytes</text>
+<text x="24" y="186" fill="#f4f4f5">ICO, bitmaps, gzip</text><rect x="224" y="170" width="28.1" height="22" rx="4" fill="#4ade80"/><text x="262.1" y="186" fill="#f4f4f5">1,176 bytes</text>
+<text x="24" y="230" fill="#f4f4f5">SVG, sent as is</text><rect x="224" y="214" width="8.8" height="22" rx="4" fill="#4ade80"/><text x="242.8" y="230" fill="#f4f4f5">368 bytes</text>
+</svg>

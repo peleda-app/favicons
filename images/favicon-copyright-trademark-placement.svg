@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300" font-family="system-ui, sans-serif" font-size="14">
+<defs><g id="i"><rect width="22" height="22" rx="6" fill="#e8613c"/><path d="M6 15L11 6l5 9z" fill="#fbf0df"/></g></defs>
+<rect width="720" height="300" rx="10" fill="#1c1c1e"/>
+<text x="24" y="36" fill="#f4f4f5" font-size="16" font-weight="600">Same icon, three messages</text>
+<g fill="#242427"><rect x="24" y="56" width="212" height="136" rx="8" stroke="#4ade80"/><rect x="254" y="56" width="212" height="136" rx="8" stroke="#fbbf24"/><rect x="484" y="56" width="212" height="136" rx="8" stroke="#f87171"/></g>
+<text x="40" y="82" fill="#a1a1aa" font-size="13">Useful links</text>
+<use href="#i" x="40" y="96"/><text x="72" y="112" fill="#f4f4f5">Example Maps</text>
+<g fill="#3f3f46"><rect x="40" y="128" width="22" height="22" rx="6"/><rect x="72" y="134" width="96" height="9" rx="4"/><rect x="40" y="160" width="22" height="22" rx="6"/><rect x="72" y="166" width="76" height="9" rx="4"/></g>
+<text x="360" y="100" fill="#f4f4f5" text-anchor="middle" font-weight="600">Trusted by</text>
+<use href="#i" x="309" y="120"/><g fill="#3f3f46"><rect x="349" y="120" width="22" height="22" rx="6"/><rect x="389" y="120" width="22" height="22" rx="6"/></g>
+<rect x="290" y="160" width="140" height="9" rx="4" fill="#3f3f46"/>
+<path d="M496 108V80q0-8 8-8h134q8 0 8 8v28z" fill="#3f3f46"/><use href="#i" x="506" y="79"/><text x="536" y="95" fill="#f4f4f5" font-size="13">Your site</text>
+<rect x="496" y="108" width="188" height="72" fill="#1c1c1e"/><g fill="#3f3f46"><rect x="510" y="122" width="120" height="9" rx="4"/><rect x="510" y="140" width="158" height="9" rx="4"/><rect x="510" y="158" width="90" height="9" rx="4"/></g>
+<g font-weight="600"><text x="24" y="222" fill="#4ade80">"This link goes there"</text><text x="254" y="222" fill="#fbbf24">"They work with us"</text><text x="484" y="222" fill="#f87171">"We are them"</text></g>
+<g fill="#a1a1aa" font-size="13"><text x="24" y="246">Points to the owner.</text><text x="24" y="266">Usually allowed.</text><text x="254" y="246">Claims a relationship.</text><text x="254" y="266">Needs to be true and agreed.</text><text x="484" y="246">Passes as the owner.</text><text x="484" y="266">Do not do this.</text></g>
+</svg>

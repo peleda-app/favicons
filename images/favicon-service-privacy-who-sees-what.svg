@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="560" viewBox="0 0 720 560" font-family="system-ui, sans-serif">
+  <rect width="720" height="560" rx="10" fill="#1c1c1e"/>
+  <text x="24" y="36" font-size="17" font-weight="600" fill="#f4f4f5">Who sees what when an icon loads</text>
+  <g font-size="13"><circle cx="30" cy="55" r="5" fill="#f87171"/><text x="42" y="60" fill="#a1a1aa">sees the user</text><circle cx="156" cy="55" r="5" fill="#4ade80"/><text x="168" y="60" fill="#a1a1aa">does not see the user</text></g>
+  <text x="24" y="92" font-size="14" font-weight="600" fill="#e8613c">Direct</text>
+  <rect x="24" y="102" width="120" height="54" rx="8" fill="#242427" stroke="#3f3f46"/><text x="36" y="125" font-size="14" fill="#f4f4f5">Device</text><text x="36" y="144" font-size="13" fill="#a1a1aa">Asks</text>
+  <path d="M149 129H574m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="580" y="102" width="116" height="54" rx="8" fill="#242427" stroke="#f87171"/><text x="592" y="125" font-size="14" fill="#f4f4f5">Website</text><text x="592" y="144" font-size="13" fill="#f87171">User's IP</text>
+  <text x="24" y="186" font-size="14" font-weight="600" fill="#e8613c">Icon service</text>
+  <rect x="24" y="196" width="120" height="54" rx="8" fill="#242427" stroke="#3f3f46"/><text x="36" y="219" font-size="14" fill="#f4f4f5">Device</text><text x="36" y="238" font-size="13" fill="#a1a1aa">Asks</text>
+  <path d="M149 223H372m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="378" y="196" width="170" height="54" rx="8" fill="#242427" stroke="#f87171"/><text x="390" y="219" font-size="14" fill="#f4f4f5">Icon service</text><text x="390" y="238" font-size="13" fill="#f87171">User's IP, domain</text>
+  <path d="M553 223H574m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="580" y="196" width="116" height="54" rx="8" fill="#242427" stroke="#4ade80"/><text x="592" y="219" font-size="14" fill="#f4f4f5">Website</text><text x="592" y="238" font-size="13" fill="#4ade80">Service's IP</text>
+  <text x="24" y="280" font-size="14" font-weight="600" fill="#e8613c">Proxy on your server</text>
+  <rect x="24" y="290" width="120" height="54" rx="8" fill="#242427" stroke="#3f3f46"/><text x="36" y="313" font-size="14" fill="#f4f4f5">Device</text><text x="36" y="332" font-size="13" fill="#a1a1aa">Asks</text>
+  <path d="M149 317H170m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="176" y="290" width="170" height="54" rx="8" fill="#242427" stroke="#f87171"/><text x="188" y="313" font-size="14" fill="#f4f4f5">Your server</text><text x="188" y="332" font-size="13" fill="#f87171">User's IP, domain</text>
+  <path d="M351 317H372m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="378" y="290" width="170" height="54" rx="8" fill="#242427" stroke="#4ade80"/><text x="390" y="313" font-size="14" fill="#f4f4f5">Icon service</text><text x="390" y="332" font-size="13" fill="#4ade80">Domain, server's IP</text>
+  <path d="M553 317H574m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="580" y="290" width="116" height="54" rx="8" fill="#242427" stroke="#4ade80"/><text x="592" y="313" font-size="14" fill="#f4f4f5">Website</text><text x="592" y="332" font-size="13" fill="#4ade80">Service's IP</text>
+  <text x="24" y="374" font-size="14" font-weight="600" fill="#e8613c">Your own fetcher</text>
+  <rect x="24" y="384" width="120" height="54" rx="8" fill="#242427" stroke="#3f3f46"/><text x="36" y="407" font-size="14" fill="#f4f4f5">Device</text><text x="36" y="426" font-size="13" fill="#a1a1aa">Asks</text>
+  <path d="M149 411H170m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="176" y="384" width="170" height="54" rx="8" fill="#242427" stroke="#f87171"/><text x="188" y="407" font-size="14" fill="#f4f4f5">Your server</text><text x="188" y="426" font-size="13" fill="#f87171">User's IP, domain</text>
+  <path d="M351 411H574m-5-5 5 5-5 5" fill="none" stroke="#a1a1aa" stroke-width="2"/>
+  <rect x="580" y="384" width="116" height="54" rx="8" fill="#242427" stroke="#4ade80"/><text x="592" y="407" font-size="14" fill="#f4f4f5">Website</text><text x="592" y="426" font-size="13" fill="#4ade80">Server's IP</text>
+  <text x="24" y="468" font-size="14" font-weight="600" fill="#e8613c">Stored icons only</text>
+  <rect x="24" y="478" width="120" height="54" rx="8" fill="#242427" stroke="#3f3f46"/><text x="36" y="501" font-size="14" fill="#f4f4f5">Device</text><text x="36" y="520" font-size="13" fill="#a1a1aa">Has the icon</text>
+  <text x="176" y="510" font-size="14" fill="#4ade80">No request leaves the device.</text>
+</svg>

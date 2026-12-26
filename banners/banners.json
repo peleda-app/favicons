@@ -1,0 +1,31 @@
+{
+  "model": "google/gemini-nano-banana-3",
+  "aspect_ratio": "16:9",
+  "style": "Hand-drawn 2D background art in the manner of a modern European comedy point-and-click adventure game set in a junkyard world: confident slightly wobbly dark ink outlines of varying width, painted colours with soft brush shading, crooked exaggerated shapes, contraptions and houses patched together from scrap metal, pipes, rivets and planks. Colours: warm rust orange #e8613c, cream and ochre lit by lamps, against dusty teal and deep blue evening tones. Original design, no existing characters. Composition: a full painted scene that fills the whole picture, with ONE main object in the centre, large, bright and readable even as a small thumbnail. The surroundings are painted too, but calmer, darker and softer with distance: a few big shapes few small details, so that the picture feels airy and not crowded. Absolutely no text, letters, numbers, signs with writing, logos, watermarks, frames or borders. No human faces, no folk art, no nesting dolls, no national symbols.",
+  "scenes": {
+    "favicon-guide": "an old crumpled treasure map pinned to a crooked wooden board, a dashed path on it ends at a glowing orange square tile stuck on with a pin. The place: a cabin of a grounded airship with a round window",
+    "favicon-sizes": "three rounded square metal tiles leaning against each other, small, medium and large, all with the same simple embossed leaf. The place: a rooftop terrace above a scrap town at sunset",
+    "favicon-formats": "a scrap-metal toaster with four slots, a square tile pops out of each slot: one made of coarse blocks, the others smoother and smoother. The place: a cramped kitchen with a small window at dawn",
+    "obsolete-favicon-tags": "an overfull dented rubbish bin with a crooked lid, old rusty square tiles stick out of it. The place: a back alley between crooked houses in light rain",
+    "how-browsers-choose-favicons": "a wobbly claw machine made of scrap, its three-fingered claw holds one glowing orange tile above a small heap of tiles. The place: a run-down amusement arcade tent",
+    "favicon-history": "a bulky old beige computer patched with rivets and a bent antenna, one orange square glows on its round-cornered screen. The place: an attic with a round window and moonlight",
+    "svg-favicon-dark-mode": "a crooked street lamp with two heads: one is a small sun, the other a small crescent moon, a leaf hangs between them. The place: a cliff edge, the sky is day on the left and night on the right",
+    "favicon-design-16px": "a giant pencil held by a small mechanical arm finishes a tiny square tile on a workbench. The place: a painter's studio in an old water tower",
+    "web-app-manifest-icons": "a chunky home-made mobile phone built of scrap with a crank on its side, one single large round orange icon with a simple leaf on its cream screen. The place: a market stall under a patched awning in the evening",
+    "favicon-frameworks": "an open rusty toolbox with a wrench, a hammer and one glowing orange square tile inside. The place: a garage with an open door and the evening sky behind",
+    "favicon-performance": "a home-made rocket sled built from a pipe and planks, one small orange tile strapped on top, a flame at the back. The place: a salt flat with a long horizon at sunrise",
+    "favicon-not-updating": "an old fridge with its door ajar, inside it a frozen grey tile in a block of ice with small icicles. The place: a snowed-in junk hut, blue winter light through the window",
+    "favicon-google-search": "a big brass magnifying glass on three spindly mechanical legs bends over one orange tile on the ground. The place: a foggy valley with distant scrap towers",
+    "favicon-api-comparison": "a scrap-metal vending machine with three chutes, three square tiles have dropped out: one sharp, one blurred, one blank. The place: an empty railway platform at night with one lamp",
+    "google-favicon-api": "a very large ornate brass machine with pipes and gauges without writing, out of its huge funnel falls one tiny orange tile. The place: a tall factory hall with skylights",
+    "build-favicon-fetcher": "a clumsy robot dog made of scrap runs with an orange square tile in its mouth, one ear is a bent spring",
+    "self-hosted-favicon-services": "a tiny crooked shed on stilts with a smoking chimney pipe, a small server with green lights glows in its open door. The place: a quiet lake shore with reeds at night",
+    "svg-favicon-security": "a picture frame with a painted leaf in it, a mechanical boxing glove on a spring bursts out of the canvas. The place: a dusty small gallery with a bare wall",
+    "favicon-ssrf": "a heavy riveted vault door in a short piece of wall, a small wind-up courier robot with a parcel stands in front of it. The place: the foot of a huge dam wall in the evening",
+    "favicon-service-privacy": "a brass periscope with one big glass eye rises out of a mailbox and peeks around. The place: a suburban street of crooked scrap houses at night",
+    "favicon-supercookies": "a big round cookie with one bite missing sits on a plate under a cracked glass dome, tiny square crumbs glow. The place: a small night cafe with an empty counter",
+    "favicon-hash": "a mechanical fingerprint stamp presses a glowing fingerprint made of rings on an orange square tile. The place: a detective's office with blinds and a green lamp",
+    "favicon-phishing-malware": "a big rusty fishing hook on a rope with a shiny golden padlock as bait. The place: under water in a murky green harbour, light from above",
+    "favicon-copyright-trademark": "a crooked old balance scale made of scrap, an orange tile on one pan and a wax-sealed scroll on the other. The place: a shabby courtroom with high windows"
+  }
+}

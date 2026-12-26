@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="330" viewBox="0 0 720 330" font-family="system-ui, sans-serif">
+  <defs>
+    <path id="f" d="M7 5h19v6H14v4h10v6H14v7H7z"/>
+  </defs>
+  <rect width="720" height="330" rx="10" fill="#1c1c1e"/>
+  <text x="24" y="34" font-size="16" font-weight="600" fill="#f4f4f5">The same letter on a light and a dark tab</text>
+
+  <text x="24" y="116" font-size="14" fill="#a1a1aa">Light tab</text>
+  <text x="24" y="206" font-size="14" fill="#a1a1aa">Dark tab</text>
+
+  <rect x="104" y="66" width="592" height="86" rx="8" fill="#ffffff"/>
+  <rect x="104" y="158" width="592" height="86" rx="8" fill="#3c3c3c" stroke="#3f3f46"/>
+
+  <g transform="translate(131 79) scale(1.875)"><use href="#f" fill="#1c1c1e"/></g>
+  <g transform="translate(131 171) scale(1.875)"><use href="#f" fill="#1c1c1e"/></g>
+
+  <g transform="translate(250 79) scale(1.875)"><use href="#f" fill="#1c1c1e"/></g>
+  <g transform="translate(250 171) scale(1.875)"><use href="#f" fill="#f4f4f5"/></g>
+
+  <g transform="translate(369 79) scale(1.875)"><use href="#f" fill="#e8613c"/></g>
+  <g transform="translate(369 171) scale(1.875)"><use href="#f" fill="#e8613c"/></g>
+
+  <g transform="translate(488 79) scale(1.875)"><use href="#f" fill="#1c1c1e" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></g>
+  <g transform="translate(488 171) scale(1.875)"><use href="#f" fill="#1c1c1e" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></g>
+
+  <g transform="translate(607 79) scale(1.875)"><rect width="32" height="32" rx="7" fill="#e8613c"/><use href="#f" fill="#ffffff"/></g>
+  <g transform="translate(607 171) scale(1.875)"><rect width="32" height="32" rx="7" fill="#e8613c"/><use href="#f" fill="#ffffff"/></g>
+
+  <g font-size="14" fill="#f4f4f5" text-anchor="middle">
+    <text x="161" y="274">Dark only</text>
+    <text x="280" y="274">Media query</text>
+    <text x="399" y="274">Mid tone</text>
+    <text x="518" y="274">Outline</text>
+    <text x="637" y="274">Plate</text>
+  </g>
+  <g font-size="13" text-anchor="middle">
+    <text x="161" y="298" fill="#f87171">lost on dark</text>
+    <text x="280" y="298" fill="#fbbf24">needs support</text>
+    <text x="399" y="298" fill="#fbbf24">close to 3:1</text>
+    <text x="518" y="298" fill="#4ade80">works alone</text>
+    <text x="637" y="298" fill="#4ade80">works alone</text>
+  </g>
+</svg>

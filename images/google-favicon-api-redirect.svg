@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="290" viewBox="0 0 720 290" font-family="system-ui, sans-serif">
+  <rect width="720" height="290" rx="10" fill="#1c1c1e"/>
+  <text x="24" y="36" font-size="17" font-weight="600" fill="#f4f4f5">One icon, two requests to Google</text>
+  <g fill="#242427" stroke="#3f3f46">
+    <rect x="24" y="100" width="196" height="110" rx="8"/>
+    <rect x="272" y="100" width="196" height="110" rx="8"/>
+    <rect x="520" y="60" width="176" height="90" rx="8" stroke="#4ade80"/>
+    <rect x="520" y="172" width="176" height="90" rx="8" stroke="#f87171"/>
+  </g>
+  <g font-size="15" font-weight="600" fill="#f4f4f5">
+    <text x="38" y="128">www.google.com</text>
+    <text x="286" y="128">t0 to t3.gstatic.com</text>
+    <text x="534" y="88">200, an icon</text>
+    <text x="534" y="200">404, a PNG globe</text>
+  </g>
+  <g font-size="13" fill="#a1a1aa">
+    <text x="38" y="151">/s2/favicons</text>
+    <text x="286" y="151">/faviconV2</text>
+    <text x="534" y="111">May be under your sz</text>
+    <text x="534" y="223">Always 16 x 16</text>
+  </g>
+  <g font-size="13" fill="#fbbf24">
+    <text x="38" y="188">301, cached 30 min</text>
+    <text x="534" y="134">Cached 7 days</text>
+    <text x="534" y="246">No cache header</text>
+  </g>
+  <g stroke="#e8613c" stroke-width="2" fill="none">
+    <path d="M220 155H264M257 149l7 6l-7 6"/>
+    <path d="M468 140C494 140 490 105 512 105M505 99l7 6l-7 6"/>
+    <path d="M468 170C494 170 490 217 512 217M505 211l7 6l-7 6"/>
+  </g>
+</svg>

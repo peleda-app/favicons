@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="340" viewBox="0 0 720 340" font-family="system-ui, sans-serif" font-size="13">
+<rect width="720" height="340" rx="10" fill="#1c1c1e"/>
+<marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 8 4 0 8z" fill="#a1a1aa"/></marker>
+<text x="24" y="34" fill="#fbf0df" font-size="14" font-weight="600">Collect candidates</text>
+<rect x="24" y="48" width="150" height="88" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="38" y="76" fill="#f4f4f5" font-size="15" font-weight="600">Host name</text>
+<text x="38" y="100" fill="#a1a1aa">one spelling,</text>
+<text x="38" y="119" fill="#a1a1aa">no IP addresses</text>
+<rect x="198" y="48" width="150" height="88" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="212" y="76" fill="#f4f4f5" font-size="15" font-weight="600">Page head</text>
+<text x="212" y="100" fill="#a1a1aa">stop at &lt;/head&gt;,</text>
+<text x="212" y="119" fill="#a1a1aa">512 KB at most</text>
+<rect x="372" y="48" width="150" height="88" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="386" y="76" fill="#f4f4f5" font-size="15" font-weight="600">Link tags</text>
+<text x="386" y="100" fill="#a1a1aa">real HTML parser,</text>
+<text x="386" y="119" fill="#a1a1aa">resolve the base</text>
+<rect x="546" y="48" width="150" height="88" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="560" y="76" fill="#f4f4f5" font-size="15" font-weight="600">Manifest</text>
+<text x="560" y="100" fill="#a1a1aa">only if no icon</text>
+<text x="560" y="119" fill="#a1a1aa">is large enough</text>
+<path d="M176 92H196" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<path d="M350 92H370" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<path d="M524 92H544" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<path d="M621 138V156H99V190" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<text x="198" y="182" fill="#fbf0df" font-size="14" font-weight="600">Choose one and remember it</text>
+<rect x="24" y="192" width="150" height="88" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="38" y="220" fill="#f4f4f5" font-size="15" font-weight="600">Default paths</text>
+<text x="38" y="244" fill="#a1a1aa">/favicon.ico and</text>
+<text x="38" y="263" fill="#a1a1aa">touch icon</text>
+<rect x="198" y="192" width="150" height="88" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="212" y="220" fill="#f4f4f5" font-size="15" font-weight="600">Sort by size</text>
+<text x="212" y="244" fill="#a1a1aa">best fit first,</text>
+<text x="212" y="263" fill="#a1a1aa">8 files at most</text>
+<rect x="372" y="192" width="150" height="88" rx="8" fill="#242427" stroke="#e8613c"/>
+<text x="386" y="220" fill="#f4f4f5" font-size="15" font-weight="600">Download</text>
+<text x="386" y="244" fill="#a1a1aa">check the bytes,</text>
+<text x="386" y="263" fill="#a1a1aa">read the real size</text>
+<rect x="546" y="192" width="150" height="88" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="560" y="220" fill="#f4f4f5" font-size="15" font-weight="600">Cache</text>
+<text x="560" y="244" fill="#a1a1aa">icon 7 days,</text>
+<text x="560" y="263" fill="#a1a1aa">no icon 1 day</text>
+<path d="M176 236H196" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<path d="M350 236H370" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<path d="M524 236H544" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<path d="M430 282V304H273V284" fill="none" stroke="#a1a1aa" stroke-width="2" marker-end="url(#a)"/>
+<text x="286" y="322" fill="#fbbf24">not an image, or too small: next one</text>
+<text x="560" y="304" fill="#a1a1aa">No icon at all:</text><text x="560" y="322" fill="#4ade80">draw a placeholder</text>
+</svg>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440"><rect width="720" height="440" rx="10" fill="#1c1c1e"/>
+<text x="24" y="34" fill="#f4f4f5" font-size="17" text-anchor="start" font-weight="600" font-family="system-ui, sans-serif">An ICO file from start to end</text>
+<text x="24" y="56" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">idle.ico, 57,746 bytes, not to scale</text>
+<rect x="24" y="76" width="96" height="72" rx="6" fill="#242427" stroke="#e8613c" stroke-width="1.5"/>
+<text x="72.0" y="107" fill="#f4f4f5" font-size="15" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">Header</text>
+<text x="72.0" y="130" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">6 bytes</text>
+<text x="26" y="168" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">0</text>
+<rect x="124" y="76" width="128" height="72" rx="6" fill="#242427" stroke="#fbbf24" stroke-width="1.5"/>
+<text x="188.0" y="107" fill="#f4f4f5" font-size="15" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">Directory</text>
+<text x="188.0" y="130" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">4 x 16 bytes</text>
+<text x="126" y="168" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">6</text>
+<rect x="256" y="76" width="96" height="72" rx="6" fill="#242427" stroke="#4ade80" stroke-width="1.5"/>
+<text x="304.0" y="107" fill="#f4f4f5" font-size="15" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">16 px</text>
+<text x="304.0" y="130" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">BMP</text>
+<text x="258" y="168" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">70</text>
+<rect x="356" y="76" width="96" height="72" rx="6" fill="#242427" stroke="#4ade80" stroke-width="1.5"/>
+<text x="404.0" y="107" fill="#f4f4f5" font-size="15" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">32 px</text>
+<text x="404.0" y="130" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">BMP</text>
+<text x="358" y="168" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">1,198</text>
+<rect x="456" y="76" width="96" height="72" rx="6" fill="#242427" stroke="#4ade80" stroke-width="1.5"/>
+<text x="504.0" y="107" fill="#f4f4f5" font-size="15" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">48 px</text>
+<text x="504.0" y="130" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">BMP</text>
+<text x="458" y="168" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">5,462</text>
+<rect x="556" y="76" width="140" height="72" rx="6" fill="#242427" stroke="#fbf0df" stroke-width="1.5"/>
+<text x="626.0" y="107" fill="#f4f4f5" font-size="15" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">256 px</text>
+<text x="626.0" y="130" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">PNG</text>
+<text x="558" y="168" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">15,102</text>
+<text x="24" y="190" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">Byte offset of each part</text>
+<path d="M184 150V212" stroke="#fbbf24" stroke-width="1.5"/>
+<rect x="24" y="212" width="672" height="204" rx="8" fill="#242427" stroke="#3f3f46"/>
+<text x="40" y="240" fill="#f4f4f5" font-size="15" text-anchor="start" font-weight="600" font-family="system-ui, sans-serif">The fourth directory entry, byte by byte</text>
+<rect x="40" y="258" width="58" height="42" rx="5" fill="#1c1c1e" stroke="#e8613c"/>
+<text x="69.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">00</text>
+<text x="69.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">width</text>
+<text x="69.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">256</text>
+<rect x="102" y="258" width="58" height="42" rx="5" fill="#1c1c1e" stroke="#e8613c"/>
+<text x="131.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">00</text>
+<text x="131.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">height</text>
+<text x="131.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">256</text>
+<rect x="164" y="258" width="58" height="42" rx="5" fill="#1c1c1e" stroke="#3f3f46"/>
+<text x="193.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">00</text>
+<text x="193.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">colors</text>
+<text x="193.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">0</text>
+<rect x="226" y="258" width="72" height="42" rx="5" fill="#1c1c1e" stroke="#3f3f46"/>
+<text x="262.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">00</text>
+<text x="262.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">reserved</text>
+<text x="262.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">0</text>
+<rect x="302" y="258" width="68" height="42" rx="5" fill="#1c1c1e" stroke="#3f3f46"/>
+<text x="336.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">01 00</text>
+<text x="336.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">planes</text>
+<text x="336.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">1</text>
+<rect x="374" y="258" width="68" height="42" rx="5" fill="#1c1c1e" stroke="#3f3f46"/>
+<text x="408.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">20 00</text>
+<text x="408.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">bits</text>
+<text x="408.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">32</text>
+<rect x="446" y="258" width="108" height="42" rx="5" fill="#1c1c1e" stroke="#3f3f46"/>
+<text x="500.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">94 A6 00 00</text>
+<text x="500.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">size</text>
+<text x="500.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">42,644</text>
+<rect x="558" y="258" width="108" height="42" rx="5" fill="#1c1c1e" stroke="#e8613c"/>
+<text x="612.0" y="284" fill="#fbf0df" font-size="14" text-anchor="middle" font-weight="400" font-family="ui-monospace, monospace">FE 3A 00 00</text>
+<text x="612.0" y="322" fill="#a1a1aa" font-size="13" text-anchor="middle" font-weight="400" font-family="system-ui, sans-serif">offset</text>
+<text x="612.0" y="344" fill="#f4f4f5" font-size="14" text-anchor="middle" font-weight="600" font-family="system-ui, sans-serif">15,102</text>
+<text x="40" y="378" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">A width or height of 0 means 256, because one byte ends at 255.</text>
+<text x="40" y="400" fill="#a1a1aa" font-size="13" text-anchor="start" font-weight="400" font-family="system-ui, sans-serif">Numbers are little-endian: FE 3A 00 00 is 0x3AFE, or 15,102.</text>
+</svg>

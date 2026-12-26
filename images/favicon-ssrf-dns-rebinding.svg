@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="330" viewBox="0 0 720 330" font-family="system-ui, sans-serif">
+<rect width="720" height="330" rx="10" fill="#1c1c1e"/>
+<g font-size="15" font-weight="600">
+<text x="24" y="38" fill="#f87171">Check, then fetch: two lookups</text>
+<text x="24" y="196" fill="#4ade80">Check while connecting: one lookup</text>
+</g>
+<g fill="#242427" stroke="#3f3f46">
+<rect x="24" y="54" width="150" height="80" rx="8"/><rect x="198" y="54" width="150" height="80" rx="8"/>
+<rect x="372" y="54" width="150" height="80" rx="8"/>
+<rect x="24" y="212" width="150" height="80" rx="8"/><rect x="198" y="212" width="150" height="80" rx="8"/>
+</g>
+<rect x="546" y="54" width="150" height="80" rx="8" fill="#242427" stroke="#f87171"/>
+<rect x="372" y="212" width="324" height="80" rx="8" fill="#242427" stroke="#4ade80"/>
+<g stroke="#a1a1aa" stroke-width="2" fill="none">
+<path d="M176 94h18M350 94h18M524 94h18M176 252h18M350 252h18"/>
+<path d="M189 89l6 5-6 5M363 89l6 5-6 5M537 89l6 5-6 5M189 247l6 5-6 5M363 247l6 5-6 5"/>
+</g>
+<g font-size="14" fill="#f4f4f5" text-anchor="middle">
+<text x="99" y="88">DNS lookup 1</text><text x="273" y="88">Filter</text><text x="447" y="88">DNS lookup 2</text><text x="621" y="88">Connect</text>
+<text x="99" y="246">DNS lookup</text><text x="273" y="246">Filter</text><text x="534" y="246">Connect to the checked address</text>
+</g>
+<g font-size="13" fill="#a1a1aa" text-anchor="middle">
+<text x="99" y="112">8.8.8.8</text><text x="273" y="112">8.8.8.8 is fine</text><text x="447" y="112">127.0.0.1</text><text x="621" y="112" fill="#f87171">to 127.0.0.1</text>
+<text x="99" y="270">8.8.8.8</text><text x="273" y="270">8.8.8.8 is fine</text><text x="534" y="270" fill="#4ade80">8.8.8.8, and nothing else</text>
+</g>
+</svg>

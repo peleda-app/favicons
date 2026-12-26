@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="400" viewBox="0 0 720 400" font-family="system-ui, sans-serif">
+  <rect width="720" height="400" rx="10" fill="#1c1c1e"/>
+  <text x="24" y="36" font-size="17" font-weight="600" fill="#f4f4f5">Where an old favicon can survive</text>
+  <text x="24" y="58" font-size="13" fill="#a1a1aa">The request stops at the first copy that still counts as fresh.</text>
+
+  <g fill="#242427" stroke="#3f3f46">
+    <rect x="24" y="84" width="150" height="116" rx="8"/>
+    <rect x="198" y="84" width="150" height="116" rx="8"/>
+    <rect x="372" y="84" width="150" height="116" rx="8"/>
+    <rect x="546" y="84" width="150" height="116" rx="8" stroke="#4ade80"/>
+  </g>
+  <g font-size="15" font-weight="600" fill="#f4f4f5">
+    <text x="38" y="112">Icon database</text>
+    <text x="212" y="112">HTTP cache</text>
+    <text x="386" y="112">CDN</text>
+    <text x="560" y="112">Your server</text>
+  </g>
+  <g font-size="13" fill="#a1a1aa">
+    <text x="38" y="136">In the browser</text>
+    <text x="212" y="136">In the browser</text>
+    <text x="386" y="136">Shared by all</text>
+    <text x="560" y="136">The new file</text>
+  </g>
+  <g font-size="13" fill="#fbbf24">
+    <text x="38" y="164">Chrome: up to</text>
+    <text x="38" y="182">7 days</text>
+    <text x="212" y="164">Until max-age ends,</text>
+    <text x="212" y="182">longer in Firefox</text>
+    <text x="386" y="164">Until it expires</text>
+    <text x="386" y="182">or you purge it</text>
+  </g>
+  <text x="560" y="164" font-size="13" fill="#4ade80">Up to date</text>
+
+  <g stroke="#a1a1aa" stroke-width="2" fill="none">
+    <path d="M177 142h16m-5-5 5 5-5 5"/>
+    <path d="M351 142h16m-5-5 5 5-5 5"/>
+    <path d="M525 142h16m-5-5 5 5-5 5"/>
+  </g>
+
+  <path d="M24 226v14h498v-14" fill="none" stroke="#e8613c" stroke-width="2"/>
+  <text x="24" y="264" font-size="14" fill="#e8613c">A new icon URL misses all three copies, so the new file is fetched.</text>
+
+  <text x="24" y="304" font-size="14" font-weight="600" fill="#f4f4f5">Separate copies with their own schedule</text>
+  <g fill="#242427" stroke="#3f3f46">
+    <rect x="24" y="320" width="208" height="56" rx="8"/>
+    <rect x="256" y="320" width="208" height="56" rx="8"/>
+    <rect x="488" y="320" width="208" height="56" rx="8"/>
+  </g>
+  <g font-size="14" fill="#f4f4f5">
+    <text x="38" y="343">Service worker</text>
+    <text x="270" y="343">Home screen</text>
+    <text x="502" y="343">Google Search</text>
+  </g>
+  <g font-size="13" fill="#a1a1aa">
+    <text x="38" y="363">Follows its own code</text>
+    <text x="270" y="363">Saved when added</text>
+    <text x="502" y="363">After the next crawl</text>
+  </g>
+</svg>

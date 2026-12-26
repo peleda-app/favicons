@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 
 import { Studio } from '../src/app.tsx'
 import { SponsorLink } from '../src/blocks/sponsor-link.tsx'
-import { machineLinks, repoLink, sponsorCopy, sponsorLink } from '../src/content/studio.ts'
+import { blogUrl, machineLinks, repoLink, sponsorCopy, sponsorLink } from '../src/content/studio.ts'
 import type { Fetcher } from '../src/data/probe.ts'
 import { iconUrl, listPlate } from '../src/lib/icon-url.ts'
 import {
@@ -47,6 +47,7 @@ export function SitePage({ fetch }: { fetch?: Fetcher }) {
     () => [
       { href: docsUrl, label: 'Docs' },
       { href: selfHostUrl, label: 'Self-host' },
+      { href: blogUrl, label: 'Blog' },
       ...machineLinks,
       {
         href: repoLink('favicons-page'),

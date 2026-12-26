@@ -41,6 +41,8 @@ https://favicons.page/#/create/phosphor/rocket-launch-fill?name=Orbit&shape=supe
 
 Ctrl+Z or ⌘Z takes a change back, and adding Shift repeats it.
 
+The blog explains [which files and tags a site needs](https://favicons.page/blog/favicon-guide) and [how to draw an icon that reads at 16 px](https://favicons.page/blog/favicon-design-16px).
+
 ## Ask an AI assistant
 
 [`/llms.txt`](https://favicons.page/llms.txt) teaches assistants to do this. Give yours the address and say what you build, for example: "Read https://favicons.page/llms.txt and make an icon for my recipe app, warm colours." It answers with a link like the one above, and you change the rest by hand.

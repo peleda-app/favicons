@@ -86,7 +86,7 @@ describe('website', () => {
     expect(headHtml(input({ folder: 'icons' }))).toBe(
       [
         '<link rel="icon" href="/icons/favicon.ico" sizes="32x32">',
-        '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">',
+        '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml" sizes="any">',
         '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">',
         '<link rel="manifest" href="/icons/site.webmanifest">',
         '<meta name="theme-color" content="#eff0f8" media="(prefers-color-scheme: light)">',

@@ -1,4 +1,5 @@
 export const docsUrl = 'https://favicons.page/docs/'
+export const blogUrl = 'https://favicons.page/blog/'
 export const repoUrl = 'https://github.com/peleda-app/favicons'
 export const npmUrl = 'https://www.npmjs.com/package/favicons.page'
 export const sponsorUrl = 'https://github.com/sponsors/kriakiku'

@@ -207,3 +207,13 @@ A storage that cannot be read is not an empty one. The site waits for an hour, o
 An icon that did not change is written again, and so is one that could not be refreshed when the storage is not a local directory. Writing only its date would save requests to object storage, but the docs recommend lifecycle rules there, and those would then delete the images under a fresh `meta.json`.
 
 The lists are in their own branch, `lists`, because their license, CC BY-SA, differs from the code and their updates would bury the history of `main`. The files are sorted by name and the branch keeps its history, so a diff shows which sites came and went. A file is replaced only when at least 3% of its sites differ from the published ones; smaller changes add up until they reach that. All ten files take about 7 MB compressed, and an update adds one or two. The workflow refuses lists that are too short or lost more than 30% of the previous top 100,000.
+
+## The blog is a branch and only the demo image has it
+
+Articles change on another schedule than the code, and their pictures would stay in the history of `main` for good. They live in the branch `blog`, and a push there builds the demo image again without a release. The image for everybody gets only the few lines that serve a second folder of pages. It reads the folder at start like the documentation, so the banners are kept small.
+
+The articles are CC BY 4.0, not MIT like the code: anybody may reuse them, but has to name favicons.page and link to the article.
+
+Views are counted by the name of the article. The names come from the files the image was built with, never from the request, so a made-up address cannot add a series.
+
+An article needs a listed place, a banner, a description that fits a search result, and links that lead somewhere; otherwise the build fails.

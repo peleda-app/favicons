@@ -98,7 +98,7 @@ Use it when somebody asks for a favicon, an app icon or a logo mark for somethin
 
 ```html
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 ```
@@ -133,6 +133,7 @@ Save it as `icon.svg` and link it with `rel="icon"`. Render `favicon.ico` and th
 - [Documentation](https://favicons.page/docs/)
 - [Get the favicon of any website](https://favicons.page/docs/guide/get-favicon)
 - [Create a favicon or app icon](https://favicons.page/docs/guide/create-icon)
+- [Articles about favicon formats, APIs and security](https://favicons.page/blog/llms.txt)
 - [Full HTTP contract](https://favicons.page/docs/api/overview)
 - [Security model](https://favicons.page/docs/security/model)
 - [Source code, MIT](https://github.com/peleda-app/favicons)

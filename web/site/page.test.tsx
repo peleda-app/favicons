@@ -132,6 +132,7 @@ describe('favicons.page edition', () => {
     expect(links).toEqual([
       'https://favicons.page/docs/',
       'https://favicons.page/docs/self-hosting/install',
+      'https://favicons.page/blog/',
       'https://www.npmjs.com/package/favicons.page',
       '/llms.txt',
       '/openapi.json',

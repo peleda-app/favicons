@@ -1,8 +1,11 @@
+import { existsSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import { renderToString } from 'preact-render-to-string'
 
 import { SitePage } from '../site/page.tsx'
+import { blogDir, buildBlog } from './blog.tsx'
 import { brotli, bundle, fill, kb, root } from './bundle.ts'
 import { buildDocs } from './docs.tsx'
 
@@ -23,4 +26,11 @@ const LIMIT = 84 * 1024
 if (size > LIMIT) throw new Error(`the page is over ${kb(LIMIT)} of brotli`)
 
 const docs = await buildDocs(`${out}/docs`)
-console.log(`docs: ${docs.pages} pages, css ${kb(docs.css)}, js ${kb(docs.js)}`)
+console.log(`docs: ${docs.docs.size} pages, css ${kb(docs.css)}, js ${kb(docs.js)}`)
+
+if (existsSync(join(blogDir, 'README.md'))) {
+  const blog = await buildBlog(blogDir, `${out}/blog`, docs.docs)
+  console.log(`blog: ${blog.posts} articles, css ${kb(blog.css)}, ${kb(blog.bytes)} in all`)
+} else {
+  console.log('blog: none, check out the blog branch into blog/ to build it')
+}

@@ -24,13 +24,15 @@ pub struct Visits {
     sources: Vec<String>,
     campaigns: Vec<String>,
     tagged: Vec<AtomicU64>,
+    articles: Vec<String>,
+    read: Vec<AtomicU64>,
 }
 
 impl Visits {
-    pub fn new(cfg: &PageMetrics, own: &str) -> Self {
+    pub fn new(cfg: &PageMetrics, own: &str, mut articles: Vec<String>) -> Self {
         let mut referrers: Vec<String> = Vec::new();
         let mut domains = BTreeMap::new();
-        if !cfg.referrers.is_empty() {
+        if !cfg.referrers.is_empty() || !articles.is_empty() {
             referrers.extend(REFERRERS.map(String::from));
         }
         for (domain, name) in &cfg.referrers {
@@ -52,10 +54,17 @@ impl Visits {
         } else {
             (tags(&cfg.sources), tags(&cfg.campaigns))
         };
+        articles.sort_unstable();
         let counters = |n| (0..n).map(|_| AtomicU64::new(0)).collect();
         Self {
             own: own.to_string(),
-            views: counters(referrers.len()),
+            views: counters(if cfg.referrers.is_empty() {
+                0
+            } else {
+                referrers.len()
+            }),
+            read: counters(articles.len() * referrers.len()),
+            articles,
             tagged: counters(sources.len() * campaigns.len()),
             domains,
             referrers,
@@ -72,6 +81,13 @@ impl Visits {
             && let Some(at) = self.tag(query.unwrap_or_default())
         {
             self.tagged[at].fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub fn record_article(&self, headers: &HeaderMap, article: &str) {
+        if let Ok(at) = self.articles.binary_search_by(|a| a.as_str().cmp(article)) {
+            let at = at * self.referrers.len() + self.referrer(headers);
+            self.read[at].fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -141,6 +157,19 @@ impl Visits {
                 self.campaigns[i % self.campaigns.len()]
             );
         }
+        if !self.read.is_empty() {
+            let _ = writeln!(s, "# TYPE favicons_blog_views_total counter");
+        }
+        for (i, count) in self.read.iter().enumerate() {
+            let article = self.articles[i / self.referrers.len()].as_str();
+            let _ = writeln!(
+                s,
+                "favicons_blog_views_total{{article=\"{}\",referrer=\"{}\"}} {}",
+                if article.is_empty() { "index" } else { article },
+                self.referrers[i % self.referrers.len()],
+                count.load(Ordering::Relaxed)
+            );
+        }
     }
 }
 
@@ -185,7 +214,7 @@ pub mod tests {
             (Some("https://\"} 1"), "other"),
             (Some("\u{1f4a9}"), "other"),
         ] {
-            let v = Visits::new(&lists(), "favicons.page");
+            let v = Visits::new(&lists(), "favicons.page", Vec::new());
             let mut h = HeaderMap::new();
             if let Some(r) = referer {
                 h.insert(
@@ -199,7 +228,7 @@ pub mod tests {
             assert_eq!(text(&v).matches("} 1").count(), 1, "{referer:?}");
         }
         let long = format!("https://favicons.page/{}", "a".repeat(5_000));
-        let v = Visits::new(&lists(), "favicons.page");
+        let v = Visits::new(&lists(), "favicons.page", Vec::new());
         let h = HeaderMap::from_iter([(REFERER, long.parse().unwrap())]);
         v.record(&h, None);
         assert!(text(&v).contains("{referrer=\"internal\"} 1"));
@@ -226,7 +255,7 @@ pub mod tests {
             ),
             ("", None),
         ] {
-            let v = Visits::new(&lists(), "favicons.page");
+            let v = Visits::new(&lists(), "favicons.page", Vec::new());
             v.record(&HeaderMap::new(), Some(query));
             let text = text(&v);
             let lines: Vec<_> = text
@@ -245,19 +274,46 @@ pub mod tests {
 
     #[test]
     fn empty_lists_mean_no_metrics() {
-        let v = Visits::new(&PageMetrics::default(), "favicons.page");
+        let v = Visits::new(&PageMetrics::default(), "favicons.page", Vec::new());
         v.record(&HeaderMap::new(), Some("utm_source=x&utm_campaign=y"));
         assert_eq!(text(&v), "");
         let only_sources = PageMetrics {
             sources: vec!["hn".into()],
             ..PageMetrics::default()
         };
-        let v = Visits::new(&only_sources, "favicons.page");
+        let v = Visits::new(&only_sources, "favicons.page", Vec::new());
         v.record(&HeaderMap::new(), Some("utm_source=hn&utm_campaign=y"));
         assert_eq!(
             text(&v),
             "# TYPE favicons_page_campaigns_total counter\n\
              favicons_page_campaigns_total{source=\"hn\",campaign=\"other\"} 1\n"
         );
+    }
+
+    #[test]
+    fn articles_are_counted_by_the_names_of_their_files() {
+        let named = || vec!["sizes".to_string(), String::new()];
+        for (lists, name) in [(lists(), "github"), (PageMetrics::default(), "other")] {
+            let v = Visits::new(&lists, "favicons.page", named());
+            let h = HeaderMap::from_iter([(REFERER, "https://github.com/x".parse().unwrap())]);
+            for page in ["sizes", "sizes", "", "secret", "index"] {
+                v.record_article(&h, page);
+            }
+            v.record_article(&HeaderMap::new(), "sizes");
+            let text = text(&v);
+            for (article, referrer, count) in [
+                ("sizes", name, 2.0),
+                ("index", name, 1.0),
+                ("sizes", "none", 1.0),
+                ("index", "none", 0.0),
+            ] {
+                let series = format!(
+                    "favicons_blog_views_total{{article=\"{article}\",referrer=\"{referrer}\"}}"
+                );
+                assert_eq!(sample(&text, &series), Some(count), "{series}");
+            }
+            assert!(!text.contains("secret"));
+            assert_eq!(text.contains("favicons_page_views_total"), name == "github");
+        }
     }
 }

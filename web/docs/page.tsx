@@ -1,6 +1,6 @@
 import { SidePanel } from '../src/blocks/layers-panel.tsx'
 import { BarLinks, StudioBar, StudioBrand } from '../src/blocks/studio-bar.tsx'
-import { machineLinks, repoLink } from '../src/content/studio.ts'
+import { blogUrl, machineLinks, repoLink } from '../src/content/studio.ts'
 import { cn, focusRing } from '../src/ui/kit.tsx'
 import type { Doc } from './markdown.ts'
 import type { NavGroup } from './nav.ts'
@@ -66,6 +66,7 @@ export function DocsPage({ page, base, nav, doc }: DocsPageProps) {
           links={[
             { href: base, label: 'Docs', current: true },
             { href: `${base}self-hosting/install`, label: 'Self-host' },
+            { href: new URL(blogUrl).pathname, label: 'Blog' },
             ...machineLinks,
             { href: repoLink('favicons-docs'), label: 'GitHub' },
           ]}

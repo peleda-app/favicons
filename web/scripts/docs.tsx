@@ -21,7 +21,7 @@ const missing: Doc = {
   links: [],
 }
 
-export function deadLinks(docs: ReadonlyMap<string, Doc>): string[] {
+export function deadLinks(docs: ReadonlyMap<string, Doc>, base: string): string[] {
   const dead: string[] = []
   for (const [page, doc] of docs) {
     for (const link of doc.links) {
@@ -36,7 +36,19 @@ export function deadLinks(docs: ReadonlyMap<string, Doc>): string[] {
   return dead
 }
 
-const jsonLd = (value: unknown) =>
+export type Keep = (name: string, body: Uint8Array | string) => string
+
+export function assetsOf(base: string): { assets: Map<string, Uint8Array | string>; keep: Keep } {
+  const assets = new Map<string, Uint8Array | string>()
+  const keep: Keep = (name, body) => {
+    const file = `assets/${basename(name, extname(name))}.${digest(body, 'hex').slice(0, 10)}${extname(name)}`
+    assets.set(file, body)
+    return `${base}${file}`
+  }
+  return { assets, keep }
+}
+
+export const jsonLd = (value: unknown) =>
   `<script type="application/ld+json">${JSON.stringify(value).replaceAll('<', '\\u003c')}</script>`
 
 function structuredData(page: string, doc: Doc): string {
@@ -62,14 +74,15 @@ function structuredData(page: string, doc: Doc): string {
   })
 }
 
-export async function buildDocs(out: string): Promise<{ pages: number; css: number; js: number }> {
+export interface BuiltDocs {
+  readonly docs: ReadonlyMap<string, Doc>
+  readonly css: number
+  readonly js: number
+}
+
+export async function buildDocs(out: string): Promise<BuiltDocs> {
   const nav = readNav()
-  const assets = new Map<string, Uint8Array | string>()
-  const keep = (name: string, body: Uint8Array | string) => {
-    const file = `assets/${basename(name, extname(name))}.${digest(body, 'hex').slice(0, 10)}${extname(name)}`
-    assets.set(file, body)
-    return `${base}${file}`
-  }
+  const { assets, keep } = assetsOf(base)
   const code = await bundle('docs')
   const css = keep('docs.css', code.css)
   const js = keep('docs.js', code.js)
@@ -97,7 +110,7 @@ export async function buildDocs(out: string): Promise<{ pages: number; css: numb
     plain.set(page, plainMarkdown(source, address))
     docs.set(page, render(source, address))
   }
-  const dead = deadLinks(docs)
+  const dead = deadLinks(docs, base)
   if (dead.length > 0) throw new Error(`dead links in the documentation:\n${dead.join('\n')}`)
 
   const write = async (name: string, body: Uint8Array | string) => {
@@ -136,5 +149,5 @@ export async function buildDocs(out: string): Promise<{ pages: number; css: numb
     'sitemap.xml',
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>\n`,
   )
-  return { pages: pages.length, css: code.css.length, js: code.js.length }
+  return { docs, css: code.css.length, js: code.js.length }
 }

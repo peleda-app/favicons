@@ -5,8 +5,9 @@ use image::RgbaImage;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::contract::{
-    H_ACCENT, H_DARK_MONO, H_DARK_MONO_PLATE, H_DARK_PLATE, H_DARK_TEXT, H_FILL, H_LIGHT_MONO,
-    H_LIGHT_MONO_PLATE, H_LIGHT_PLATE, H_LIGHT_TEXT, H_MONO_OFFSET, H_OFFSET, H_SHAPE,
+    H_ACCENT, H_CUTOUT, H_DARK_MONO, H_DARK_MONO_PLATE, H_DARK_PLATE, H_DARK_TEXT, H_FILL,
+    H_LIGHT_MONO, H_LIGHT_MONO_PLATE, H_LIGHT_PLATE, H_LIGHT_TEXT, H_MONO_CUTOUT, H_MONO_OFFSET,
+    H_OFFSET, H_SHAPE,
 };
 use crate::vector;
 
@@ -94,6 +95,10 @@ impl Offset {
     }
 }
 
+fn percent(thousandths: u16) -> String {
+    (f64::from(thousandths) / 10.0).to_string()
+}
+
 const GLYPH_REACH: f64 = 0.4;
 const SCALE_MIN: f64 = 0.75;
 const TILE_INK_MIN: f64 = 0.6;
@@ -129,6 +134,19 @@ impl Default for Frame {
 impl Frame {
     pub fn scale(&self) -> f64 {
         f64::from(self.scale) / 1000.0
+    }
+
+    fn header(&self) -> Option<String> {
+        let cutout = self.cutout?;
+        let mut out = percent(self.scale);
+        for part in cutout.window {
+            out.push(' ');
+            out.push_str(&percent(part));
+        }
+        if cutout.round {
+            out.push_str(" round");
+        }
+        Some(out)
     }
 }
 
@@ -308,6 +326,14 @@ impl Palette {
                 .into_iter()
                 .filter_map(|(name, o)| {
                     let value = HeaderValue::from_str(&o.to_string()).ok()?;
+                    Some((HeaderName::from_static(name), value))
+                }),
+        );
+        out.extend(
+            [(H_CUTOUT, self.frame), (H_MONO_CUTOUT, self.mono_frame)]
+                .into_iter()
+                .filter_map(|(name, frame)| {
+                    let value = HeaderValue::from_str(&frame.header()?).ok()?;
                     Some((HeaderName::from_static(name), value))
                 }),
         );
@@ -929,6 +955,30 @@ mod tests {
         stored.as_object_mut().unwrap().remove("mono_offset");
         let old: Palette = serde_json::from_value(stored).unwrap();
         assert_eq!(old.offset, Offset::default());
+    }
+
+    #[test]
+    fn the_cutout_travels_in_a_header_only_when_there_is_one() {
+        let tile = palette(
+            r##"<path fill="#000000" fill-rule="evenodd" d="M0 0H128V128H0zM40 40H88V88H40z"/>"##,
+        );
+        let plain = palette(r##"<path fill="#000000" d="M0 0H128V128H0z"/>"##);
+        let value = |p: &Palette, name: &str| {
+            let headers = p.headers();
+            let found = headers.iter().find(|(n, _)| n == name)?;
+            Some(found.1.to_str().unwrap().to_string())
+        };
+        assert_eq!(value(&plain, "x-icon-cutout"), None);
+        assert_eq!(value(&tile, "x-icon-mono-cutout"), None);
+        let text = value(&plain.with_mono(&tile), "x-icon-mono-cutout").unwrap();
+        let cutout = tile.frame.cutout.unwrap();
+        let mut parts = text.split(' ');
+        let mut next = || parts.next().unwrap().parse::<f64>().unwrap() / 100.0;
+        assert!((next() - tile.frame.scale()).abs() < 1e-9, "{text}");
+        for side in cutout.window() {
+            assert!((next() - side).abs() < 1e-9, "{text}");
+        }
+        assert_eq!(text.ends_with(" round"), cutout.round);
     }
 
     #[test]

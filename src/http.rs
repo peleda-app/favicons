@@ -279,7 +279,7 @@ const TIMING_ALLOW_ORIGIN: HeaderName = HeaderName::from_static("timing-allow-or
 const EXPOSED: &str = "etag, server-timing, cdn-cache-control, age, retry-after, x-icon-source, x-icon-domain, x-icon-style, x-icon-vector, \
      x-icon-provenance, x-icon-license, x-icon-upstream, x-icon-mono-source, x-icon-fallback, \
      x-icon-fallback-reason, x-icon-stale, x-icon-blocked, x-icon-shape, x-icon-fill, \
-     x-icon-offset, x-icon-mono-offset, x-icon-accent, \
+     x-icon-offset, x-icon-mono-offset, x-icon-cutout, x-icon-mono-cutout, x-icon-accent, \
      x-icon-light-plate, x-icon-light-text, x-icon-light-mono, x-icon-light-mono-plate, \
      x-icon-dark-plate, x-icon-dark-text, x-icon-dark-mono, x-icon-dark-mono-plate";
 
@@ -2885,6 +2885,9 @@ mod routing_tests {
             assert_eq!(h.get("x-icon-shape").unwrap(), "square");
             assert_eq!(h.get("x-icon-fill").unwrap(), "bleed");
             assert!(EXPOSED.contains("x-icon-fill"));
+            for name in ["x-icon-cutout", "x-icon-mono-cutout"] {
+                assert!(EXPOSED.contains(name), "{name} not exposed");
+            }
             for name in ["x-icon-offset", "x-icon-mono-offset"] {
                 let v = h.get(name).unwrap().to_str().unwrap();
                 assert!(crate::palette::Offset::parse(v).is_some(), "{name} = {v}");

@@ -52,6 +52,54 @@ describe('downloads match the canvas tile', () => {
     expect(svg).toContain('@media (prefers-color-scheme:dark){')
   })
 
+  test('own colours are composed from the bare icon and leave the other theme alone', async () => {
+    const seen: string[] = []
+    const colors = {
+      mono: { light: { plate: { from: '#6366f1', to: '#ec4899', angle: 90 } }, dark: {} },
+    }
+    const get = (theme: 'light' | 'dark') =>
+      variantSvg(
+        {
+          domain: 'discord.com',
+          variant: { style: 'mono', shape: 'circle', theme },
+          palette,
+          colors,
+        },
+        { origin: 'https://favicons.page', fetch: server(seen) },
+      )
+    expect(await get('light')).toContain('stop-color="#ec4899"')
+    expect(await get('dark')).toBe(mono)
+    expect(seen).toEqual([
+      'https://favicons.page/mono/discord.com',
+      'https://favicons.page/mono/discord.com/circle/dark',
+    ])
+  })
+
+  test('a click before the palette is known does not shrink an icon with its own background', async () => {
+    const plate = { from: '#ff0000', angle: 135 }
+    const served = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h2v2z"/></svg>'
+    const svg = await variantSvg(
+      {
+        domain: 'discord.com',
+        variant: { style: 'color', shape: 'rounded', theme: 'light' },
+        palette: null,
+        colors: { color: { light: { plate }, dark: {} } },
+      },
+      {
+        origin: 'https://favicons.page',
+        fetch: async (url) =>
+          new Response(url.endsWith('/rounded/light') ? served : color, {
+            headers: {
+              'x-icon-fill': 'bleed',
+              'x-icon-light-plate': '#ffffff',
+              'x-icon-dark-plate': '#ffffff',
+            },
+          }),
+      },
+    )
+    expect(svg).toBe(served)
+  })
+
   test('plated and bare colour icons come from the server as they are', async () => {
     const seen: string[] = []
     expect(await svgFor({ style: 'color', shape: 'rounded', theme: 'dark' }, seen)).toBe(color)

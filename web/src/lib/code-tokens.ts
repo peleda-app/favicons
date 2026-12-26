@@ -1,4 +1,4 @@
-export type CodeLanguage = 'html' | 'css' | 'jsx' | 'sh'
+export type CodeLanguage = 'html' | 'css' | 'jsx' | 'json' | 'sh'
 
 export type TokenKind =
   | 'plain'
@@ -43,6 +43,11 @@ const rules: Record<CodeLanguage, readonly Rule[]> = {
     ['attr', /^[A-Za-z_][\w-]*(?==)/],
     ['number', /^\d+(?:\.\d+)?/],
     ['punct', /^\/?>|^[{}()=;,.]/],
+  ],
+  json: [
+    ['attr', /^"(?:\\.|[^"\\])*"(?=\s*:)/],
+    ['string', /^"(?:\\.|[^"\\])*"/],
+    ['punct', /^[{}[\]:,]/],
   ],
   sh: [
     ['comment', /^#.*/],

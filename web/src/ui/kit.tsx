@@ -277,6 +277,31 @@ export function SegmentedControlItem({
   )
 }
 
+export type TextFieldProps = Omit<ComponentProps<'input'>, 'onChange' | 'onInput'> & {
+  id: string
+  label: string
+  onValueChange: (value: string) => void
+}
+
+export function TextField({ id, label, onValueChange, className, ...props }: TextFieldProps) {
+  return (
+    <span className={cn('flex min-w-0 flex-col gap-1', className)}>
+      <label htmlFor={id} className="text-2xs text-fg-subtle">
+        {label}
+      </label>
+      <input
+        id={id}
+        className={cn(
+          'min-h-6.5 w-full min-w-0 rounded-sm border border-border-control bg-bg px-2 text-xs text-fg',
+          focusRing,
+        )}
+        onInput={(event) => onValueChange(event.currentTarget.value)}
+        {...props}
+      />
+    </span>
+  )
+}
+
 export function Select({ className, ...props }: ComponentProps<'select'>) {
   return (
     <span className="relative flex min-w-0 text-fg has-disabled:opacity-50">

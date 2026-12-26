@@ -15,6 +15,7 @@ import {
 } from '../lib/bundle.ts'
 import type { CatalogSummary } from '../lib/catalog-filter.ts'
 import { sizeSvg, tintSvg } from '../lib/compose-svg.ts'
+import { type CustomColors, customPalette, customSvg, isCustomPlate } from '../lib/custom-colors.ts'
 import type { IconPalette } from '../lib/icon-meta.ts'
 import { DEFAULT_ORIGIN, iconUrl, targetOf, trimOrigin } from '../lib/icon-url.ts'
 import { canonicalVariant, tileKey } from '../lib/studio-grid.ts'
@@ -27,6 +28,7 @@ export interface VariantSource {
   readonly domain: string
   readonly variant: StudioVariant
   readonly palette?: IconPalette | null
+  readonly colors?: CustomColors | null
 }
 
 export async function variantSvg(
@@ -34,17 +36,27 @@ export async function variantSvg(
   { origin = DEFAULT_ORIGIN, fetch }: { origin?: string; fetch?: Fetcher } = {},
   pin?: 'light' | 'dark',
 ): Promise<string> {
-  const { domain } = source
+  const { domain, colors = null } = source
   const base = canonicalVariant(source.variant)
   const variant = pin && base.theme === 'auto' ? { ...base, theme: pin } : base
-  if (!isComposed(variant)) {
+  const custom = isCustomPlate(variant, source.palette ?? null, colors)
+  if (!isComposed(variant) && !custom) {
     return (await fetchIcon(studioUrl(origin, domain, variant), { fetch })).svg
   }
   const bare = await fetchIcon(
     iconUrl(origin, targetOf(domain), { style: variant.style, shape: 'none', theme: 'auto' }),
     { fetch },
   )
-  const tint = tintOf(source.palette ?? bare.meta.palette, variant)
+  const palette = source.palette ?? bare.meta.palette
+  if (custom && !isCustomPlate(variant, palette, colors)) {
+    return (await fetchIcon(studioUrl(origin, domain, variant), { fetch })).svg
+  }
+  if (custom) {
+    const svg = customSvg(bare.svg, variant, palette, colors)
+    if (!svg) throw new Error('The server returned something that is not an SVG')
+    return svg
+  }
+  const tint = tintOf(customPalette(palette, colors), variant)
   if (!tint) return bare.svg
   const composed = tintSvg(bare.svg, tint)
   if (!composed) throw new Error('The server returned something that is not an SVG')
@@ -106,7 +118,7 @@ export function useWebpSupport(make?: () => CanvasLike): boolean {
   return supported
 }
 
-async function svgToRaster(svg: string, size: number, format: RasterFormat): Promise<Blob> {
+export async function svgImage(svg: string, size: number): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(new Blob([sizeSvg(svg, size)], { type: 'image/svg+xml' }))
   try {
     const image = new Image()
@@ -115,23 +127,28 @@ async function svgToRaster(svg: string, size: number, format: RasterFormat): Pro
     image.decoding = 'async'
     image.src = url
     await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = size
-    canvas.height = size
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('No canvas')
-    context.drawImage(image, 0, 0, size, size)
-    const type = rasterTypes[format]
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (blob) => (blob && blob.type === type ? resolve(blob) : reject(new Error('No raster'))),
-        type,
-        format === 'webp' ? WEBP_QUALITY : undefined,
-      ),
-    )
+    return image
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+async function svgToRaster(svg: string, size: number, format: RasterFormat): Promise<Blob> {
+  const image = await svgImage(svg, size)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('No canvas')
+  context.drawImage(image, 0, 0, size, size)
+  const type = rasterTypes[format]
+  return await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob && blob.type === type ? resolve(blob) : reject(new Error('No raster'))),
+      type,
+      format === 'webp' ? WEBP_QUALITY : undefined,
+    ),
+  )
 }
 
 export interface RasterDownloadItem {
@@ -164,11 +181,18 @@ async function rasterBytes(
   return new Uint8Array(await (await svgToRaster(svg, size, format)).arrayBuffer())
 }
 
+export async function compress(
+  data: Uint8Array<ArrayBuffer>,
+  format: CompressionFormat,
+): Promise<Uint8Array> {
+  const stream = new Blob([data]).stream().pipeThrough(new CompressionStream(format))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
 export async function deflateRaw(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array | undefined> {
   if (typeof CompressionStream === 'undefined') return undefined
   try {
-    const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))
-    return new Uint8Array(await new Response(stream).arrayBuffer())
+    return await compress(data, 'deflate-raw')
   } catch {
     return undefined
   }
@@ -184,7 +208,7 @@ export interface BundleOptions {
   readonly deflate?: Deflate
 }
 
-async function catalogSummary(
+export async function catalogSummary(
   origin: string,
   domain: string,
   fetch: Fetcher | undefined,
@@ -213,7 +237,7 @@ export async function buildBundle(
     deflate = deflateRaw,
   }: BundleOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const { domain } = source
+  const { domain, colors } = source
   const bare = await fetchIcon(
     iconUrl(origin, targetOf(domain), { style: 'color', shape: 'none', theme: 'auto' }),
     { fetch },
@@ -227,7 +251,7 @@ export async function buildBundle(
     const cached = svgs.get(key)
     if (cached !== undefined) return cached
     const svg = await variantSvg(
-      { domain, variant: file.tile, palette },
+      { domain, variant: file.tile, palette, colors },
       { origin, fetch },
       file.pin,
     )
@@ -254,7 +278,7 @@ export async function buildBundle(
   const date = now.toISOString().slice(0, 10)
   const catalog = await catalogSummary(origin, domain, fetch)
   entries.push(
-    await text(`${root}/README.md`, bundleReadme({ origin, domain, palette, files, date })),
+    await text(`${root}/README.md`, bundleReadme({ origin, domain, palette, colors, files, date })),
     await text(
       `${root}/LICENSE.md`,
       bundleLicense({ domain, license: bare.meta.license, catalog }),
@@ -278,6 +302,10 @@ export interface UseDownload {
   readonly downloadAll: (
     source: Omit<VariantSource, 'variant'>,
     rasters: readonly RasterFormat[],
+  ) => Promise<void>
+  readonly downloadZip: (
+    name: string,
+    build: () => Promise<Uint8Array<ArrayBuffer>>,
   ) => Promise<void>
 }
 
@@ -325,13 +353,17 @@ export function useDownload({
       }),
     [origin, fetch, run],
   )
+  const downloadZip = useCallback(
+    (name: string, build: () => Promise<Uint8Array<ArrayBuffer>>) =>
+      run(async () => save(new Blob([await build()], { type: 'application/zip' }), `${name}.zip`)),
+    [run],
+  )
   const downloadAll = useCallback(
     (source: Omit<VariantSource, 'variant'>, rasters: readonly RasterFormat[]) =>
-      run(async () => {
-        const bytes = await buildBundle(source, { origin, fetch, rasters, now: new Date() })
-        save(new Blob([bytes], { type: 'application/zip' }), `${bundleRoot(source.domain)}.zip`)
-      }),
-    [origin, fetch, run],
+      downloadZip(bundleRoot(source.domain), () =>
+        buildBundle(source, { origin, fetch, rasters, now: new Date() }),
+      ),
+    [origin, fetch, downloadZip],
   )
-  return { busy, failed, download, downloadAll }
+  return { busy, failed, download, downloadAll, downloadZip }
 }

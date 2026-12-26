@@ -31,6 +31,23 @@ const headers = new Headers({
   'server-timing': 'app;dur=0.588',
 })
 
+const colours = Object.fromEntries(
+  ['light', 'dark'].map((theme) => [`x-icon-${theme}-plate`, '#ffffff']),
+)
+
+test.each([
+  ['80 12.5 12.5 75 75 round', { scale: 0.8, window: [0.125, 0.125, 0.75, 0.75], round: true }],
+  ['100 0 10 100 80', { scale: 1, window: [0, 0.1, 1, 0.8], round: false }],
+  ['80 1 1 1', undefined],
+  ['80 1 1 1 "/>', undefined],
+  ['800 1 1 1 1', undefined],
+  ['80 -1 1 1 1', undefined],
+] as const)('cut-out %p', (value, expected) => {
+  const found = parsePalette(new Headers({ ...colours, 'x-icon-mono-cutout': value }))
+  expect(found?.monoCutout as unknown).toEqual(expected)
+  expect(found?.cutout).toBeUndefined()
+})
+
 describe('parseIconMeta', () => {
   test('reads every header', () => {
     const meta = parseIconMeta(headers)

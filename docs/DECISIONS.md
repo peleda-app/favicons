@@ -130,6 +130,14 @@ A cut-out drawing would vanish on a plate of its own colour, so the holes get a 
 
 The palette header changes only for tiles without holes. Whoever draws a plate from the headers cannot add the layer, so for cut-out tiles `…-Plate` still contrasts with the tile.
 
+`X-Icon-Cutout` and `X-Icon-Mono-Cutout` carry the size of the tile and the place of that layer, because the Studio draws plates in the visitor's own colours and has to put everything where the server does. The JavaScript client does not read them: a badge made of CSS boxes has no place for the layer.
+
+## Custom colours stay in the Studio
+
+The Studio recolours icons in the browser, and the address of an icon takes no colours. Free colours and gradients would give every icon an endless number of variants, so neither the disk cache nor a CDN would ever hit, and anyone could fill both. People who need their own colours download the file or embed it.
+
+For a tile with the drawing cut out, "icon" in the editor means the holes and "plate" means the tile, since that is what a person sees. Without a plate the tile is the icon, as in the bare mask.
+
 ## The server draws circles too
 
 Circles were composed in the browser from the palette headers, and every client had to repeat the padding, the offset and the clipping in CSS. The layer behind cut-out tiles cannot be done that way at all. `circle` is now a shape like the others, and the browser composes only bare mono icons, which it tints.

@@ -2,6 +2,8 @@ import { ShieldCheckIcon, ZapIcon } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
+import { ColorsSection } from './blocks/colors-section.tsx'
+import { type IconImage, IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
   ContrastLine,
@@ -37,6 +39,7 @@ import {
   VariantTile,
 } from './blocks/variant-grid.tsx'
 import { MarqueeArt, MarqueeRow, WelcomeDialog } from './blocks/welcome-dialog.tsx'
+import { iconSetCopy } from './content/icon-set.ts'
 import { layerGroups, marqueeDomains } from './content/layers.ts'
 import {
   barLinks,
@@ -56,9 +59,10 @@ import {
 import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import { useDownload, useWebpSupport } from './data/download.ts'
+import { buildIconSet } from './data/icon-set.ts'
 import { useMarquee } from './data/marquee.ts'
 import { useOnboarding } from './data/onboarding.ts'
-import { type Fetcher, useProbe } from './data/probe.ts'
+import { type Fetcher, svgDataUri, useProbe } from './data/probe.ts'
 import { useProbeQuery } from './data/query.ts'
 import { createSettle, SettleContext } from './data/settled-icons.tsx'
 import { useSvgTexts } from './data/svg-texts.ts'
@@ -66,10 +70,12 @@ import { useZoomEggs } from './data/zoom-eggs.ts'
 import { DEFAULT_RASTER_SIZE, RASTER_SIZES, type RasterSize } from './lib/bundle.ts'
 import { MAX_SCALE, MIN_SCALE } from './lib/canvas-view.ts'
 import { contrastRatio, wcagLevel } from './lib/contrast.ts'
+import { customPalette, customSvg, isCustom, isCustomPlate } from './lib/custom-colors.ts'
 import { displayName, normalizeTarget, parseDomain } from './lib/domain.ts'
 import {
   type CssMode,
   cssModes,
+  hostedUrl,
   ownPlateMove,
   resolveSource,
   type SnippetSource,
@@ -82,8 +88,10 @@ import {
   sourcesFor,
 } from './lib/export-snippets.ts'
 import { formatMs, responseRows } from './lib/icon-meta.ts'
+import { setRoot } from './lib/icon-set.ts'
 import { iconStyles, iconUrl, listPlate, plateThemes, targetOf } from './lib/icon-url.ts'
 import {
+  canonicalVariant,
   type Ground,
   previewUrl,
   selectionPatch,
@@ -93,7 +101,9 @@ import {
 } from './lib/studio-grid.ts'
 import {
   apiVariant,
+  frameTheme,
   hasRaster,
+  pinTheme,
   type StudioVariant,
   studioShapes,
   tintOf,
@@ -161,7 +171,7 @@ export function Studio({
 }: StudioProps) {
   const host = new URL(origin).host
   const [query, update] = useProbeQuery()
-  const variant: StudioVariant = { style: query.style, shape: query.shape, theme: query.theme }
+  const variant = canonicalVariant({ style: query.style, shape: query.shape, theme: query.theme })
   const probe = useProbe({ origin, domain: query.domain, variant: apiVariant(variant), fetch })
   const catalogs = useCatalogList({ origin, fetch })
   const offer = catalogs.status === 'ready' && catalogs.data.length === 0 && catalogsOffer
@@ -172,6 +182,7 @@ export function Studio({
   const [rasterSize, setRasterSize] = useState<RasterSize>(DEFAULT_RASTER_SIZE)
   const webp = useWebpSupport()
   const downloader = useDownload({ origin, fetch })
+  const setDownloader = useDownload({ origin, fetch })
   const onboarding = useOnboarding(welcomeSlides.length)
   const rows = useMarquee({
     domains: marquee,
@@ -180,6 +191,8 @@ export function Studio({
 
   const ready = probe.phase === 'ready' ? probe : null
   const palette = ready?.color.meta.palette ?? null
+  const colors = query.colors ?? null
+  const ownPalette = useMemo(() => customPalette(palette, colors), [palette, colors])
   const shown = ready?.variant ?? ready?.color ?? null
   const busy = probe.phase === 'loading' || probe.phase === 'queued'
   const settled = probe.phase === 'error' || ready?.domain === query.domain
@@ -187,16 +200,34 @@ export function Studio({
   const eggs = useZoomEggs()
   const canvas = useCanvasView({ selected: selectedKey })
 
-  const previewIcon = (tile: StudioVariant, ground: Ground) => {
-    const icon = {
-      src: settled ? previewUrl(origin, query.domain, tile, ground) : undefined,
-      busy: !settled,
-      loadingLabel: inspectorCopy.loading,
-    }
-    const tint = tintOf(palette, tile)
-    if (!tint) return <StudioIcon {...icon} />
-    return <StudioIcon {...icon} ink={tintOn(tint, ground) ?? 'currentColor'} />
+  const customText = (tile: StudioVariant) => {
+    if (!settled || !isCustomPlate(tile, palette, colors)) return null
+    const bare = tile.style === 'mono' ? ready?.mono : ready?.color
+    return bare ? customSvg(bare.svg, tile, palette, colors) : null
   }
+  const customImages = new Map<string, string | null>()
+  const customImage = (tile: StudioVariant) => {
+    const key = tileKey(tile)
+    let image = customImages.get(key)
+    if (image === undefined) {
+      const text = customText(tile)
+      image = text && svgDataUri(text)
+      customImages.set(key, image)
+    }
+    return image
+  }
+  const preview = (tile: StudioVariant, ground: Ground): IconImage => {
+    if (!settled) return {}
+    const pinned = pinTheme(tile, frameTheme(tile.theme, ground))
+    const tint = tintOf(ownPalette, tile)
+    return {
+      src: customImage(pinned) ?? previewUrl(origin, query.domain, tile, ground),
+      ink: tint ? (tintOn(tint, ground) ?? 'currentColor') : undefined,
+    }
+  }
+  const previewIcon = (tile: StudioVariant, ground: Ground) => (
+    <StudioIcon {...preview(tile, ground)} busy={!settled} loadingLabel={inspectorCopy.loading} />
+  )
 
   const name = nameOf(query.domain)
   const tilePreview = (tile: StudioVariant) => {
@@ -216,23 +247,40 @@ export function Studio({
   const monoRatio =
     scheme?.mono && scheme.monoPlate ? contrastRatio(scheme.mono, scheme.monoPlate) : null
   const meta = shown?.meta
+  const customCode = customText(variant)
+  const embeds = target === 'html' || (target === 'css' && cssMode === 'icon')
+  const wantsCustom = isCustomPlate(variant, palette, colors)
+  const embedsCustom = wantsCustom && embeds
+  const customFailed =
+    embedsCustom &&
+    customCode === null &&
+    (probe.phase === 'error' || ready?.variantLoading === false)
   const snippetRequest = {
     origin,
     domain: query.domain,
     variant,
-    palette,
+    palette: ownPalette,
     target,
-    source: resolveSource(target, wantedSource),
+    source: embedsCustom ? 'offline' : resolveSource(target, wantedSource),
     cssMode,
   }
-  const svgTexts = useSvgTexts(snippetSvgUrls(snippetRequest), fetch)
-  const snippet = snippetFiles({ ...snippetRequest, svg: svgTexts.get })
-  const allowedSources = sourcesFor(target)
+  const svgTexts = useSvgTexts(embedsCustom ? [] : snippetSvgUrls(snippetRequest), fetch)
+  const snippet = snippetFiles({
+    ...snippetRequest,
+    svg: (url) =>
+      embedsCustom && url === hostedUrl(snippetRequest)
+        ? (customCode ?? undefined)
+        : svgTexts.get(url),
+  })
+  const allowedSources = embedsCustom ? ['offline'] : sourcesFor(target)
   const hint = snippetHint(target, snippetRequest.source, cssMode, variant)
   const plateMove = ownPlateMove(snippetRequest)
   const rasters = webp ? (['png', 'webp'] as const) : (['png'] as const)
   const slide = onboarding.step === null ? undefined : welcomeSlides[onboarding.step]
   const bareShape = variant.shape === 'none'
+  const siteColored =
+    (wantsCustom && !embeds && !(target === 'css' && cssMode === 'mask')) ||
+    (bareShape && (target === 'js' || target === 'curl') && isCustom(variant, palette, colors))
   const canRaster = hasRaster(variant)
   const rasterHint = !canRaster
     ? inspectorCopy.rasterAutoHint
@@ -370,7 +418,7 @@ export function Studio({
                                 busy={downloader.busy}
                                 onDownload={(format) =>
                                   void downloader.download(
-                                    { domain: query.domain, variant: tile, palette },
+                                    { domain: query.domain, variant: tile, palette, colors },
                                     format,
                                     rasterSize,
                                   )
@@ -429,7 +477,7 @@ export function Studio({
               <ChoiceRow
                 aria-label={inspectorCopy.theme}
                 options={plateThemes.map((value) => ({ value, label: themeLabels[value] }))}
-                value={variant.theme}
+                value={query.theme}
                 disabled={bareShape}
                 onValueChange={(theme) => update({ theme })}
               />
@@ -441,6 +489,12 @@ export function Studio({
                     : null}
               </InspectorHint>
             </InspectorSection>
+            <ColorsSection
+              variant={variant}
+              palette={palette}
+              colors={colors}
+              onChange={(next) => update({ colors: next })}
+            />
             <InspectorSection title={inspectorCopy.palette}>
               <PaletteList
                 entries={[
@@ -482,6 +536,22 @@ export function Studio({
                 rows={responseRows(meta, palette)}
               />
             </InspectorSection>
+            <IconSetSection
+              preview={preview}
+              domain={query.domain}
+              variant={variant}
+              palette={palette}
+              colors={colors}
+              ready={ready?.domain === query.domain}
+              traced={ready?.color.meta.vector === 'traced'}
+              busy={setDownloader.busy}
+              error={setDownloader.failed ? iconSetCopy.failed : undefined}
+              onDownload={(input) =>
+                void setDownloader.downloadZip(setRoot(input.domain, input.set), () =>
+                  buildIconSet(input, { origin, fetch, now: new Date() }),
+                )
+              }
+            />
             <InspectorSection
               title={inspectorCopy.export}
               className={inspectorFooter ? 'border-b-0' : undefined}
@@ -499,7 +569,13 @@ export function Studio({
                 modes={target === 'css' ? cssModes : undefined}
                 mode={cssMode}
                 onModeChange={setCssMode}
-                note={bareShape && plateMove ? inspectorCopy.ownPlateHint(plateMove) : undefined}
+                note={
+                  siteColored
+                    ? inspectorCopy.siteColorsHint
+                    : bareShape && plateMove
+                      ? inspectorCopy.ownPlateHint(plateMove)
+                      : undefined
+                }
                 hint={
                   hint === 'client'
                     ? inspectorCopy.clientHint
@@ -514,7 +590,9 @@ export function Studio({
                 files={snippet.kind === 'files' ? snippet.files : null}
                 pendingLabel={inspectorCopy.embedding}
                 error={
-                  snippet.kind === 'pending' && svgTexts.failed ? inspectorCopy.failed : undefined
+                  snippet.kind === 'pending' && (svgTexts.failed || customFailed)
+                    ? inspectorCopy.failed
+                    : undefined
                 }
                 copyLabel={inspectorCopy.copy}
                 copiedLabel={inspectorCopy.copied}
@@ -542,13 +620,13 @@ export function Studio({
                 error={downloader.failed ? inspectorCopy.failed : undefined}
                 onDownload={(format) =>
                   void downloader.download(
-                    { domain: query.domain, variant, palette },
+                    { domain: query.domain, variant, palette, colors },
                     format,
                     rasterSize,
                   )
                 }
                 onDownloadAll={() =>
-                  void downloader.downloadAll({ domain: query.domain, palette }, rasters)
+                  void downloader.downloadAll({ domain: query.domain, palette, colors }, rasters)
                 }
               />
             </InspectorSection>

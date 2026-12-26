@@ -4,6 +4,12 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- The Studio makes a ready icon set from any variant: `favicon.ico`, SVG, PNG, a web manifest and the HTML for a website; an Xcode icon set with dark and tinted looks and Android adaptive and themed icons; `.icns`, `.ico` and PNG for desktop apps, with the settings for Tauri and Electron. Everything is made in the browser.
+- The Studio can recolour an icon: your own colour for a mono icon and your own plate, plain or a gradient, for each theme. They go into downloads, icon sets and embedded code, and into the address, so a link shows the same icon.
+- `X-Icon-Cutout` and `X-Icon-Mono-Cutout`: how a plate shows a tile with the drawing cut out of it.
+
 ## [2.1.1] - 2026-12-26
 
 ### Changed

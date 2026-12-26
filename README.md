@@ -46,7 +46,7 @@ The articles of [favicons.page/blog](https://favicons.page/blog/). The lists bel
 ## Write an article
 
 1. Add `<address>.md` with `title` (up to 60 characters), `description` (up to 160), `date`, `banner` (a description of the banner) and, after a later change, `updated`.
-2. Add the banner as `images/<address>.jpg` (1200 × 630) and `images/<address>.webp` (480 × 252). [banners/banners.json](banners/banners.json) has the model, the prompt of the style and the scene of every article: add a scene and run `OPENROUTER_API_KEY=... python3 banners/generate.py <address>`. Other pictures are SVG with `width` and `height`, named `images/<address>-<name>.svg`.
+2. Add the banner as `images/<address>.jpg` (1200 × 630) and `images/<address>.webp` (480 × 252). [banners/banners.json](banners/banners.json) has the model, the prompt of the style and the scene of every article: add a scene and run `OPENROUTER_API_KEY=... bun banners/generate.ts <address>`, which also compresses them. Other pictures are SVG with `width` and `height`, named `images/<address>-<name>.svg`, and go through `bunx svgo@4.1.0 --multipass -f images`.
 3. List the article above.
 4. Look at it: check this branch out into `blog/` of a checkout of `main` and run `mise run docs` there.
 

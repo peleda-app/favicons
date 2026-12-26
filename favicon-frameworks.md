@@ -35,7 +35,7 @@ The examples use `favicon.ico`, `icon.svg` and `apple-touch-icon.png`. The [favi
 
 ![A page at example.com/app/ asks for two addresses. /favicon.ico leaves the app folder and gets a 404, which happens by default in Astro, Nuxt, React Router and VitePress. /app/favicon.ico is found, which Vite, Docusaurus and Next.js image files do for you.](images/favicon-frameworks-subpath.svg)
 
-An address that starts with `/` begins at the domain, not at your app. If the app lives in `/app/`, then `/favicon.ico` belongs to whatever runs at the root. It works on your machine, where the app is usually at the root, and breaks after the deploy.
+An address that starts with `/` begins at the domain, not at your app. If the app lives in `/app/`, then `/favicon.ico` belongs to whatever runs at the root. It works on your machine, where the app is at the root, and breaks after the deploy.
 
 ## Next.js
 
@@ -76,9 +76,9 @@ export default function Icon() {
 
 Four traps:
 
-- **`icon.tsx` with `basePath`.** Built with Turbopack, the default, the tag says `/icon` instead of `/app/icon` and gives a 404. The [bug is open](https://github.com/vercel/next.js/issues/87422). Use `icon.svg` or `icon.png`, or build with `next build --webpack`. With image files Turbopack got the folder right in our build. But next to an `icon` file it left out the tag for `favicon.ico`.
+- **`icon.tsx` with `basePath`.** Built with Turbopack, the default, the tag says `/icon` instead of `/app/icon` and gives a 404. The [bug is open](https://github.com/vercel/next.js/issues/87422). Use `icon.svg` or `icon.png`, or build with `next build --webpack`. With image files Turbopack got the folder right in our build, but next to an `icon` file it dropped the `favicon.ico` tag.
 - **`icon.tsx` with `output: 'export'`.** The build stops until you add [`export const dynamic = 'force-static'`](https://nextjs.org/docs/app/guides/static-exports) to the file.
-- **`metadata.icons` in the layout.** In our build it removed the tags for `icon.svg` and `apple-icon.png`, and its own address did not get the `basePath`. Use the files or the option, not both.
+- **`metadata.icons` in the layout.** In our build it removed the tags for `icon.svg` and `apple-icon.png`, and its own address had no `basePath`. Use the files or the option, not both.
 - **A login check in `proxy.ts`.** The [matcher in the documentation](https://nextjs.org/docs/app/api-reference/file-conventions/proxy) skips `favicon.ico` but not the other icons, so they redirect to the login page. Add them:
 
 ```ts
@@ -171,7 +171,7 @@ export const links: Route.LinksFunction = () => [
 
 **The trap:** the starter has a `favicon.ico` but no tag for it. It works only because browsers try `/favicon.ico` on their own, and that stops in a subfolder. `BASE_URL` comes from `base` in `vite.config.ts`, so set it together with `basename`.
 
-Remix 2 has [the same `links` function](https://v2.remix.run/docs/route/links/). Remix 3 is a different framework, and we did not test it.
+Remix 2 has [the same `links` function](https://v2.remix.run/docs/route/links/). Remix 3 is [a different framework](https://remix.run/), and we did not test it.
 
 ## Angular
 
@@ -201,7 +201,7 @@ The traps:
 
 ## Docusaurus
 
-Put the files in `static/img/`. The [`favicon` option](https://docusaurus.io/docs/api/docusaurus-config#favicon) takes one file. Use [`headTags`](https://docusaurus.io/docs/api/docusaurus-config#headTags) for the rest. These are the lines to add to your config:
+Put the files in `static/img/`. The [`favicon` option](https://docusaurus.io/docs/api/docusaurus-config#favicon) takes one file. Add the rest with [`headTags`](https://docusaurus.io/docs/api/docusaurus-config#headTags) in your config:
 
 ```ts
 export default {
@@ -221,7 +221,7 @@ export default {
 }
 ```
 
-**The trap:** `favicon` gets the `baseUrl`, and `headTags` does not. Write the folder there yourself, as above.
+**The trap:** `favicon` gets the `baseUrl`, and `headTags` does not. Write the folder there yourself.
 
 The option also [writes its tag without `sizes`](https://github.com/facebook/docusaurus/blob/v3.10.0/packages/docusaurus/src/client/SiteMetadataDefaults.tsx), so desktop Chrome can show the ICO instead of the SVG. To avoid that, leave `favicon` out and add the ICO to `headTags` as well, with `sizes: '32x32'`.
 
@@ -262,9 +262,9 @@ Put the files in [`static/`](https://gohugo.io/getting-started/directory-structu
 
 ## Rails
 
-A new app has `public/icon.png` and `public/icon.svg`, with plain tags in the layout. It has no `favicon.ico`, so add one to `public/`.
+A new app has `public/icon.png` and `public/icon.svg`, with plain tags in the layout. It has no `favicon.ico`.
 
-**The trap:** if Rails serves `public/` itself, the browser keeps those icons for a year. The [production config](https://github.com/rails/rails/blob/v8.1.4.1/railties/lib/rails/generators/rails/app/templates/config/environments/production.rb.tt) sets that time for the whole folder, and the names carry no hash. To get hashed names, move the icons to `app/assets/images/` and use [`favicon_link_tag`](https://api.rubyonrails.org/classes/ActionView/Helpers/AssetTagHelper.html#method-i-favicon_link_tag):
+**The trap:** if Rails serves `public/` itself, the browser keeps those icons for a year. The [production config](https://github.com/rails/rails/blob/v8.1.4.1/railties/lib/rails/generators/rails/app/templates/config/environments/production.rb.tt) sets that time for the whole folder, and the names carry no hash. To get hashed names, move the icons to `app/assets/images/` and replace the plain tags with [`favicon_link_tag`](https://api.rubyonrails.org/classes/ActionView/Helpers/AssetTagHelper.html#method-i-favicon_link_tag):
 
 ```html
 <%= favicon_link_tag "favicon.ico", sizes: "32x32" %>
@@ -309,7 +309,7 @@ Put `favicon.ico` at the root and use the same tags as for [Vite](#vite). Then c
 
 ## Check the favicon after the deploy
 
-Run this against the live address, with the subfolder if there is one:
+Run this against the live address:
 
 ```bash
 page=https://example.com/app/
@@ -319,6 +319,6 @@ curl -sL -o /dev/null -D - "${page}favicon.ico" |
   grep -iE '^(HTTP|content-type|cache-control)'
 ```
 
-Every `href` should include the subfolder or be relative to it, and the last type should start with `image/`. `text/html` means you got a page instead of the icon. Do not shorten the second command to `curl -I`: WordPress [answers such requests](https://github.com/WordPress/WordPress/blob/7.2-branch/wp-includes/template-loader.php) before it gets to the icon.
+Every `href` should include the subfolder or be relative to it, and the last type should start with `image/`. `text/html` means you got a page instead of the icon. Do not use `curl -I` here: WordPress [answers it](https://github.com/WordPress/WordPress/blob/7.2-branch/wp-includes/template-loader.php) before it gets to the icon.
 
 Look at `cache-control` as well. A long time is good for a name with a hash and bad for a plain `favicon.ico`. If the old icon stays, see [why a favicon does not update](./favicon-not-updating.md).

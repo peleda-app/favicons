@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="270" viewBox="0 0 720 270" font-family="system-ui, sans-serif">
-<rect width="720" height="270" rx="10" fill="#1c1c1e"/>
-<g fill="#242427" stroke="#3f3f46">
-<rect x="24" y="24" width="400" height="222" rx="8"/>
-<rect x="448" y="24" width="248" height="222" rx="8"/>
-</g>
-<g fill="#a1a1aa" font-size="14"><text x="44" y="54">One hostname, one icon</text><text x="468" y="54">Another hostname</text></g>
-<g fill="#e8613c"><circle cx="64" cy="102" r="18"/><circle cx="64" cy="182" r="18"/></g>
-<rect x="470" y="84" width="36" height="36" rx="8" fill="#4ade80"/>
-<g fill="#1c1c1e" font-size="18" font-weight="700" text-anchor="middle"><text x="64" y="108">A</text><text x="64" y="188">A</text><text x="488" y="108">B</text></g>
-<g fill="#f4f4f5" font-size="16"><text x="98" y="99">www.example.com</text><text x="98" y="179">www.example.com/shop</text><text x="520" y="99">docs.example.com</text></g>
-<g fill="#a1a1aa" font-size="14"><text x="98" y="119">The home page sets the icon</text><text x="98" y="199">A folder: its own tag is ignored</text><text x="520" y="119">Sets its own icon</text></g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="270" font-family="system-ui, sans-serif" viewBox="0 0 720 270"><rect width="720" height="270" fill="#1c1c1e" rx="10"/><g fill="#242427" stroke="#3f3f46"><rect width="400" height="222" x="24" y="24" rx="8"/><rect width="248" height="222" x="448" y="24" rx="8"/></g><g fill="#a1a1aa" font-size="14"><text x="44" y="54">One hostname, one icon</text><text x="468" y="54">Another hostname</text></g><g fill="#e8613c"><circle cx="64" cy="102" r="18"/><circle cx="64" cy="182" r="18"/></g><rect width="36" height="36" x="470" y="84" fill="#4ade80" rx="8"/><g fill="#1c1c1e" font-size="18" font-weight="700" text-anchor="middle"><text x="64" y="108">A</text><text x="64" y="188">A</text><text x="488" y="108">B</text></g><g fill="#f4f4f5" font-size="16"><text x="98" y="99">www.example.com</text><text x="98" y="179">www.example.com/shop</text><text x="520" y="99">docs.example.com</text></g><g fill="#a1a1aa" font-size="14"><text x="98" y="119">The home page sets the icon</text><text x="98" y="199">A folder: its own tag is ignored</text><text x="520" y="119">Sets its own icon</text></g></svg>

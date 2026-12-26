@@ -4,7 +4,7 @@ import { render } from 'preact'
 import { act } from 'preact/test-utils'
 
 import { installWindow } from '../src/test-window.ts'
-import { MoreProjects, ROTATE_MS, SETTLE_MS } from './more-projects.tsx'
+import { MoreProjects, RETRY_MS, ROTATE_MS, SETTLE_MS } from './more-projects.tsx'
 import type { Project } from './projects.ts'
 
 installWindow('https://favicons.page/')
@@ -112,6 +112,56 @@ describe('cards', () => {
     await pass(ROTATE_MS * 3)
     expect(document.querySelectorAll('button')).toHaveLength(0)
     expect(scrolled).toEqual([])
+  })
+})
+
+describe('icons', () => {
+  const image = () => slides()[0]!.querySelector('img')
+  const plate = () => slides()[0]!.querySelector('[data-slot="project-plate"]')
+  const fail = () => send(image()!, 'error')
+  const icon = 'https://stats.favicons.page/a/icon.svg'
+
+  test('an icon that failed is loaded twice more before the letter', async () => {
+    await draw([project('a')])
+    expect(image()!.src).toBe(icon)
+    for (const [i, delay] of RETRY_MS.entries()) {
+      await fail()
+      expect(image()).toBeNull()
+      expect(plate()!.textContent).toBe('')
+      await pass(delay - 1)
+      expect(image()).toBeNull()
+      await pass(1)
+      expect(plate()).toBeNull()
+      expect(image()!.src).toBe(`${icon}?retry=${i + 1}`)
+    }
+    await fail()
+    expect(plate()!.textContent).toBe('A')
+    await pass(60_000)
+    expect(image()).toBeNull()
+  })
+
+  test('waits 2 and then 10 seconds', () => {
+    expect(RETRY_MS).toEqual([2000, 10_000])
+  })
+
+  test('an icon that loads on a retry stays', async () => {
+    await draw([project('a')])
+    await fail()
+    await pass(RETRY_MS[0])
+    await send(image()!, 'load')
+    await pass(60_000)
+    expect(image()!.src).toBe(`${icon}?retry=1`)
+  })
+
+  test('one failed icon leaves the others alone', async () => {
+    await draw(three)
+    await fail()
+    expect(slides()[2]!.querySelector('img')!.src).toBe('https://stats.favicons.page/c/icon.svg')
+  })
+
+  test('a project without an icon has its letter at once', async () => {
+    await draw([project('a', { icon: null })])
+    expect(plate()!.textContent).toBe('A')
   })
 })
 

@@ -16,6 +16,7 @@ import type { Project } from './projects.ts'
 
 export const ROTATE_MS = 7000
 export const SETTLE_MS = 120
+export const RETRY_MS = [2000, 10_000] as const
 
 const SCROLL_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])
 
@@ -39,21 +40,40 @@ function glowOf({ accent, glow }: Project): string {
     .join(', ')
 }
 
+function retryAddress(icon: string, attempt: number): string {
+  if (attempt === 0) return icon
+  const url = new URL(icon)
+  url.searchParams.set('retry', String(attempt))
+  return url.href
+}
+
 function ProjectIcon({ project }: { project: Project }) {
-  const [failed, setFailed] = useState(false)
-  if (project.icon === null || failed) {
+  const [failures, setFailures] = useState(0)
+  const [attempt, setAttempt] = useState(0)
+  const waiting = failures > attempt
+
+  useEffect(() => {
+    const delay = RETRY_MS[failures - 1]
+    if (delay === undefined) return
+    const timer = setTimeout(() => setAttempt(failures), delay)
+    return () => clearTimeout(timer)
+  }, [failures])
+
+  if (project.icon === null || waiting) {
+    const final = project.icon === null || failures > RETRY_MS.length
     return (
       <span
         aria-hidden="true"
+        data-slot="project-plate"
         className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-bg-hover text-lg font-semibold text-fg-muted"
       >
-        {[...project.title][0]}
+        {final && [...project.title][0]}
       </span>
     )
   }
   return (
     <img
-      src={project.icon}
+      src={retryAddress(project.icon, attempt)}
       alt=""
       width={44}
       height={44}
@@ -61,7 +81,7 @@ function ProjectIcon({ project }: { project: Project }) {
       decoding="async"
       referrerPolicy="no-referrer"
       draggable={false}
-      onError={() => setFailed(true)}
+      onError={() => setFailures(attempt + 1)}
       className="size-11 shrink-0"
     />
   )

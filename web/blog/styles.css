@@ -1,0 +1,3 @@
+@import '../docs/styles.css';
+@source './';
+@source not './**/*.test.{ts,tsx}';

@@ -260,7 +260,7 @@ describe('Studio', () => {
     expect(document.body.textContent).toContain('Loads the icon from 192.168.1.5:8080')
   })
 
-  test('the header has the name, the docs, the files for machines and the repository', async () => {
+  test('the header has the name, the docs, the blog and the repository', async () => {
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     const links = all<HTMLAnchorElement>('header a').map((a) => [
       a.textContent?.trim(),
@@ -268,9 +268,7 @@ describe('Studio', () => {
     ])
     expect(links).toEqual([
       ['Docs', 'https://favicons.page/docs/'],
-      ['npm', 'https://www.npmjs.com/package/favicons.page'],
-      ['llms.txt', '/llms.txt'],
-      ['openapi.json', '/openapi.json'],
+      ['Blog', 'https://favicons.page/blog/'],
       [
         'GitHub',
         'https://github.com/peleda-app/favicons?utm_source=favicons-self-hosted&utm_medium=web&utm_campaign=favicons',

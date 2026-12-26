@@ -53,7 +53,10 @@ describe('links', () => {
     const docs = new Map([
       ['guide/themes', draw('## Here\n\n[a](#here) [b](#gone) [c](./gone.md) [d](https://x.dev)')],
     ])
-    expect(deadLinks(docs)).toEqual(['guide/themes: #gone', 'guide/themes: /docs/guide/gone'])
+    expect(deadLinks(docs, '/docs/')).toEqual([
+      'guide/themes: #gone',
+      'guide/themes: /docs/guide/gone',
+    ])
   })
 })
 
@@ -63,6 +66,7 @@ describe('page', () => {
     expect(doc).toMatchObject({ title: 'Themes', description: 'About themes', headings: [] })
     expect(doc.html).toBe('<p>Text</p>')
     expect(() => render('# Themes', address)).toThrow('title')
+    expect(render('---\ntitle: "A: b"\ndescription: c\n---\n', address).title).toBe('A: b')
   })
 
   test('headings make the outline', () => {
@@ -127,10 +131,10 @@ test('a component is coloured as script and as markup', () => {
 test('the build has everything the server needs', async () => {
   const out = await mkdtemp(join(tmpdir(), 'favicons-docs-'))
   try {
-    const { pages } = await buildDocs(out)
+    const { docs } = await buildDocs(out)
     const files = await readdir(out, { recursive: true })
     const html = files.filter((name) => name.endsWith('.html'))
-    expect(html).toHaveLength(pages + 1)
+    expect(html).toHaveLength(docs.size + 1)
     expect(files).toContain('404.html')
     for (const name of html) {
       const text = await Bun.file(join(out, name)).text()

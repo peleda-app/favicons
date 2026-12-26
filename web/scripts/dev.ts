@@ -1,4 +1,4 @@
-import { watch } from 'node:fs'
+import { existsSync, watch } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
 import { $ } from 'bun'
@@ -38,17 +38,18 @@ async function page(origin: string) {
   return gunzipSync(await Bun.file(`${dist}/index.html.gz`).bytes())
 }
 
-async function docsFile(path: string) {
+async function builtFile(folder: string, path: string) {
   for (const name of path === '' ? ['index.html'] : [path, `${path}.html`]) {
-    const file = Bun.file(`${dist}/docs/${name}`)
+    const file = Bun.file(`${dist}/${folder}/${name}`)
     if (await file.exists()) return new Response(file, { headers: { 'cache-control': 'no-store' } })
   }
 }
 
 build()
 await building
-for (const path of site ? ['src', 'site', 'docs', '../docs'] : ['src', 'index.html']) {
-  watch(`${root}${path}`, { recursive: true }, changed)
+const watched = site ? ['src', 'site', 'docs', 'blog', '../docs', '../blog'] : ['src', 'index.html']
+for (const path of watched) {
+  if (existsSync(`${root}${path}`)) watch(`${root}${path}`, { recursive: true }, changed)
 }
 
 const server = Bun.serve({
@@ -62,10 +63,11 @@ const server = Bun.serve({
     if (projects && pathname.startsWith('/projects/')) {
       return new Response(Bun.file(`${projects}${pathname.slice('/projects'.length)}`))
     }
-    if (site && pathname.startsWith('/docs/')) {
+    const [, folder, path] = /^\/(docs|blog)\/(.*)$/.exec(pathname) ?? []
+    if (site && folder) {
       await building
-      const file = await docsFile(pathname.slice('/docs/'.length))
-      return file ?? new Response(Bun.file(`${dist}/docs/404.html`), { status: 404 })
+      const file = await builtFile(folder, path ?? '')
+      return file ?? new Response(Bun.file(`${dist}/${folder}/404.html`), { status: 404 })
     }
     const answer = await fetch(`${api}${pathname}${search}`, {
       method: request.method,

@@ -14,6 +14,9 @@ const MAX_BYTES: u64 = 64 << 20;
 const MAX_DEPTH: usize = 8;
 const COMPRESSION: i32 = 9;
 
+pub const DOCS: &str = "/docs/";
+pub const BLOG: &str = "/blog/";
+
 const RENAMED: [(&str, &str); 7] = [
     ("how-it-works", ""),
     ("guide/introduction", ""),
@@ -32,12 +35,14 @@ struct File {
 }
 
 pub struct Docs {
+    base: &'static str,
     files: HashMap<String, File>,
 }
 
 impl Docs {
-    pub fn load(dir: &Path) -> anyhow::Result<Self> {
+    pub fn load(dir: &Path, base: &'static str) -> anyhow::Result<Self> {
         let mut docs = Self {
+            base,
             files: HashMap::new(),
         };
         docs.add(dir, "", &mut MAX_BYTES.clone(), MAX_DEPTH)?;
@@ -89,6 +94,13 @@ impl Docs {
         Ok(())
     }
 
+    pub fn pages(&self) -> impl Iterator<Item = &str> {
+        self.files
+            .iter()
+            .filter(|(name, file)| *name != "404" && file.csp.is_some())
+            .map(|(name, _)| name.as_str())
+    }
+
     pub fn serve(&self, page: &str, headers: &HeaderMap) -> Response {
         if let Some(file) = self.files.get(page) {
             return file.respond(headers);
@@ -98,10 +110,10 @@ impl Docs {
         let clean = clean.trim_end_matches('/');
         let clean = RENAMED
             .iter()
-            .find(|(old, _)| *old == clean)
+            .find(|(old, _)| self.base == DOCS && *old == clean)
             .map_or(clean, |(_, new)| new);
         if clean != page && self.files.contains_key(clean) {
-            return moved(&format!("/docs/{clean}"));
+            return moved(&format!("{}{clean}", self.base));
         }
         let mut r = match self.files.get("404") {
             Some(file) => file.respond(&HeaderMap::new()),
@@ -178,6 +190,7 @@ fn media_type(name: &str) -> Option<&'static str> {
         "xml" => "application/xml; charset=utf-8",
         "svg" => "image/svg+xml",
         "png" => "image/png",
+        "jpg" => "image/jpeg",
         "webp" => "image/webp",
         "woff2" => "font/woff2",
         _ => return None,
@@ -228,6 +241,22 @@ pub mod tests {
         }
     }
 
+    pub fn blog(site: &Path) {
+        let blog = site.join("blog");
+        std::fs::create_dir_all(blog.join("assets")).unwrap();
+        for (name, body) in [
+            ("index.html", PAGE),
+            ("404.html", "missing article"),
+            ("sizes.html", PAGE),
+            ("sizes.md", "# Sizes"),
+            ("odd\"name.html", PAGE),
+            ("sitemap.xml", "<urlset/>"),
+            ("assets/banner.jpg", "jpg"),
+        ] {
+            std::fs::write(blog.join(name), body).unwrap();
+        }
+    }
+
     fn site() -> std::path::PathBuf {
         let site = crate::overrides::tests::folder(&[("private.txt", b"secret")]);
         folder(&site);
@@ -243,7 +272,7 @@ pub mod tests {
         for (from, to) in [("private.txt", "docs/link.txt"), ("private", "docs/linked")] {
             std::os::unix::fs::symlink(site.join(from), site.join(to)).unwrap();
         }
-        let docs = Docs::load(&site.join("docs")).unwrap();
+        let docs = Docs::load(&site.join("docs"), DOCS).unwrap();
         let mut names: Vec<_> = docs.files.keys().map(String::as_str).collect();
         names.sort_unstable();
         assert_eq!(
@@ -265,19 +294,19 @@ pub mod tests {
         let site = site();
         let docs = site.join("docs");
         std::fs::remove_file(docs.join("404.html")).unwrap();
-        let error = Docs::load(&docs).err().unwrap().to_string();
+        let error = Docs::load(&docs, DOCS).err().unwrap().to_string();
         assert!(error.contains("404.html"), "{error}");
         folder(&site);
         let deep = docs.join("a/b/c/d/e/f/g/h/i");
         std::fs::create_dir_all(deep).unwrap();
-        assert!(Docs::load(&docs).is_err());
+        assert!(Docs::load(&docs, DOCS).is_err());
         std::fs::remove_dir_all(docs.join("a")).unwrap();
         std::fs::File::create(docs.join("huge.txt"))
             .unwrap()
             .set_len(MAX_BYTES)
             .unwrap();
-        assert!(Docs::load(&docs).is_err());
+        assert!(Docs::load(&docs, DOCS).is_err());
         std::fs::remove_dir_all(&site).unwrap();
-        assert!(Docs::load(&docs).is_err());
+        assert!(Docs::load(&docs, DOCS).is_err());
     }
 }

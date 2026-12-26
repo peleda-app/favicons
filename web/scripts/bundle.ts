@@ -35,11 +35,14 @@ export function withoutLegacyProperties(css: string): string {
 }
 
 export async function bundle(
-  folder: 'src' | 'site' | 'docs',
+  folder: 'src' | 'site' | 'docs' | 'blog',
 ): Promise<{ js: string; css: string }> {
   // For 'browser' Bun adds CSS fallbacks for browsers from 2020 and has no option to turn them off.
   const css = withoutLegacyProperties(await build(`${folder}/styles.css`, 'bun'))
-  const js = await build(`${folder}/main.${folder === 'docs' ? 'ts' : 'tsx'}`, 'browser')
+  const js = await build(
+    `${folder}/main.${folder === 'docs' || folder === 'blog' ? 'ts' : 'tsx'}`,
+    'browser',
+  )
   return {
     js: js.replace(/<(\/script|!--)/gi, '<\\$1'),
     css,

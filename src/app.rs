@@ -89,7 +89,11 @@ impl App {
         let own = crate::site::public_origin(&cfg)
             .and_then(|origin| crate::domain::host_of(&origin))
             .unwrap_or_else(|| crate::overrides::OWN_DOMAIN.to_string());
-        let stats = Arc::new(Stats::new(Visits::new(&cfg.page_metrics, &own)));
+        let baked = cfg.cache.seed_dir().map(crate::baked::load);
+        let slugs = crate::catalogs::Catalogs::new(&cfg.catalogs, baked.unwrap_or_default());
+        let site = crate::site::Site::new(&cfg, slugs.ids(), studio)?;
+        let visits = Visits::new(&cfg.page_metrics, &own, site.articles());
+        let stats = Arc::new(Stats::new(visits));
         let timed = stats.clone();
         let client = HttpClient::new(
             &cfg.fetch,
@@ -108,8 +112,6 @@ impl App {
             KeyExchange::PostQuantumFirst,
             None,
         )?;
-        let baked = cfg.cache.seed_dir().map(crate::baked::load);
-        let slugs = crate::catalogs::Catalogs::new(&cfg.catalogs, baked.unwrap_or_default());
         let mut store = Store::new(&cfg.cache, &cfg.http_cache)?;
         store.set_seeds(slugs.seeds());
         let sites = Arc::new(Sites::default());
@@ -120,7 +122,7 @@ impl App {
             store,
             profiles: crate::http::Profiles::new(&cfg.http_cache)?,
             challenges: Arc::new(crate::tls::Challenges::default()),
-            site: crate::site::Site::new(&cfg, slugs.ids(), studio)?,
+            site,
             generated_palettes: Cache::builder()
                 .max_capacity(10_000)
                 .time_to_idle(Duration::from_secs(3_600))

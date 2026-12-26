@@ -41,6 +41,10 @@ const shared: Record<string, CodeLanguage> = {
   html: 'html',
   js: 'jsx',
   jsx: 'jsx',
+  svg: 'html',
+  ts: 'jsx',
+  tsx: 'jsx',
+  xml: 'html',
 }
 
 function tokenize(code: string, language: string): Token[][] {

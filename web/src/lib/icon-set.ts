@@ -201,7 +201,7 @@ export function headHtml({ folder, ...look }: Look & Pick<IconSetInput, 'folder'
     `<meta name="theme-color" content="${color}"${scheme ? ` media="(prefers-color-scheme: ${scheme})"` : ''}>`
   return [
     `<link rel="icon" href="${base}favicon.ico" sizes="32x32">`,
-    `<link rel="icon" href="${base}icon.svg" type="image/svg+xml">`,
+    `<link rel="icon" href="${base}icon.svg" type="image/svg+xml" sizes="any">`,
     `<link rel="apple-touch-icon" href="${base}apple-touch-icon.png">`,
     `<link rel="manifest" href="${base}site.webmanifest">`,
     ...(light === dark ? [theme(light)] : [theme(light, 'light'), theme(dark, 'dark')]),

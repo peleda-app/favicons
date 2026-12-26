@@ -13,6 +13,11 @@ on:
         description: publish although more than 2% of the icons are gone
         type: boolean
         default: false
+      image:
+        description: which images to build
+        type: choice
+        options: [all, demo]
+        default: all
 
 permissions:
   contents: read
@@ -32,11 +37,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BUILT: ${{ github.event.workflow_run.head_branch }}
           COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ONLY: ${{ inputs.image }}
         run: |
           images='[]'
           release=$(gh api "repos/$GH_REPO/releases?per_page=100" -q '[.[] | select((.draft or .prerelease) | not) | .tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | first // ""')
           echo "newest release: $release"
-          if [ -n "$release" ] && { [ -z "$BUILT" ] || [ "$BUILT" = "$release" ]; }; then
+          if [ "$ONLY" != demo ] && [ -n "$release" ] && { [ -z "$BUILT" ] || [ "$BUILT" = "$release" ]; }; then
             if gh api "repos/$GH_REPO/contents/catalogs/changes.py?ref=$release" >/dev/null 2>&1; then
               images=$(jq -c --arg ref "$release" '. + [{tag: "catalogs", also: "catalogs-\($ref | ltrimstr("v"))", ref: $ref, target: "catalogs"}]' <<< "$images")
             else
@@ -81,7 +87,13 @@ jobs:
         if: matrix.image.target == 'site'
         with:
           bun-version: 1.5.0
-      - name: build the site and its documentation
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.image.target == 'site'
+        with:
+          ref: blog
+          path: blog
+          persist-credentials: false
+      - name: build the site, its documentation and the blog
         if: matrix.image.target == 'site'
         run: |
           (cd web && bun install --frozen-lockfile && bun run build:site)
@@ -194,6 +206,7 @@ jobs:
           for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 0.5; done
           curl -fsS --compressed http://127.0.0.1:8080/ | grep -q '<link rel="canonical" href="https://favicons.page/">'
           curl -fsS --compressed http://127.0.0.1:8080/docs/ | grep -q '<link rel="canonical" href="https://favicons.page/docs/">'
+          curl -fsS --compressed http://127.0.0.1:8080/blog/ | grep -q '<link rel="canonical" href="https://favicons.page/blog/">'
           docker rm -f site
       - name: smoke test of the retired image
         if: steps.changes.outputs.publish == 'true' && matrix.image.tag == 'catalogs'

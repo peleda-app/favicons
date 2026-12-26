@@ -1,8 +1,4 @@
-import { docsUrl } from '../src/content/studio.ts'
-
 export const siteOrigin = 'https://favicons.page'
-
-export const selfHostUrl = `${docsUrl}self-hosting/install`
 
 export const servedCopy = {
   label: 'icons served',
@@ -36,4 +32,4 @@ export const servedDomains: readonly string[] = [
   'telegram.org',
 ]
 
-export { docsUrl }
+export { docsUrl } from '../src/content/studio.ts'

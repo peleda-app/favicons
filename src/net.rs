@@ -18,6 +18,8 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
     }
 }
 
+const AZURE_PLATFORM: [u8; 4] = [168, 63, 129, 16];
+
 fn is_public_v4(ip: Ipv4Addr) -> bool {
     let o = ip.octets();
     !(ip.is_unspecified()
@@ -31,6 +33,7 @@ fn is_public_v4(ip: Ipv4Addr) -> bool {
         || (o[0] == 100 && (o[1] & 0xc0) == 64)
         || (o[0] == 192 && o[1] == 0 && o[2] == 0)
         || (o[0] == 198 && (o[1] & 0xfe) == 18)
+        || o == AZURE_PLATFORM
         || o[0] >= 240)
 }
 
@@ -369,6 +372,8 @@ mod tests {
             "ff02::1",
             "::ffff:127.0.0.1",
             "::ffff:169.254.169.254",
+            "168.63.129.16",
+            "::ffff:168.63.129.16",
             "64:ff9b::a9fe:a9fe",
             "2001:db8::1",
             "2001::1",

@@ -31,6 +31,7 @@ description: The health check and every Prometheus metric with its labels.
 | `favicons_sites_fetched_total{result}` | counter |
 | `favicons_page_views_total{referrer}` | counter |
 | `favicons_page_campaigns_total{source,campaign}` | counter |
+| `favicons_blog_views_total{article,referrer}` | counter |
 
 Every label value comes from a fixed list: no domain, address or text of a request ever appears. Histograms have `_bucket`, `_sum` and `_count`, so percentiles can be computed over several servers:
 
@@ -101,3 +102,12 @@ Both exist only when [`page_metrics`](./site.md#page-views) has lists, and count
 
 - `referrer` is `none` without a `Referer`, `internal` for the server's own domain and its subdomains, the name from `page_metrics.referrers`, or `other`.
 - `source` and `campaign` are the values of `utm_source` and `utm_campaign` when they are listed, `none` when missing, else `other`. A request with neither is not counted, and other `utm_*` parameters are ignored.
+
+## Blog views
+
+`favicons_blog_views_total` counts browsers that open an article of the [blog](./site.md#blog). `article` is the name of its file, `index` for the list of articles; unknown addresses are not counted. `referrer` is the same as above, and without `page_metrics.referrers` every other site is `other`. Crawlers that ask for HTML are counted too.
+
+```
+topk(10, sum by (article) (increase(favicons_blog_views_total[7d])))
+sum by (referrer) (increase(favicons_blog_views_total{article!="index"}[7d]))
+```

@@ -20,15 +20,26 @@ export interface Doc {
   readonly links: readonly string[]
 }
 
+export interface Size {
+  readonly width: number
+  readonly height: number
+}
+
 export interface Address {
   readonly page: string
   readonly base: string
   readonly asset: (path: string) => string
+  readonly size?: (path: string) => Size | undefined
 }
 
-function field(source: string, name: string): string {
+export function optionalField(source: string, name: string): string | undefined {
   const block = frontmatter.exec(source)?.[1] ?? ''
   const value = new RegExp(`^${name}: (.+)$`, 'm').exec(block)?.[1]?.trim()
+  return value?.replace(/^"(.*)"$/, '$1')
+}
+
+export function field(source: string, name: string): string {
+  const value = optionalField(source, name)
   if (!value) throw new Error(`the frontmatter has no ${name}`)
   return value
 }
@@ -93,7 +104,9 @@ export function render(source: string, address: Address): Doc {
     })
     .replace(/<img src="([^"]*)"/g, (_, src: string) => {
       const path = posix.join(posix.dirname(address.page), src)
-      return `<img loading="lazy" src="${address.asset(path)}"`
+      const size = address.size?.(path)
+      const box = size ? ` width="${size.width}" height="${size.height}"` : ''
+      return `<img loading="lazy"${box} src="${address.asset(path)}"`
     })
     .replace(
       /<table>([\s\S]*?)<\/table>/g,

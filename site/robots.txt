@@ -3,4 +3,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: {{origin}}/sitemap.xml{{docs}}
+Sitemap: {{origin}}/sitemap.xml{{docs}}{{blog}}

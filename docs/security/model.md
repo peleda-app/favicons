@@ -32,7 +32,7 @@ All lookups go through a built-in [hickory](https://github.com/hickory-dns/hicko
 | Attack | Mitigation |
 | ------ | ---------- |
 | `127.0.0.1`, `[::1]`, `2130706433`, `0x7f.1` | IP literals are rejected at input parsing; only DNS names with a known public suffix pass. |
-| A name resolving to `10.0.0.5`, `169.254.169.254`, `fd00::1`, … | The resolver drops every non-global address (RFC 1918, loopback, link-local, CGNAT, ULA, multicast, documentation, benchmarking, 6to4/NAT64/Teredo embedding private IPv4). If nothing public remains the connection is never opened. |
+| A name resolving to `10.0.0.5`, `169.254.169.254`, `fd00::1`, … | The resolver drops every non-global address (RFC 1918, loopback, link-local, CGNAT, ULA, multicast, documentation, benchmarking, the Azure platform address, 6to4/NAT64/Teredo embedding private IPv4). If nothing public remains the connection is never opened. |
 | DNS rebinding | The filtered address list **is** the connect target; there is no second lookup. |
 | Redirect to `http://127.0.0.1/`, an IP host or another port | Redirects are never followed automatically. Each `Location` is validated: https only, port 443 only, no userinfo and no IP hosts by default (`fetch.allow_http`, `fetch.allowed_ports`, `fetch.allow_ip_hosts`; even with IP hosts allowed, only public addresses pass). Its host then passes the full [foreign-host check](#assets-and-redirects-on-other-domains). At most `fetch.max_redirects` hops. |
 | Icon `href` or manifest `src` pointing inside | The same URL rules are applied in the sandboxed parser, so such URLs never become candidates. |
@@ -63,3 +63,5 @@ Sites often serve icons from a CDN (`github.com` → `github.githubassets.com`).
 5. SSRF rules: public addresses only, https on port 443, no IP hosts.
 
 A rejected host is logged (`host rejected … reason=…`) and the next candidate is tried, usually the site's own `/apple-touch-icon.png` or `/favicon.ico`.
+
+Background reading: [SSRF in favicon fetchers](https://favicons.page/blog/favicon-ssrf) and [what an SVG favicon can do](https://favicons.page/blog/svg-favicon-security).

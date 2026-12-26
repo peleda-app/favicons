@@ -7,9 +7,13 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 ### Added
 
 - [Lists of the most popular websites](docs/self-hosting/sites.md#the-most-popular-sites) in ten sizes, from 100 to 1,000,000.
+- [A blog](https://favicons.page/blog/) about favicon formats, APIs and security, on favicons.page only. `favicons_blog_views_total` counts its readers.
 
 ### Changed
 
+- The header links only to the docs, the blog and GitHub.
+- The HTML of "Create icon" has `sizes="any"` on the SVG, so Chrome on Android takes it instead of the small ICO.
+- Sites that resolve to the Azure platform address `168.63.129.16` are refused like private addresses.
 - `top-100k.txt` is sorted by name instead of popularity. Put `top-1k.txt` in front of it to fetch the most popular sites first.
 
 ## [2.3.0] - 2026-12-26

@@ -159,7 +159,6 @@ export interface BarLink {
   readonly label: string
   readonly aside?: ReactNode
   readonly current?: boolean
-  readonly wide?: boolean
 }
 
 export type BarLinksProps = Omit<ComponentProps<'nav'>, 'children'> & {
@@ -185,8 +184,7 @@ export function BarLinks({
           href={link.href}
           aria-current={link.current || undefined}
           className={cn(
-            link.wide ? 'hidden xl:inline-flex' : 'inline-flex',
-            'max-w-full min-w-0 items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-fg-muted transition-colors duration-fast-02 ease-productive hover:bg-bg-hover hover:text-fg aria-[current]:text-fg',
+            'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-fg-muted transition-colors duration-fast-02 ease-productive hover:bg-bg-hover hover:text-fg aria-[current]:text-fg',
             focusRing,
           )}
         >

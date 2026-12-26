@@ -13,6 +13,17 @@ It works only on `https://favicons.page`: its links and requests name that addre
 
 The page differs from the Studio: it may be indexed, keeps its query string, carries the headers of a public website (`Strict-Transport-Security`, `Permissions-Policy` and so on) and reads its public numbers from stats.favicons.page. Old addresses of documentation pages and `/favicon.svg` redirect to their new places.
 
+## Blog
+
+The articles of [favicons.page/blog](https://favicons.page/blog/) are in their own branch, [`blog`](https://github.com/peleda-app/favicons/tree/blog), and only the `favicons:demo` image contains them. To build them into `web/dist-site/blog/`, check the branch out into `blog/`:
+
+```bash
+git worktree add blog blog
+cd web && bun run build:site
+```
+
+A push to that branch checks the articles and builds the demo image again. The server serves `/blog/` when `site_dir` has a `blog` folder, and counts its [views](./metrics.md#blog-views).
+
 ## Page views
 
 `[page_metrics]` counts views of the page on [`/metrics`](./metrics.md#page-views). All three lists are empty by default, and then nothing is counted:

@@ -67,7 +67,7 @@ The first request for a site that nobody asked about before may bring a placehol
 | Site without an icon | its own pattern, and [the reason](../api/fallbacks.md) | `404` and a globe | `404` and a generic image |
 | Your own server | [yes](../self-hosting/install.md) | no | no |
 
-Take one of the others when you need a bitmap from a URL: favicons.page serves only SVG. For a few icons, the [Studio](https://favicons.page/) downloads PNG and WebP too.
+Take one of the others when you need a bitmap from a URL: favicons.page serves only SVG. For a few icons, the [Studio](https://favicons.page/) downloads PNG and WebP too. The blog has [a test of nine favicon APIs on 60 sites](https://favicons.page/blog/favicon-api-comparison).
 
 ## An icon for your own site
 

@@ -41,6 +41,12 @@ pub fn router(app: Arc<App>) -> Router {
             .route("/docs/", get(docs))
             .route("/docs/{*page}", get(docs));
     }
+    if app.site.has_blog() {
+        router = router
+            .route("/blog", get(|| async { moved("/blog/") }))
+            .route("/blog/", get(blog))
+            .route("/blog/{*page}", get(blog));
+    }
     router
         .route("/", get(root))
         .route("/favicon.ico", get(favicon))
@@ -99,6 +105,16 @@ async fn docs(State(app): State<Arc<App>>, uri: Uri, h: HeaderMap) -> Response {
     let page = uri.path().strip_prefix("/docs/").unwrap_or_default();
     app.site
         .docs(page, &h)
+        .unwrap_or_else(|| plain(StatusCode::NOT_FOUND, "not found"))
+}
+
+async fn blog(State(app): State<Arc<App>>, method: Method, uri: Uri, h: HeaderMap) -> Response {
+    let page = uri.path().strip_prefix("/blog/").unwrap_or_default();
+    if method == Method::GET && StudioPage::wanted(&h) {
+        app.stats.visits.record_article(&h, page);
+    }
+    app.site
+        .blog(page, &h)
         .unwrap_or_else(|| plain(StatusCode::NOT_FOUND, "not found"))
 }
 
@@ -1927,11 +1943,19 @@ mod routing_tests {
     const SITE: &str = "<!doctype html><title>site</title><script type=\"module\">1</script>";
 
     fn site_with(lists: crate::config::PageMetrics) -> Arc<App> {
+        site_and_blog(lists, false)
+    }
+
+    fn site_and_blog(lists: crate::config::PageMetrics, blog: bool) -> Arc<App> {
         let dir = crate::overrides::tests::folder(&[("index.html", SITE.as_bytes())]);
         crate::docs::tests::folder(&dir);
+        if blog {
+            crate::docs::tests::blog(&dir);
+        }
         let mut cfg = Config::default();
         cfg.render.sandbox = SandboxMode::Off;
         cfg.fetch.wait_ms = 0;
+        cfg.server.public_url = Some("https://favicons.page".into());
         cfg.server.site_dir = Some(dir.clone());
         cfg.page_metrics = lists;
         let app = App::with_studio(cfg, Some(crate::studio::tests::fake())).unwrap();
@@ -2094,6 +2118,74 @@ mod routing_tests {
             assert_eq!(r.status(), StatusCode::NOT_MODIFIED, "{path}");
         }
         assert_eq!(responses(&app).await, []);
+    }
+
+    #[tokio::test]
+    async fn the_blog_is_served_and_counted_only_where_it_is_installed() {
+        let app = site_and_blog(crate::config::PageMetrics::default(), true);
+        for (path, media, cache) in [
+            ("/blog/", "text/html; charset=utf-8", "no-cache"),
+            ("/blog/sizes", "text/html; charset=utf-8", "no-cache"),
+            (
+                "/blog/sitemap.xml",
+                "application/xml; charset=utf-8",
+                "no-cache",
+            ),
+            (
+                "/blog/assets/banner.jpg",
+                "image/jpeg",
+                "public, max-age=31536000, immutable",
+            ),
+        ] {
+            let r = get_with(&app, path, &[BROWSER]).await;
+            assert_eq!(r.status(), StatusCode::OK, "{path}");
+            let h = r.headers();
+            assert_eq!(h.get(CONTENT_TYPE).unwrap(), media, "{path}");
+            assert_eq!(h.get(CACHE_CONTROL).unwrap(), cache, "{path}");
+            assert!(h.get("x-robots-tag").is_none());
+        }
+        for (path, target) in [
+            ("/blog", "/blog/"),
+            ("/blog/index.html", "/blog/"),
+            ("/blog/sizes/", "/blog/sizes"),
+        ] {
+            let r = get_with(&app, path, &[BROWSER]).await;
+            assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY, "{path}");
+            assert_eq!(location(&r), target, "{path}");
+        }
+        for path in ["/blog/secret", "/blog/api", "/blog/../index.html"] {
+            let r = get_with(&app, path, &[BROWSER]).await;
+            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(bytes_of(r).await, "missing article".as_bytes(), "{path}");
+        }
+        get(&app, "/blog/sizes").await;
+        let text = metrics_of(&app).await;
+        let counted: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("favicons_blog_") && !l.ends_with(" 0"))
+            .collect();
+        assert_eq!(
+            counted,
+            [
+                "favicons_blog_views_total{article=\"index\",referrer=\"none\"} 1",
+                "favicons_blog_views_total{article=\"sizes\",referrer=\"none\"} 1",
+            ]
+        );
+        assert!(!text.contains("odd") && !text.contains("favicons_page_"));
+        let robots = |app: Arc<App>| async move {
+            let r = get(&app, "/robots.txt").await;
+            String::from_utf8(bytes_of(r).await.to_vec()).unwrap()
+        };
+        let line = "\nSitemap: https://favicons.page/blog/sitemap.xml";
+        assert!(robots(app).await.contains(line));
+
+        let without = site_app();
+        assert_eq!(
+            get(&without, "/blog/").await.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert!(!metrics_of(&without).await.contains("favicons_blog_"));
+        assert!(!robots(without).await.contains("blog"));
     }
 
     #[tokio::test]

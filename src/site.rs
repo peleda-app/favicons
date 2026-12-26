@@ -12,7 +12,7 @@ use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 
 use crate::config::Config;
 use crate::contract::H_CDN_CACHE_CONTROL;
-use crate::docs::Docs;
+use crate::docs::{self, Docs};
 use crate::http::accepts;
 use crate::studio::{Studio, StudioPage};
 
@@ -93,7 +93,7 @@ impl Page {
         }
     }
 
-    fn rendered(asset: Asset, origin: &str, catalogs: &[String]) -> Self {
+    fn rendered(asset: Asset, origin: &str, catalogs: &[String], blog: bool) -> Self {
         match asset {
             Asset::OpenApi => {
                 let spec = crate::openapi::Spec { origin, catalogs };
@@ -104,7 +104,7 @@ impl Page {
             _ => {}
         }
         let template = asset.template().unwrap_or_default();
-        Page::new(asset, Bytes::from(render(template, origin)))
+        Page::new(asset, Bytes::from(render(template, origin, blog)))
     }
 }
 
@@ -114,6 +114,7 @@ pub struct Site {
     studio: Option<StudioPage>,
     page: Option<StudioPage>,
     docs: Option<Docs>,
+    blog: Option<Docs>,
 }
 
 impl Site {
@@ -122,10 +123,15 @@ impl Site {
         catalogs: Vec<String>,
         studio: Option<Studio>,
     ) -> anyhow::Result<Self> {
+        let blog = cfg.server.site_dir.as_ref().map(|dir| dir.join("blog"));
+        let blog = blog
+            .filter(|dir| dir.exists())
+            .map(|dir| Docs::load(&dir, docs::BLOG).context("server.site_dir: loading the blog"))
+            .transpose()?;
         let fixed = public_origin(cfg).map(|origin| {
             Asset::TEMPLATED
                 .iter()
-                .map(|a| Arc::new(Page::rendered(*a, &origin, &catalogs)))
+                .map(|a| Arc::new(Page::rendered(*a, &origin, &catalogs, blog.is_some())))
                 .collect()
         });
         let studio = if cfg.server.retired_image {
@@ -144,7 +150,8 @@ impl Site {
             None => None,
         };
         let docs = cfg.server.site_dir.as_ref().map(|dir| {
-            Docs::load(&dir.join("docs")).context("server.site_dir: loading the documentation")
+            Docs::load(&dir.join("docs"), docs::DOCS)
+                .context("server.site_dir: loading the documentation")
         });
         Ok(Self {
             fixed,
@@ -152,6 +159,7 @@ impl Site {
             studio,
             page,
             docs: docs.transpose()?,
+            blog,
         })
     }
 
@@ -179,6 +187,22 @@ impl Site {
         self.docs.as_ref().map(|docs| docs.serve(page, headers))
     }
 
+    pub fn has_blog(&self) -> bool {
+        self.blog.is_some()
+    }
+
+    pub fn articles(&self) -> Vec<String> {
+        let pages = self.blog.iter().flat_map(Docs::pages);
+        pages
+            .filter(|name| name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+            .map(str::to_string)
+            .collect()
+    }
+
+    pub fn blog(&self, page: &str, headers: &HeaderMap) -> Option<Response> {
+        self.blog.as_ref().map(|blog| blog.serve(page, headers))
+    }
+
     pub fn serve(&self, asset: Asset, headers: &HeaderMap, uri: &Uri) -> Response {
         if let Some(page) = self
             .fixed
@@ -188,7 +212,12 @@ impl Site {
             return respond(page, headers);
         }
         respond(
-            &Page::rendered(asset, &origin_from_request(headers, uri), &self.catalogs),
+            &Page::rendered(
+                asset,
+                &origin_from_request(headers, uri),
+                &self.catalogs,
+                self.has_blog(),
+            ),
             headers,
         )
     }
@@ -253,7 +282,7 @@ fn is_safe_host(host: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))
 }
 
-fn render(template: &str, origin: &str) -> String {
+fn render(template: &str, origin: &str, blog: bool) -> String {
     let host = origin.split_once("://").map(|(_, h)| h).unwrap_or(origin);
     let official = host == "favicons.page";
     let studio = if official {
@@ -268,8 +297,14 @@ fn render(template: &str, origin: &str) -> String {
     } else {
         String::new()
     };
+    let blog = if official && blog {
+        format!("\nSitemap: {origin}/blog/sitemap.xml")
+    } else {
+        String::new()
+    };
     template
         .replace("{{studio}}", &studio)
+        .replace("{{blog}}", &blog)
         .replace("{{docs}}", &docs)
         .replace("{{origin}}", origin)
         .replace("{{host}}", host)
@@ -481,7 +516,7 @@ mod tests {
     #[test]
     fn every_template_is_well_formed() {
         for asset in Asset::TEMPLATED {
-            let page = Page::rendered(asset, "https://favicons.page", &["selfhst".into()]);
+            let page = Page::rendered(asset, "https://favicons.page", &["selfhst".into()], false);
             let text = std::str::from_utf8(&page.body).unwrap();
             assert!(!text.contains("{{"), "{asset:?}");
         }

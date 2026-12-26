@@ -34,7 +34,7 @@ A browser that asks for `/` with a query string is redirected to `/`. Cloudflare
 
 ## favicons.page is served by the server itself
 
-`server.site_dir` replaces the Worker: the server answers `/` with the prerendered site, its headers and the old redirects. The page is a file next to the binary, not a second embedded page, because only favicons.page needs it; the `favicons:catalogs-main` image carries it in `/site`, and the ordinary image stays as small as it was. The server compresses it and hashes its script at start, so the build stays one `index.html`.
+`server.site_dir` replaces the Worker: the server answers `/` with the prerendered site, its headers and the old redirects. The page is a file next to the binary, not a second embedded page, because only favicons.page needs it; the `favicons:demo` image carries it in `/site`, and the ordinary image stays as small as it was. The server compresses it and hashes its script at start, so the build stays one `index.html`.
 
 The documentation comes from the same folder. A separate docs.favicons.page on GitHub Pages was planned and dropped: it needed a second host, a domain and a deployment that could be out of step with the server, while the image already travels with everything. All its files, about 3 MB, are read into memory at start, and a request is only a lookup in that map, so no path in a request ever reaches the disk.
 
@@ -80,11 +80,13 @@ The weekly `sites` workflow, its list builder, the `favicons-sites` image and th
 
 Now `web/docs/` renders every page with the components and the palette of the Studio, and Bun's built-in Markdown parser. There is no dependency to add and no framework in the page: links are links, and the only script adds copy buttons to code. CSS and JavaScript are files with a hash in the name, shared by all pages, while the Studio page keeps them inline, because it is one page. The build fails on a dead link, a missing anchor or an image that does not exist. Every page is also there as Markdown, for agents. Built files are never committed.
 
-Nothing of it reaches the ordinary image or the crate: `docs` is in `.dockerignore`, and the crate has an `include` list. A push that touches only `docs/` still runs the image workflow, because the `catalogs-main` image is built after it.
+Nothing of it reaches the ordinary image or the crate: `docs` is in `.dockerignore`, and the crate has an `include` list. A push that touches only `docs/` still runs the image workflow, because the `demo` image is built after it.
 
 ## One image name, and the old one says so
 
-There were two images, `favicons` and `favicons.page`, and the second name said nothing about what was inside. Its content is now the `catalogs` tag of `favicons`: what differs for a self-hoster is the prerendered catalogs. The site works only on favicons.page, so it is only in `catalogs-main`, the image that site runs.
+There were two images, `favicons` and `favicons.page`, and the second name said nothing about what was inside. Its content is now the `catalogs` tag of `favicons`: what differs for a self-hoster is the prerendered catalogs. The site works only on favicons.page, so it is only in `demo`, the image that site runs. It is the largest of the three, and nothing of the site gets into `latest` or `catalogs`.
+
+`demo` looks like something to try out, so it refuses to start: it prints a warning that names `favicons:catalogs` and exits with an error. favicons.page sets an environment variable to run it. The variable is left out of the documentation on purpose, because nobody else needs it. The check looks only at what the image sets, so a build from source and the other images never stop.
 
 `favicons.page` is still built, as one more layer on `favicons:catalogs`, so that people who follow it notice before updates stop on 31 March 2027. The workflow stops building it after that day by itself; the published image stays. The layer sets `server.retired_image`, which prints a notice at start and replaces the Studio with a page that shows the line to change. Icons are not touched: a warning must not break somebody's dashboard. With `server.site_dir` the site stays in place, so favicons.page itself can never show the notice to its visitors. With JSON logs the notice is one log record, because a banner would break log parsers.
 
@@ -94,7 +96,7 @@ The first version of the image had finished icons, but the server still download
 
 New icons arrive with a new image. That is why entries of these catalogs come from the image before the cache volume: otherwise an old copy in the volume would hide them. A catalog in the config is added to the built-in ones, because people who add their own rarely want to lose the rest. With the same `id` it replaces the built-in one, and with the same definition it is ignored, so configs written for the old `favicons.page` image do not start to download 39,000 icons.
 
-`catalogs` follows releases, as `latest` does, and is what the docs recommend. `latest` stays without catalogs: many people run it already, and an update must not turn a 9 MB image into one of 190 MB. `catalogs-main` follows the main branch for favicons.page.
+`catalogs` follows releases, as `latest` does, and is what the docs recommend. `latest` stays without catalogs: many people run it already, and an update must not turn a 9 MB image into one of 190 MB. `demo` follows the main branch for favicons.page.
 
 ## The catalogs image is published only when something changed
 

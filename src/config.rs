@@ -37,11 +37,12 @@ impl Config {
             fig = fig.merge(Toml::file_exact(p));
         }
         let cfg: Config = fig
-            .merge(
-                Env::prefixed("FAVICONS_")
-                    .split("__")
-                    .ignore(&["log", "log_format", "config"]),
-            )
+            .merge(Env::prefixed("FAVICONS_").split("__").ignore(&[
+                "log",
+                "log_format",
+                "config",
+                "demo",
+            ]))
             .extract()?;
         cfg.validate()?;
         Ok(cfg)

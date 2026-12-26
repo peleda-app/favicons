@@ -7,7 +7,7 @@ description: How favicons.page serves its own page and this documentation.
 
 Only favicons.page needs this. Your own server has the [Studio](./configuration.md#the-studio) without any setup.
 
-`server.site_dir` names a folder with the favicons.page site: the `index.html` that `bun run build:site` in [`web/`](../../web) writes to `web/dist-site/` together with this documentation. The server then answers `/` with that page instead of the Studio, and `/docs/` with the documentation. This is how favicons.page runs; the `favicons:catalogs-main` image has it in `/site`. The files are read into memory once, and a missing page or missing documentation stops the start. Hidden files, symbolic links and unknown file types are skipped.
+`server.site_dir` names a folder with the favicons.page site: the `index.html` that `bun run build:site` in [`web/`](../../web) writes to `web/dist-site/` together with this documentation. The server then answers `/` with that page instead of the Studio, and `/docs/` with the documentation. This is how favicons.page runs; the `favicons:demo` image has it in `/site`. That image is only for favicons.page and stops at start with a warning; use `favicons:catalogs` on your own server. The files are read into memory once, and a missing page or missing documentation stops the start. Hidden files, symbolic links and unknown file types are skipped.
 
 It works only on `https://favicons.page`: its links and requests name that address, and the policy blocks it elsewhere. Other hosts keep the built-in Studio.
 

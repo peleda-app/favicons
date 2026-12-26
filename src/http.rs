@@ -2140,6 +2140,29 @@ mod routing_tests {
         assert_eq!(r.status(), StatusCode::OK);
     }
 
+    #[test]
+    fn the_demo_image_is_locked_until_it_is_told_to_run() {
+        use crate::site::{DEMO, demo_is_locked, demo_notice};
+        for (value, locked) in [
+            (None, false),
+            (Some("run"), false),
+            (Some("locked"), true),
+            (Some(""), true),
+        ] {
+            assert_eq!(demo_is_locked(value), locked, "{value:?}");
+        }
+        let notice = demo_notice();
+        for text in [notice.as_str(), DEMO] {
+            assert!(text.contains("ghcr.io/peleda-app/favicons:catalogs"));
+            assert!(!text.contains("FAVICONS_"), "{text}");
+        }
+        assert!(notice.lines().all(|l| l.len() <= 80), "{notice}");
+        let image = include_str!("../catalogs/Dockerfile");
+        let (catalogs, site) = image.split_once("AS site").unwrap();
+        assert!(site.contains("FAVICONS_DEMO=locked"));
+        assert!(!catalogs.contains("FAVICONS_DEMO") && !catalogs.contains("/site"));
+    }
+
     #[tokio::test]
     async fn the_official_site_wins_over_the_notice_of_the_retired_image() {
         let dir = crate::overrides::tests::folder(&[("index.html", SITE.as_bytes())]);

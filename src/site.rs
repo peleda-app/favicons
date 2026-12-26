@@ -303,6 +303,34 @@ pub fn moved_notice() -> String {
     )
 }
 
+pub const DEMO: &str = "the demo image is only for favicons.page and does not start: use ghcr.io/peleda-app/favicons:catalogs";
+
+pub fn demo_is_locked(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v != "run")
+}
+
+pub fn demo_notice() -> String {
+    format!(
+        r#"
+ ========================================================================
+
+   WARNING: this is the demo image, and it does not start.
+
+   It carries the favicons.page site, which works only there.
+   For your own server use the image with the same icon catalogs:
+
+     - image: ghcr.io/peleda-app/favicons:demo
+     + image: {CATALOGS_IMAGE}
+
+   Your config, cache volume and icon URLs stay the same.
+
+   {DOCS}/self-hosting/install
+
+ ========================================================================
+"#
+    )
+}
+
 fn root(origin: &str) -> String {
     let body = serde_json::json!({
         "name": env!("CARGO_PKG_NAME"),

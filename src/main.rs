@@ -110,6 +110,16 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
 
+    let demo = std::env::var("FAVICONS_DEMO").ok();
+    if site::demo_is_locked(demo.as_deref()) && !(check_only || prerender || render_server) {
+        if json_log {
+            tracing::warn!("{}", site::DEMO);
+        } else {
+            eprintln!("{}", site::demo_notice());
+        }
+        std::process::exit(1);
+    }
+
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cfg = config::Config::load(config_path.as_deref())?;
     if check_only {

@@ -44,7 +44,7 @@ jobs:
             fi
           fi
           if [ -z "$BUILT" ] || [ "$BUILT" = main ]; then
-            images=$(jq -c --arg ref "$COMMIT" '. + [{tag: "catalogs-main", also: "", ref: $ref, target: "site"}]' <<< "$images")
+            images=$(jq -c --arg ref "$COMMIT" '. + [{tag: "demo", also: "", ref: $ref, target: "site"}]' <<< "$images")
           fi
           echo "$images"
           echo "images=$images" >> "$GITHUB_OUTPUT"
@@ -167,8 +167,10 @@ jobs:
         run: docker build --builder default -t retired:smoke --build-arg BASE=favicons:smoke - < catalogs/retired.Dockerfile
       - name: smoke test
         if: steps.changes.outputs.publish == 'true'
+        env:
+          UNLOCK: ${{ matrix.image.target == 'site' && 'FAVICONS_DEMO=run' || '' }}
         run: |
-          docker run -d --name smoke -p 8080:8080 favicons:smoke
+          docker run -d --name smoke -p 8080:8080 ${UNLOCK:+-e "$UNLOCK"} favicons:smoke
           for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 0.5; done
           curl -fsS http://127.0.0.1:8080/catalogs.json > /tmp/catalogs.json
           jq -r '.[] | "\(.id) \(.count)"' /tmp/catalogs.json
@@ -184,7 +186,11 @@ jobs:
       - name: smoke test of the site
         if: steps.changes.outputs.publish == 'true' && matrix.image.target == 'site'
         run: |
-          docker run -d --name site -p 8080:8080 -e FAVICONS_SERVER__SITE_DIR=/site favicons:smoke
+          if timeout 30 docker run --name locked favicons:smoke 2> /tmp/locked.log; then exit 1; fi
+          [ "$(docker inspect -f '{{ .State.Status }} {{ .State.ExitCode }}' locked)" = 'exited 1' ]
+          grep -q 'favicons:catalogs' /tmp/locked.log
+          docker rm -f locked
+          docker run -d --name site -p 8080:8080 -e FAVICONS_DEMO=run favicons:smoke
           for _ in $(seq 1 60); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 0.5; done
           curl -fsS --compressed http://127.0.0.1:8080/ | grep -q '<link rel="canonical" href="https://favicons.page/">'
           curl -fsS --compressed http://127.0.0.1:8080/docs/ | grep -q '<link rel="canonical" href="https://favicons.page/docs/">'

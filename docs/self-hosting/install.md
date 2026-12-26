@@ -62,7 +62,7 @@ Both take [catalogs of your own](./configuration.md#catalogs).
 | `latest` | The newest release without catalogs |
 | `1`, `1.2`, `1.2.3` | Releases without catalogs |
 | `main` | The main branch, ahead of the newest release |
-| `catalogs-main` | The main branch with every catalog and [the site](./site.md) in `/site`. favicons.page runs it. |
+| `demo` | The main branch with every catalog and [the site](./site.md). Only for favicons.page: it does not start on other servers, use `catalogs` instead. |
 | `sha-<commit>` | One exact build |
 
 Every tag is for amd64 and arm64. The catalogs are checked every night, and the `catalogs` tags move when icons were added, updated or removed, not only when the code changes. That includes `catalogs-1.2.3`, so pin a digest when the content must not change. `/catalogs/manifest.txt` in the image lists every icon with a hash.

@@ -10,3 +10,5 @@ LABEL org.opencontainers.image.title="favicons with catalogs" \
 
 FROM catalogs AS site
 COPY site /site
+ENV FAVICONS_SERVER__SITE_DIR=/site \
+    FAVICONS_DEMO=locked

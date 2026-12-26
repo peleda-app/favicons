@@ -64,7 +64,11 @@ jobs:
           done
           tree=$(jq -c '{tree: .}' <<< "$entries" | gh api "$api/trees" --input - -q .sha)
           head=$(gh api "$api/matching-refs/heads/lists" -q '.[] | select(.ref == "refs/heads/lists") | .object.sha')
-          if [ -n "$head" ] && [ "$(gh api "$api/commits/$head" -q .tree.sha)" = "$tree" ]; then
+          published=
+          if [ -n "$head" ]; then
+            published=$(gh api "$api/commits/$head" -q .tree.sha)
+          fi
+          if [ "$published" = "$tree" ]; then
             echo "nothing changed enough"
             exit
           fi

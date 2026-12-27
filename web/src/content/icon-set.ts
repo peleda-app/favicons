@@ -102,6 +102,7 @@ export const iconSetCopy = {
   iphoneDark: 'iPhone, dark',
   android: 'Android',
   androidThemed: 'Android, tint',
+  previews: 'Previews',
   desktopBoard: 'Desktop',
   devicesBoard: 'Phones and browser',
   macos: 'macOS',

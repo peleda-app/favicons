@@ -9,7 +9,7 @@ import {
   type CanvasLike,
   deflateRaw,
   detectWebp,
-  rasterDownloadPlan,
+  exportIcon,
   variantSvg,
 } from './download.ts'
 
@@ -180,64 +180,74 @@ async function rasterize(svg: string, size: number, format: string) {
   return new TextEncoder().encode(`${format}:${size}:${svg.length}`)
 }
 
-describe('raster download plan', () => {
-  test('plated auto tiles produce no raster downloads', () => {
-    expect(
-      rasterDownloadPlan(
-        'discord.com',
-        { style: 'color', shape: 'superellipse', theme: 'auto' },
-        'png',
-        64,
-      ),
-    ).toEqual([])
+describe('export of one icon', () => {
+  const run = (
+    variant: StudioVariant,
+    formats: Parameters<typeof exportIcon>[1],
+    sizes: Parameters<typeof exportIcon>[2] = [],
+    file?: string,
+  ) =>
+    exportIcon({ domain: 'discord.com', variant, palette, file }, formats, sizes, {
+      fetch: server([]),
+      now: new Date('2026-12-05T10:00:00Z'),
+      rasterize,
+    })
+  const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer())
+
+  test('one file is saved as it is', async () => {
+    const svg = await run({ style: 'color', shape: 'circle', theme: 'auto' }, ['svg'])
+    expect(svg.name).toBe('discord.com-color-circle.svg')
+    expect(svg.blob.type).toStartWith('image/svg+xml')
+    expect(await svg.blob.text()).toBe(color)
+    const png = await run(
+      { style: 'color', shape: 'circle', theme: 'dark' },
+      ['png'],
+      [32],
+      'orbit',
+    )
+    expect(png.name).toBe('orbit-color-circle-dark-32.png')
+    expect(png.blob.type).toBe('image/png')
+    expect(await png.blob.text()).toStartWith('png:32:')
   })
 
-  test('pinned plated and bare color tiles download one sized raster', () => {
-    expect(
-      rasterDownloadPlan(
-        'discord.com',
-        { style: 'color', shape: 'rounded', theme: 'dark' },
-        'png',
-        32,
-      ),
-    ).toEqual([
+  test('several files are one flat archive with the same names', async () => {
+    const drawn: string[] = []
+    const zip = await exportIcon(
+      { domain: 'discord.com', variant: { style: 'mono', shape: 'none', theme: 'auto' }, palette },
+      ['svg', 'png', 'webp'],
+      [16, 48],
       {
-        name: 'discord.com-color-rounded-dark-32.png',
-        variant: { style: 'color', shape: 'rounded', theme: 'dark' },
-        pin: undefined,
+        fetch: server([]),
+        now: new Date('2026-12-05T10:00:00Z'),
+        rasterize: async (svg, size, format) => {
+          drawn.push(svg)
+          return rasterize(svg, size, format)
+        },
       },
+    )
+    expect(zip.name).toBe('discord.com-mono.zip')
+    expect(zip.blob.type).toBe('application/zip')
+    const files = entries(await bytes(zip.blob))
+    expect([...files.keys()]).toEqual([
+      'discord.com-mono.svg',
+      'discord.com-mono-light-16.png',
+      'discord.com-mono-dark-16.png',
+      'discord.com-mono-light-48.png',
+      'discord.com-mono-dark-48.png',
+      'discord.com-mono-light-16.webp',
+      'discord.com-mono-dark-16.webp',
+      'discord.com-mono-light-48.webp',
+      'discord.com-mono-dark-48.webp',
     ])
-    expect(
-      rasterDownloadPlan(
-        'discord.com',
-        { style: 'color', shape: 'none', theme: 'dark' },
-        'webp',
-        180,
-      ),
-    ).toEqual([
-      {
-        name: 'discord.com-color-180.webp',
-        variant: { style: 'color', shape: 'none', theme: 'auto' },
-        pin: undefined,
-      },
-    ])
+    expect(drawn[0]).toContain('fill:#5a67f2!important')
+    expect(drawn[1]).toContain('fill:#7a85f5!important')
+    expect(drawn.some((svg) => svg.includes('@media'))).toBe(false)
   })
 
-  test('bare mono downloads explicit light and dark rasters', () => {
-    expect(
-      rasterDownloadPlan('discord.com', { style: 'mono', shape: 'none', theme: 'auto' }, 'png', 48),
-    ).toEqual([
-      {
-        name: 'discord.com-mono-light-48.png',
-        variant: { style: 'mono', shape: 'none', theme: 'light' },
-        pin: 'light',
-      },
-      {
-        name: 'discord.com-mono-dark-48.png',
-        variant: { style: 'mono', shape: 'none', theme: 'dark' },
-        pin: 'dark',
-      },
-    ])
+  test('nothing picked is an error, not an empty file', async () => {
+    const variant: StudioVariant = { style: 'color', shape: 'circle', theme: 'auto' }
+    expect(run(variant, [])).rejects.toThrow('Nothing to export')
+    expect(run(variant, ['png'], [])).rejects.toThrow('Nothing to export')
   })
 })
 
@@ -278,6 +288,30 @@ describe('archive of every variant', () => {
     expect(decode('discord-com/README.md')).toContain('# Discord icons')
     expect(decode('discord-com/LICENSE.md')).toContain('website icon of discord.com')
     expect(seen.some((url) => url.endsWith('/catalogs.json'))).toBe(false)
+  })
+
+  test('keeps to the picked formats and sizes', async () => {
+    const files = entries(
+      await buildBundle(
+        { domain: 'discord.com', palette },
+        {
+          fetch: server([]),
+          rasters: ['png'],
+          svg: false,
+          sizes: [32],
+          now: new Date(0),
+          rasterize,
+        },
+      ),
+    )
+    const names = [...files.keys()]
+    expect(names.filter((n) => n.startsWith('discord-com/png/32/'))).toHaveLength(19)
+    expect(names).toHaveLength(21)
+    const readme = new TextDecoder().decode(files.get('discord-com/README.md'))
+    expect(readme).not.toContain('svg/')
+    expect(readme).toContain(
+      '<img src="png/32/discord.com-color-superellipse-light.png" width="40"',
+    )
   })
 
   test('bare mono rasters are pinned to light and dark without @media queries', async () => {

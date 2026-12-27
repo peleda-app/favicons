@@ -40,6 +40,7 @@ export interface CreateCanvasProps {
   problem?: ReactNode
   onUndo: (() => void) | null
   onRedo: (() => void) | null
+  strip: ReactNode
   children: ReactNode
 }
 
@@ -53,6 +54,7 @@ export function CreateCanvas({
   problem,
   onUndo,
   onRedo,
+  strip,
   children,
 }: CreateCanvasProps) {
   const [zone, setZone] = useState(false)
@@ -100,7 +102,8 @@ export function CreateCanvas({
           <Redo2Icon aria-hidden="true" />
         </IconButton>
       </div>
-      <div className="flex flex-1 items-center justify-center px-4 pt-2 pb-8 lg:hidden">
+      {strip}
+      <div className="flex flex-1 items-center justify-center px-4 pt-6 pb-8 lg:hidden">
         {artboard}
       </div>
       <BoardCanvas canvas={canvas}>

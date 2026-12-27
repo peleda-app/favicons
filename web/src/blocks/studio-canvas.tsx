@@ -41,7 +41,7 @@ export function IconPreview({
   return (
     <div
       data-slot="icon-preview"
-      className={cn('flex flex-1 flex-col items-center justify-center px-4 pt-24 pb-8', className)}
+      className={cn('flex flex-1 flex-col items-center justify-center px-4 pt-6 pb-8', className)}
       {...props}
     >
       <div className="flex w-full max-w-60 flex-col gap-1.5">

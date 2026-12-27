@@ -1,3 +1,4 @@
+import { DownloadIcon } from 'lucide-react'
 import {
   type ReactNode,
   useCallback,
@@ -13,19 +14,22 @@ import { ARTBOARD, CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
 import { CreateOff } from './blocks/create-off.tsx'
 import { Library, librarySetsOf, SiteCard, UploadPanel } from './blocks/create-source.tsx'
-import { boardOf, type IconImage, noPreview, PreviewBoard } from './blocks/icon-previews.tsx'
-import { IconSetSection } from './blocks/icon-set.tsx'
+import { defaultExport, ExportDialog } from './blocks/export-dialog.tsx'
 import {
-  ChoiceRow,
-  DownloadActions,
-  Inspector,
-  InspectorHint,
-  InspectorSection,
-} from './blocks/inspector.tsx'
+  boardOf,
+  type IconImage,
+  noPreview,
+  PreviewBoard,
+  type PreviewProps,
+  PreviewStrip,
+} from './blocks/icon-previews.tsx'
+import { IconSetSection } from './blocks/icon-set.tsx'
+import { ChoiceRow, Inspector, InspectorHint, InspectorSection } from './blocks/inspector.tsx'
 import { SidePanel } from './blocks/layers-panel.tsx'
 import { type BarLink, BarLinks, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
 import { StudioCanvas } from './blocks/studio-canvas.tsx'
 import { createCopy as copy, offCopy, uploadProblems } from './content/create.ts'
+import { inspectorCopy } from './content/studio.ts'
 import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import {
@@ -46,7 +50,6 @@ import { buildIconSet } from './data/icon-set.ts'
 import type { StudioSession } from './data/mode.ts'
 import { type Fetcher, svgDataUri } from './data/probe.ts'
 import { createSettle, SettleContext } from './data/settled-icons.tsx'
-import { DEFAULT_RASTER_SIZE, RASTER_SIZES, type RasterSize } from './lib/bundle.ts'
 import { rotateSvg } from './lib/compose-svg.ts'
 import {
   defaultProject,
@@ -188,7 +191,8 @@ function Editor({
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<UploadProblem | null>(null)
   const [original, setOriginal] = useState<{ upload: object; url: string } | null>(null)
-  const [size, setSize] = useState<RasterSize>(512)
+  const [exporting, setExporting] = useState(false)
+  const [choice, setChoice] = useState(defaultExport)
   const webp = useWebpSupport()
   const nameId = useId()
   const settle = useMemo(() => createSettle({ fetch }), [fetch])
@@ -284,7 +288,13 @@ function Editor({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const pinned = project.plate && project.dark ? pinTheme(look.variant, scheme) : look.variant
+  const previews: PreviewProps = {
+    preview: source ? preview : noPreview,
+    variant: look.variant,
+    palette: look.palette,
+    colors: look.colors,
+    name: title,
+  }
   const on = (value: Section, shown: string) => (section === value ? shown : 'hidden')
 
   return (
@@ -430,15 +440,9 @@ function Editor({
               }
               onUndo={undo}
               onRedo={redo}
+              strip={<PreviewStrip {...previews} />}
             >
-              <PreviewBoard
-                stacked
-                preview={source ? preview : noPreview}
-                variant={look.variant}
-                palette={look.palette}
-                colors={look.colors}
-                name={title}
-              />
+              <PreviewBoard stacked {...previews} />
             </CreateCanvas>
           </StudioCanvas>
           <div className="order-1 border-t border-border bg-bg-subtle px-3.5 pt-3 lg:hidden">
@@ -502,34 +506,51 @@ function Editor({
                   }
                 />
                 <InspectorSection title={copy.picture}>
-                  <DownloadActions
-                    sizes={RASTER_SIZES}
-                    size={size}
-                    onSizeChange={(next) =>
-                      setSize(RASTER_SIZES.find((s) => s === next) ?? DEFAULT_RASTER_SIZE)
-                    }
-                    webp={webp}
-                    busy={picture.busy || !source}
-                    error={picture.failed ? copy.downloadFailed : undefined}
-                    onDownload={(format) =>
-                      void picture.download(
-                        {
-                          domain,
-                          variant: format === 'svg' ? look.variant : pinned,
-                          palette: look.palette,
-                          colors: look.colors,
-                          file,
-                        },
-                        format,
-                        size,
-                      )
-                    }
-                  />
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    disabled={!source}
+                    onClick={() => setExporting(true)}
+                  >
+                    <DownloadIcon aria-hidden="true" />
+                    {inspectorCopy.exportFiles}
+                  </Button>
+                  {picture.failed && !exporting && (
+                    <p role="alert" className="text-2xs text-danger">
+                      {copy.downloadFailed}
+                    </p>
+                  )}
                 </InspectorSection>
               </div>
             </Inspector>
           </div>
         </div>
+        {exporting && (
+          <ExportDialog
+            file={file}
+            variant={look.variant}
+            preview={preview}
+            choice={choice}
+            onChoice={setChoice}
+            webp={webp}
+            busy={picture.busy}
+            failed={picture.failed}
+            onDownload={({ formats, sizes }) =>
+              void picture.download(
+                {
+                  domain,
+                  variant: look.variant,
+                  palette: look.palette,
+                  colors: look.colors,
+                  file,
+                },
+                formats,
+                sizes,
+              )
+            }
+            onClose={() => setExporting(false)}
+          />
+        )}
       </div>
     </SettleContext.Provider>
   )

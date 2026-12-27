@@ -1,15 +1,22 @@
-import { ShieldCheckIcon, ZapIcon } from 'lucide-react'
+import { DownloadIcon, ShieldCheckIcon, ZapIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BoardCanvas } from './blocks/board-canvas.tsx'
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
-import { boardOf, type IconImage, noPreview, PreviewBoard } from './blocks/icon-previews.tsx'
+import { defaultExport, ExportDialog } from './blocks/export-dialog.tsx'
+import {
+  boardOf,
+  type IconImage,
+  noPreview,
+  PreviewBoard,
+  type PreviewProps,
+  PreviewStrip,
+} from './blocks/icon-previews.tsx'
 import { IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
   ContrastLine,
   DetailsPart,
-  DownloadActions,
   ExportPanel,
   Inspector,
   InspectorDetails,
@@ -35,7 +42,7 @@ import { StudioIcon } from './blocks/studio-icon.tsx'
 import { TileNote } from './blocks/tile-note.tsx'
 import {
   SchemeSwap,
-  TileActions,
+  TileExport,
   type TileSurface,
   DetailCard,
   VariantBoard,
@@ -50,6 +57,7 @@ import {
   barLinks,
   canvasCopy,
   canvasHeading,
+  exportCopy,
   inspectorCopy,
   layersCopy,
   queryCopy,
@@ -76,7 +84,6 @@ import { useProbeQuery } from './data/query.ts'
 import { createSettle, SettleContext } from './data/settled-icons.tsx'
 import { useSvgTexts } from './data/svg-texts.ts'
 import { useZoomEggs } from './data/zoom-eggs.ts'
-import { DEFAULT_RASTER_SIZE, RASTER_SIZES, type RasterSize } from './lib/bundle.ts'
 import { contrastRatio, wcagLevel } from './lib/contrast.ts'
 import { projectFromSite } from './lib/create.ts'
 import { displayName, normalizeTarget, parseDomain } from './lib/domain.ts'
@@ -100,6 +107,7 @@ import { setRoot } from './lib/icon-set.ts'
 import { iconStyles, iconUrl, listPlate, plateThemes, targetOf } from './lib/icon-url.ts'
 import {
   canonicalVariant,
+  gridVariants,
   type Ground,
   previewUrl,
   selectionPatch,
@@ -109,16 +117,18 @@ import {
 } from './lib/studio-grid.ts'
 import {
   apiVariant,
-  hasRaster,
   isComposed,
   type StudioVariant,
   studioShapes,
   tintOf,
   tintOn,
 } from './lib/studio.ts'
-import { cn, SegmentedControl, SegmentedControlItem } from './ui/kit.tsx'
+import { Button, cn, SegmentedControl, SegmentedControlItem } from './ui/kit.tsx'
 
 const groups = variantGroups()
+const exportTiles = gridVariants().toSorted(
+  (a, b) => Number(a.shape === 'none') - Number(b.shape === 'none'),
+)
 
 function themeColumn(theme: StudioVariant['theme'], shape: StudioVariant['shape']): string {
   return shape === 'none' ? canvasCopy.anyTheme : themeLabels[theme]
@@ -257,7 +267,8 @@ function SiteStudio({
   const [wantedSource, setSource] = useState<SnippetSource>('hosted')
   const [named, setNamed] = useState(session.named)
   const [cssMode, setCssMode] = useState<CssMode>('icon')
-  const [rasterSize, setRasterSize] = useState<RasterSize>(DEFAULT_RASTER_SIZE)
+  const [exporting, setExporting] = useState<StudioVariant | null>(null)
+  const [choice, setChoice] = useState(defaultExport)
   const webp = useWebpSupport()
   const downloader = useDownload({ origin, fetch })
   const setDownloader = useDownload({ origin, fetch })
@@ -269,6 +280,7 @@ function SiteStudio({
 
   const ready = probe.phase === 'ready' ? probe : null
   const palette = ready?.color.meta.palette ?? null
+  const current = ready?.domain === query.domain
   const shown = ready?.variant ?? ready?.color ?? null
   const busy = probe.phase === 'loading' || probe.phase === 'queued'
   const settled = probe.phase === 'error' || ready?.domain === query.domain
@@ -298,6 +310,14 @@ function SiteStudio({
     const surface = tileSurface(tile)
     if (surface === 'checker') return undefined
     return <span style={{ color: palette?.[surface].text }}>{name}</span>
+  }
+
+  const previews: PreviewProps = {
+    preview: current ? preview : noPreview,
+    variant,
+    palette,
+    colors: null,
+    name: nameFor(named, query.domain),
   }
 
   const currentTheme = variant.theme === 'dark' ? 'dark' : 'light'
@@ -366,15 +386,8 @@ function SiteStudio({
   const allowedSources = sourcesFor(target)
   const hint = snippetHint(target, snippetRequest.source, cssMode, variant)
   const plateMove = ownPlateMove(snippetRequest)
-  const rasters = webp ? (['png', 'webp'] as const) : (['png'] as const)
   const slide = onboarding.step === null ? undefined : welcomeSlides[onboarding.step]
   const bareShape = variant.shape === 'none'
-  const canRaster = hasRaster(variant)
-  const rasterHint = !canRaster
-    ? inspectorCopy.rasterAutoHint
-    : bareShape && variant.style === 'mono'
-      ? inspectorCopy.rasterMonoHint
-      : undefined
 
   const variantGroup = (group: (typeof groups)[number]) => (
     <VariantGroup key={group.shape} title={shapeLabels[group.shape]} columns={group.themes.length}>
@@ -397,20 +410,9 @@ function SiteStudio({
               selected={key === selectedKey}
               onClick={() => update(selectionPatch(tile))}
               actions={
-                <TileActions
-                  svgLabel={`${canvasCopy.downloadSvg}: ${tileLabel(tile)}`}
-                  pngLabel={`${canvasCopy.downloadPng} (${rasterSize} px): ${tileLabel(tile)}`}
-                  webpLabel={`${canvasCopy.downloadWebp} (${rasterSize} px): ${tileLabel(tile)}`}
-                  raster={hasRaster(tile)}
-                  webp={webp}
-                  busy={downloader.busy}
-                  onDownload={(format) =>
-                    void downloader.download(
-                      { domain: query.domain, variant: tile, palette },
-                      format,
-                      rasterSize,
-                    )
-                  }
+                <TileExport
+                  label={`${canvasCopy.export}: ${tileLabel(tile)}`}
+                  onClick={() => setExporting(tile)}
                 />
               }
             >
@@ -495,6 +497,8 @@ function SiteStudio({
           </SidePanel>
           <StudioCanvas>
             <CanvasHeading lead={canvasHeading.lead} text={canvasHeading.text} />
+            <div className="h-24 shrink-0 lg:hidden" />
+            <PreviewStrip {...previews} />
             <IconPreview
               className="lg:hidden"
               title={tileLabel(variant)}
@@ -505,13 +509,7 @@ function SiteStudio({
             </IconPreview>
             <BoardCanvas canvas={canvas}>
               <VariantBoard role="group" aria-label={`${canvasCopy.board}: ${name}`}>
-                <PreviewBoard
-                  preview={ready?.domain === query.domain ? preview : noPreview}
-                  variant={variant}
-                  palette={palette}
-                  colors={null}
-                  name={nameFor(named, query.domain)}
-                />
+                <PreviewBoard {...previews} />
                 {groups.map(variantGroup)}
                 <VariantGroup data-slot="details-group" title={inspectorCopy.details} columns={1}>
                   <DetailCard title={inspectorCopy.palette} data-tile="details-palette">
@@ -573,7 +571,7 @@ function SiteStudio({
               variant={variant}
               palette={palette}
               colors={null}
-              ready={ready?.domain === query.domain}
+              ready={current}
               traced={ready?.color.meta.vector === 'traced'}
               busy={setDownloader.busy}
               error={setDownloader.failed ? iconSetCopy.failed : undefined}
@@ -641,37 +639,20 @@ function SiteStudio({
                 sourceLabel={inspectorCopy.source}
                 modeLabel={inspectorCopy.cssMode}
               />
-            </InspectorSection>
-            <InspectorSection title={inspectorCopy.downloads}>
-              <DownloadActions
-                svgLabel={inspectorCopy.download}
-                pngLabel={inspectorCopy.downloadPng}
-                webpLabel={inspectorCopy.downloadWebp}
-                sizeLabel={inspectorCopy.rasterSize}
-                sizes={RASTER_SIZES}
-                size={rasterSize}
-                onSizeChange={(next) => {
-                  const match = RASTER_SIZES.find((s) => s === next)
-                  if (match) setRasterSize(match)
-                }}
-                rasterDisabled={!canRaster}
-                rasterHint={rasterHint}
-                zipLabel={inspectorCopy.downloadAll}
-                zipHint={inspectorCopy.downloadAllHint}
-                webp={webp}
-                busy={downloader.busy}
-                error={downloader.failed ? inspectorCopy.failed : undefined}
-                onDownload={(format) =>
-                  void downloader.download(
-                    { domain: query.domain, variant, palette },
-                    format,
-                    rasterSize,
-                  )
-                }
-                onDownloadAll={() =>
-                  void downloader.downloadAll({ domain: query.domain, palette }, rasters)
-                }
-              />
+              <Button
+                size="sm"
+                className="w-full"
+                disabled={!current}
+                onClick={() => setExporting(variant)}
+              >
+                <DownloadIcon aria-hidden="true" />
+                {inspectorCopy.exportFiles}
+              </Button>
+              {downloader.failed && !exporting && (
+                <p role="alert" className="text-2xs text-danger">
+                  {exportCopy.failed}
+                </p>
+              )}
             </InspectorSection>
             <InspectorDetails
               title={inspectorCopy.details}
@@ -687,6 +668,34 @@ function SiteStudio({
             {inspectorFooter}
           </Inspector>
         </div>
+        {exporting && (
+          <ExportDialog
+            file={query.domain}
+            variant={exporting}
+            tiles={exportTiles}
+            labelOf={tileLabel}
+            preview={preview}
+            choice={choice}
+            onChoice={setChoice}
+            webp={webp}
+            busy={downloader.busy}
+            failed={downloader.failed}
+            onDownload={({ variant: tile, formats, sizes }) =>
+              void (tile
+                ? downloader.download(
+                    { domain: query.domain, variant: tile, palette: current ? palette : null },
+                    formats,
+                    sizes,
+                  )
+                : downloader.downloadAll(
+                    { domain: query.domain, palette: current ? palette : null },
+                    formats,
+                    sizes,
+                  ))
+            }
+            onClose={() => setExporting(null)}
+          />
+        )}
         {slide && onboarding.step !== null && (
           <WelcomeDialog
             open

@@ -11,7 +11,8 @@ import {
   RASTER_SIZES,
   type RasterFormat,
   type RasterSize,
-  rasterVariants,
+  exportFiles,
+  exportName,
 } from '../lib/bundle.ts'
 import type { CatalogSummary } from '../lib/catalog-filter.ts'
 import { sizeSvg, tintSvg } from '../lib/compose-svg.ts'
@@ -136,43 +137,6 @@ export async function svgImage(svg: string, size: number): Promise<HTMLImageElem
   }
 }
 
-async function svgToRaster(svg: string, size: number, format: RasterFormat): Promise<Blob> {
-  const image = await svgImage(svg, size)
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('No canvas')
-  context.drawImage(image, 0, 0, size, size)
-  const type = rasterTypes[format]
-  return await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob && blob.type === type ? resolve(blob) : reject(new Error('No raster'))),
-      type,
-      format === 'webp' ? WEBP_QUALITY : undefined,
-    ),
-  )
-}
-
-export interface RasterDownloadItem {
-  readonly name: string
-  readonly variant: StudioVariant
-  readonly pin?: 'light' | 'dark'
-}
-
-export function rasterDownloadPlan(
-  domain: string,
-  variant: StudioVariant,
-  format: RasterFormat,
-  size: RasterSize,
-): RasterDownloadItem[] {
-  return rasterVariants(variant).map((target) => ({
-    name: fileName(domain, target, format, size),
-    variant: target,
-    pin: target.shape === 'none' && target.theme !== 'auto' ? target.theme : undefined,
-  }))
-}
-
 export type Rasterize = (svg: string, size: number, format: RasterFormat) => Promise<Uint8Array>
 export type Deflate = (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | undefined>
 
@@ -181,7 +145,22 @@ export async function rasterBytes(
   size: number,
   format: RasterFormat,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await (await svgToRaster(svg, size, format)).arrayBuffer())
+  const image = await svgImage(svg, size)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('No canvas')
+  context.drawImage(image, 0, 0, size, size)
+  const type = rasterTypes[format]
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (made) => (made && made.type === type ? resolve(made) : reject(new Error('No raster'))),
+      type,
+      format === 'webp' ? WEBP_QUALITY : undefined,
+    ),
+  )
+  return new Uint8Array(await blob.arrayBuffer())
 }
 
 export async function compress(
@@ -201,10 +180,80 @@ export async function deflateRaw(data: Uint8Array<ArrayBuffer>): Promise<Uint8Ar
   }
 }
 
+export interface DrawOptions {
+  readonly origin?: string
+  readonly fetch?: Fetcher
+  readonly rasterize?: Rasterize
+  readonly deflate?: Deflate
+}
+
+async function textEntry(name: string, value: string, deflate: Deflate): Promise<ZipEntry> {
+  const data = new TextEncoder().encode(value)
+  return { name, data, deflated: await deflate(data) }
+}
+
+export async function drawFiles(
+  source: Omit<VariantSource, 'variant'>,
+  files: readonly BundleFile[],
+  { origin, fetch, rasterize = rasterBytes, deflate = deflateRaw }: DrawOptions,
+): Promise<ZipEntry[]> {
+  const svgs = new Map<string, string>()
+  const entries: ZipEntry[] = []
+  for (const file of files) {
+    const key = `${tileKey(file.tile)}:${file.pin ?? ''}`
+    const svg =
+      svgs.get(key) ??
+      (await variantSvg({ ...source, variant: file.tile }, { origin, fetch }, file.pin))
+    svgs.set(key, svg)
+    entries.push(
+      file.format === 'svg'
+        ? await textEntry(file.path, svg, deflate)
+        : {
+            name: file.path,
+            data: await rasterize(svg, file.size ?? DEFAULT_RASTER_SIZE, file.format),
+          },
+    )
+  }
+  return entries
+}
+
+function zipDate(now: Date) {
+  return { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, day: now.getUTCDate() }
+}
+
+export interface ExportedFile {
+  readonly name: string
+  readonly blob: Blob
+}
+
+export async function exportIcon(
+  source: VariantSource,
+  formats: readonly DownloadFormat[],
+  sizes: readonly RasterSize[],
+  options: DrawOptions & { readonly now: Date },
+): Promise<ExportedFile> {
+  const file = source.file ?? source.domain
+  const files = exportFiles(file, source.variant, formats, sizes)
+  const entries = await drawFiles(source, files, options)
+  const [only] = files
+  const [entry] = entries
+  if (!only || !entry) throw new Error('Nothing to export')
+  const name = exportName(file, source.variant, files)
+  if (files.length > 1) {
+    return {
+      name,
+      blob: new Blob([zipArchive(entries, zipDate(options.now))], { type: 'application/zip' }),
+    }
+  }
+  const type = only.format === 'svg' ? 'image/svg+xml' : rasterTypes[only.format]
+  return { name, blob: new Blob([new Uint8Array(entry.data)], { type }) }
+}
+
 export interface BundleOptions {
   readonly origin?: string
   readonly fetch?: Fetcher
   readonly rasters: readonly RasterFormat[]
+  readonly svg?: boolean
   readonly sizes?: readonly RasterSize[]
   readonly now: Date
   readonly rasterize?: Rasterize
@@ -234,6 +283,7 @@ export async function buildBundle(
     origin = DEFAULT_ORIGIN,
     fetch,
     rasters,
+    svg = true,
     sizes = RASTER_SIZES,
     now,
     rasterize = rasterBytes,
@@ -246,52 +296,29 @@ export async function buildBundle(
     { fetch },
   )
   const palette = source.palette ?? bare.meta.palette
-  const files = bundleFiles(domain, rasters, sizes)
-  const encoder = new TextEncoder()
-  const svgs = new Map<string, string>()
-  const svgFor = async (file: BundleFile): Promise<string> => {
-    const key = `${tileKey(file.tile)}:${file.pin ?? ''}`
-    const cached = svgs.get(key)
-    if (cached !== undefined) return cached
-    const svg = await variantSvg(
-      { domain, variant: file.tile, palette },
-      { origin, fetch },
-      file.pin,
-    )
-    svgs.set(key, svg)
-    return svg
-  }
-  const text = async (name: string, value: string): Promise<ZipEntry> => {
-    const data = encoder.encode(value)
-    return { name, data, deflated: await deflate(data) }
-  }
-  const entries: ZipEntry[] = []
-  for (const file of files) {
-    const svg = await svgFor(file)
-    entries.push(
-      file.format === 'svg'
-        ? await text(file.path, svg)
-        : {
-            name: file.path,
-            data: await rasterize(svg, file.size ?? DEFAULT_RASTER_SIZE, file.format),
-          },
-    )
-  }
+  const files = bundleFiles(domain, rasters, sizes, svg)
+  const entries = await drawFiles({ domain, palette }, files, {
+    origin,
+    fetch,
+    rasterize,
+    deflate,
+  })
   const root = bundleRoot(domain)
   const date = now.toISOString().slice(0, 10)
   const catalog = await catalogSummary(origin, domain, fetch)
   entries.push(
-    await text(`${root}/README.md`, bundleReadme({ origin, domain, palette, files, date })),
-    await text(
+    await textEntry(
+      `${root}/README.md`,
+      bundleReadme({ origin, domain, palette, files, date }),
+      deflate,
+    ),
+    await textEntry(
       `${root}/LICENSE.md`,
       bundleLicense({ domain, license: bare.meta.license, catalog }),
+      deflate,
     ),
   )
-  return zipArchive(entries, {
-    year: now.getUTCFullYear(),
-    month: now.getUTCMonth() + 1,
-    day: now.getUTCDate(),
-  })
+  return zipArchive(entries, zipDate(now))
 }
 
 export interface UseDownload {
@@ -299,10 +326,14 @@ export interface UseDownload {
   readonly failed: boolean
   readonly download: (
     source: VariantSource,
-    format?: DownloadFormat,
-    size?: RasterSize,
+    formats: readonly DownloadFormat[],
+    sizes: readonly RasterSize[],
   ) => Promise<void>
-  readonly downloadAll: (source: BundleSource, rasters: readonly RasterFormat[]) => Promise<void>
+  readonly downloadAll: (
+    source: BundleSource,
+    formats: readonly DownloadFormat[],
+    sizes: readonly RasterSize[],
+  ) => Promise<void>
   readonly downloadZip: (
     name: string,
     build: () => Promise<Uint8Array<ArrayBuffer>>,
@@ -327,33 +358,10 @@ export function useDownload({
     }
   }, [])
   const download = useCallback(
-    (
-      source: VariantSource,
-      format: DownloadFormat = 'svg',
-      size: RasterSize = DEFAULT_RASTER_SIZE,
-    ) =>
+    (source: VariantSource, formats: readonly DownloadFormat[], sizes: readonly RasterSize[]) =>
       run(async () => {
-        if (format === 'svg') {
-          const name = fileName(
-            source.file ?? source.domain,
-            canonicalVariant(source.variant),
-            'svg',
-          )
-          save(
-            new Blob([await variantSvg(source, { origin, fetch })], { type: 'image/svg+xml' }),
-            name,
-          )
-          return
-        }
-        const items = rasterDownloadPlan(source.file ?? source.domain, source.variant, format, size)
-        for (const item of items) {
-          const svg = await variantSvg(
-            { ...source, variant: item.variant },
-            { origin, fetch },
-            item.pin,
-          )
-          save(await svgToRaster(svg, size, format), item.name)
-        }
+        const made = await exportIcon(source, formats, sizes, { origin, fetch, now: new Date() })
+        save(made.blob, made.name)
       }),
     [origin, fetch, run],
   )
@@ -363,9 +371,16 @@ export function useDownload({
     [run],
   )
   const downloadAll = useCallback(
-    (source: BundleSource, rasters: readonly RasterFormat[]) =>
+    (source: BundleSource, formats: readonly DownloadFormat[], sizes: readonly RasterSize[]) =>
       downloadZip(bundleRoot(source.domain), () =>
-        buildBundle(source, { origin, fetch, rasters, now: new Date() }),
+        buildBundle(source, {
+          origin,
+          fetch,
+          rasters: formats.filter((format) => format !== 'svg'),
+          svg: formats.includes('svg'),
+          sizes,
+          now: new Date(),
+        }),
       ),
     [origin, fetch, downloadZip],
   )

@@ -18,7 +18,7 @@ import {
 import { tileKey } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
 import { Button } from '../ui/kit.tsx'
-import { type DrawIcon, Glyph, IconPreviews, noPreview } from './icon-previews.tsx'
+import { type DrawIcon, Glyph } from './icon-previews.tsx'
 import { IconSetDialog } from './icon-set-dialog.tsx'
 import { ChoiceRow, InspectorHint, InspectorSection } from './inspector.tsx'
 
@@ -108,14 +108,6 @@ export function IconSetSection({
           onSetChange?.(value)
         }}
         columns={3}
-      />
-      <IconPreviews
-        set={set}
-        preview={ready ? preview : noPreview}
-        variant={variant}
-        palette={palette}
-        colors={colors}
-        name={name}
       />
       {lost && (
         <Warning>

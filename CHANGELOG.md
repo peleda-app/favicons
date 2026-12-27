@@ -8,7 +8,9 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ### Changed
 
-- "Website icons" and "Create icon" show the same previews on the canvas, above the icons: macOS, Windows, Linux, iPhone and Android with their dark and themed looks, and light and dark browser tabs. On wide screens they are no longer in the panel. Choosing an icon set brings them back into view.
+- "Website icons" and "Create icon" show the same previews on the canvas, above the icons: macOS, Windows, Linux, iPhone and Android with their dark and themed looks, and light and dark browser tabs. They are no longer in the panel; on narrow screens they are a row above the icon that scrolls sideways. Choosing an icon set brings them back into view.
+- Files are exported from a window. "Export" next to a tile opens it with that icon picked, "Export SVG, PNG or WebP" in the panel with the selected one. Take one icon or all of them, in several formats and sizes at once. One file is saved as it is, several come as a `.zip`.
+- PNG and WebP of an icon that follows the theme come as a light and a dark file. Before, you had to pick Light or Dark first.
 - The zoom buttons stop at 100%, where the previews have their real size.
 - The canvas of "Create icon" can be moved and zoomed like the one of "Website icons".
 

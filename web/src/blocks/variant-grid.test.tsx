@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { SchemeSwap, TileActions, VariantGroup, VariantTile } from './variant-grid.tsx'
+import { SchemeSwap, TileExport, VariantGroup, VariantTile } from './variant-grid.tsx'
 
 describe('VariantTile', () => {
   test('a selected tile is pressed and outlined in the accent, without corner handles', () => {
@@ -65,73 +65,23 @@ describe('SchemeSwap', () => {
   })
 })
 
-const noop = () => undefined
-
-describe('TileActions', () => {
-  test('offers SVG and PNG with names that say which tile', () => {
-    const html = renderToStaticMarkup(
-      <TileActions
-        onDownload={noop}
-        svgLabel="Download SVG: Mono · Circle · Dark"
-        pngLabel="Download PNG: Mono · Circle · Dark"
-      />,
-    )
-    expect(html).toContain('aria-label="Download SVG: Mono · Circle · Dark"')
-    expect(html).toContain('aria-label="Download PNG: Mono · Circle · Dark"')
-    expect(html).toContain('>SVG<')
-    expect(html).toContain('>PNG<')
-    expect(html).not.toContain('WebP')
-  })
-
-  test('offers WebP only when the browser can encode it', () => {
-    const html = renderToStaticMarkup(
-      <TileActions
-        onDownload={noop}
-        svgLabel="svg"
-        pngLabel="png"
-        webpLabel="Download WebP: Mono · Circle · Dark"
-        webp
-      />,
-    )
-    expect(html).toContain('aria-label="Download WebP: Mono · Circle · Dark"')
-    expect(html).toContain('>WebP<')
-  })
-
-  test('sit above the tile hit area and outside the select button', () => {
+describe('TileExport', () => {
+  test('sits above the tile hit area and outside the select button', () => {
     const html = renderToStaticMarkup(
       <VariantTile
         title="Mono · Dark"
         surface="dark"
         data-tile="mono-circle-dark"
-        actions={<TileActions onDownload={noop} svgLabel="svg" pngLabel="png" />}
+        actions={<TileExport label="Export: Mono · Circle · Dark" onClick={() => undefined} />}
       />,
     )
-    expect(html).toMatch(/^<div[^>]*data-tile="mono-circle-dark"/)
     const select = /<button[^>]*aria-pressed[^>]*>.*?<\/button>/.exec(html)?.[0] ?? ''
     expect(select).toContain('Mono · Dark')
-    expect(select).not.toContain('tile-actions')
-    expect(html).toContain('relative z-10')
-    expect(html).toContain('pointer-events-none relative flex min-h-50')
-  })
-
-  test('omits PNG and WebP when raster is false (auto tiles)', () => {
-    const html = renderToStaticMarkup(
-      <TileActions
-        onDownload={noop}
-        svgLabel="Download SVG: Color · Superellipse · Auto"
-        raster={false}
-        webp
-      />,
-    )
-    expect(html).toContain('>SVG<')
-    expect(html).not.toContain('>PNG<')
-    expect(html).not.toContain('>WebP<')
-  })
-
-  test('disabled while a download runs', () => {
-    const html = renderToStaticMarkup(
-      <TileActions onDownload={noop} svgLabel="svg" pngLabel="png" busy />,
-    )
-    expect(html.match(/ disabled[ >]/g)).toHaveLength(2)
+    expect(select).not.toContain('tile-export')
+    expect(html).toContain('aria-label="Export: Mono · Circle · Dark"')
+    expect(html).toContain('relative z-10 ms-auto')
+    expect(html).toContain('group-focus-within/tile:opacity-100')
+    expect(html).toContain('[@media(hover:none)]:opacity-100')
+    expect(html.indexOf('tile-export')).toBeLessThan(html.indexOf('data-scheme'))
   })
 })

@@ -156,6 +156,22 @@ describe('Studio', () => {
     expect(offline()).toBe(true)
   })
 
+  test('export on a tile opens the dialog with that icon and leaves the selection alone', async () => {
+    view.location.hash = '#/color/github.com/rounded'
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const pressed = () =>
+      all('dialog [data-export][aria-pressed="true"]').map((b) => b.getAttribute('data-export'))
+    const open = (tile: string) =>
+      click(document.querySelector<HTMLElement>(`[data-tile="${tile}"] [data-slot="tile-export"]`)!)
+    await open('mono-circle-dark')
+    expect(document.querySelector('dialog')?.open).toBe(true)
+    expect(pressed()).toEqual(['mono-circle-dark'])
+    expect(view.location.hash).toBe('#/color/github.com/rounded')
+    await click(button('Cancel'))
+    await click(button('Export SVG, PNG or WebP'))
+    expect(pressed()).toEqual(['color-rounded-auto'])
+  })
+
   test('the panel has no colour fields, and the details are on the canvas', async () => {
     view.location.hash = '#/mono/github.com/rounded?mono-light=ff0000'
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
@@ -164,7 +180,7 @@ describe('Studio', () => {
     const titles = all('[data-slot="inspector-section"] h2, [data-slot="icon-set"] h2').map(
       (h) => h.textContent,
     )
-    expect(titles).toEqual(['Look', 'Icon set', 'Export', 'Download'])
+    expect(titles).toEqual(['Look', 'Icon set', 'Export'])
     const group = document.querySelector('[data-slot="details-group"]')!
     expect(group.closest('[data-slot="pan-zoom-surface"]')).not.toBeNull()
     expect(group.textContent).toContain('#5865f2')
@@ -213,6 +229,14 @@ describe('Studio', () => {
     expect(tab()).toBe('/color/github.com/rounded/light')
     await click(radio(shapeLabels.circle))
     expect(tab()).toBe('/color/github.com/circle/light')
+  })
+
+  test('narrow screens have the previews above the icon, not in the panel', async () => {
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const strip = document.querySelector('[data-slot="preview-strip"]')!
+    expect(strip.closest('main')).not.toBeNull()
+    expect(strip.nextElementSibling).toBe(document.querySelector('[data-slot="icon-preview"]'))
+    expect(document.querySelector('aside figure')).toBeNull()
   })
 
   test('picking a set moves the canvas to its previews', async () => {
@@ -502,6 +526,10 @@ describe('Studio', () => {
     await pick('CSS')
     collect()
     await click(button('Download website icons (.zip)'))
+    collect()
+    await click(button('Cancel'))
+    await click(button('Export SVG, PNG or WebP'))
+    await click(button('PNG'))
     collect()
     await click(button('Cancel'))
     for (const name of ['Circle', 'Light', 'Mono', 'No plate']) {

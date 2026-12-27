@@ -62,14 +62,11 @@ afterEach(async () => {
 })
 
 describe('icon set', () => {
-  test('starts with the website and shows it in tabs and on phones', async () => {
+  test('starts with the website and leaves the previews to the canvas', async () => {
     await draw()
-    expect(pictures()).toEqual([
-      '/color/github.com/rounded/light',
-      '/color/github.com/rounded/dark',
-      '/color/github.com/square/light',
-      '/color/github.com/square/light',
-    ])
+    expect(page()).toContain('Download website icons (.zip)')
+    expect(pictures()).toEqual([])
+    expect(document.querySelector('figure')).toBeNull()
     expect(document.querySelector('dialog')).toBeNull()
   })
 
@@ -246,7 +243,6 @@ describe('icon set', () => {
   test('mobile shows the dark and the themed icon and needs no code', async () => {
     await draw()
     await press('Mobile')
-    expect(pictures()).toContain('/mono/github.com/square/dark')
     await press('Download mobile icons (.zip)')
     await press('Download (.zip)')
     expect(downloads[0]?.set).toBe('mobile')
@@ -257,7 +253,6 @@ describe('icon set', () => {
   test('desktop has settings for Tauri and Electron', async () => {
     await draw()
     await press('Desktop')
-    expect(pictures()).toContain('/color/github.com/superellipse/light')
     await press('Download desktop icons (.zip)')
     expect(page()).toContain('tauri.conf.json')
     await press('Electron')

@@ -420,6 +420,18 @@ describe('an icon of a website', () => {
     expect(view.location.hash).toContain('rotate=30')
   })
 
+  test('exports the icon on the canvas from its own dialog', async () => {
+    await open('#/create/github.com')
+    await click('Export SVG, PNG or WebP')
+    const dialog = document.querySelector('dialog')!
+    expect(dialog.open).toBe(true)
+    expect(dialog.textContent).toContain('Export icon')
+    expect(dialog.querySelector('[data-export]')).toBeNull()
+    expect(dialog.textContent).not.toContain('All icons')
+    await click('Cancel')
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
   test('undo by keyboard waits until the dialog is closed', async () => {
     await open('#/create/github.com')
     await type(copy.rotate, '30')
@@ -599,6 +611,10 @@ describe('the editor', () => {
     expect(next.querySelector('[data-slot="artboard"]')).not.toBeNull()
     await type(copy.name, 'Orbit')
     expect(document.querySelector('[data-slot="previews"]')!.textContent).toContain('Orbit')
+    const strip = document.querySelector('[data-slot="preview-strip"]')!
+    expect(strip.textContent).toContain('Orbit')
+    expect(strip.nextElementSibling!.querySelector('[data-slot="artboard"]')).not.toBeNull()
+    expect(document.querySelector('aside figure')).toBeNull()
     await click('Website icons')
     expect(captions()).toEqual(here)
   })

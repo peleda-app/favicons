@@ -5,6 +5,8 @@ import {
   bundleLicense,
   bundleReadme,
   bundleRoot,
+  exportFiles,
+  exportName,
   RASTER_SIZES,
   rasterVariants,
   tileSource,
@@ -60,6 +62,32 @@ describe('files', () => {
     expect(rasterVariants({ style: 'mono', shape: 'rounded', theme: 'dark' })).toEqual([
       { style: 'mono', shape: 'rounded', theme: 'dark' },
     ])
+  })
+
+  test('one icon has a light and a dark raster when it follows the theme', () => {
+    const paths = (variant: Parameters<typeof exportFiles>[1]) =>
+      exportFiles('discord.com', variant, ['svg', 'png'], [32]).map((file) => file.path)
+    expect(paths({ style: 'color', shape: 'rounded', theme: 'auto' })).toEqual([
+      'discord.com-color-rounded.svg',
+      'discord.com-color-rounded-light-32.png',
+      'discord.com-color-rounded-dark-32.png',
+    ])
+    expect(paths({ style: 'color', shape: 'rounded', theme: 'dark' })).toEqual([
+      'discord.com-color-rounded-dark.svg',
+      'discord.com-color-rounded-dark-32.png',
+    ])
+    expect(paths({ style: 'color', shape: 'none', theme: 'dark' })).toEqual([
+      'discord.com-color.svg',
+      'discord.com-color-32.png',
+    ])
+  })
+
+  test('one file keeps its name, several are named after the icon', () => {
+    const variant = { style: 'mono', shape: 'circle', theme: 'light' } as const
+    const name = (sizes: Parameters<typeof exportFiles>[3]) =>
+      exportName('selfhst/x', variant, exportFiles('selfhst/x', variant, ['webp'], sizes))
+    expect(name([64])).toBe('selfhst-x-mono-circle-light-64.webp')
+    expect(name([64, 128])).toBe('selfhst-x-mono-circle-light.zip')
   })
 
   test('without WebP only PNG rasters are listed', () => {

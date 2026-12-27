@@ -120,6 +120,8 @@ jobs:
           if docker pull -q "$IMAGE:$TAG"; then
             id=$(docker create "$IMAGE:$TAG")
             docker cp "$id:/catalogs/manifest.txt" /tmp/published.txt || true
+            mkdir -p /tmp/previous
+            docker cp "$id:/catalogs/catalogs.pack" /tmp/previous/ && chmod -R a+rX /tmp/previous || true
             docker rm "$id" >/dev/null
             echo "revision=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE:$TAG")" >> "$GITHUB_OUTPUT"
           fi
@@ -133,8 +135,15 @@ jobs:
             printf '[render]\ndecode_concurrency = %s\n\n[policy]\nmin_domain_age_days = 0\n\n[cache]\nstorage = "file:///out"\n\n' "$(nproc)"
             cat catalogs/catalogs.toml
           } > /tmp/prerender.toml
-          docker run --rm -v /tmp/prerender.toml:/etc/prerender.toml:ro -v "$PWD/catalogs/bundle:/out" \
-            "$BASE" prerender --config /etc/prerender.toml
+          mounts=() previous=()
+          usage=$(docker run --rm "$BASE" --help 2>&1 || true)
+          if [ -f /tmp/previous/catalogs.pack ] && [[ $usage == *--previous* ]]; then
+            mounts=(-v /tmp/previous:/previous:ro)
+            previous=(--previous /previous)
+            if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then previous+=(--reuse); fi
+          fi
+          docker run --rm -v /tmp/prerender.toml:/etc/prerender.toml:ro -v "$PWD/catalogs/bundle:/out" "${mounts[@]}" \
+            "$BASE" prerender --config /etc/prerender.toml "${previous[@]}"
           licenses=$(python3 catalogs/notice.py catalogs/catalogs.toml catalogs/bundle/NOTICE)
           cp catalogs/catalogs.toml catalogs/bundle/catalogs.toml
           echo "LICENSES=$licenses" >> "$GITHUB_ENV"

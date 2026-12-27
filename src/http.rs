@@ -2616,7 +2616,7 @@ mod routing_tests {
             br##"{"width":32,"height":32,"icons":{"red-square":{"body":"<path fill=\"#e5484d\" d=\"M4 4h24v24H4z\"/>"}}}"##,
         );
         assert_eq!(catalog.sources(false).len(), 1);
-        app.prerender(&catalog, false, 4).await;
+        app.prerender(&catalog, false, 4, None).await;
         assert!(catalog.sources(false).is_empty());
         let meta = app.store.meta("@emoji.red-square").await.unwrap();
         assert!(meta.source.is_some() && meta.palette.is_some() && !app.is_stale(&meta));
@@ -2632,11 +2632,11 @@ mod routing_tests {
         assert_eq!(r.headers().get(CONTENT_ENCODING).unwrap(), "gzip");
         assert_eq!(r.headers().get("x-icon-provenance").unwrap(), "catalog");
 
-        app.prerender(&catalog, false, 4).await;
+        app.prerender(&catalog, false, 4, None).await;
         catalog.load(
             br##"{"width":32,"height":32,"icons":{"red-square":{"body":"<path fill=\"#e5484d\" d=\"M4 4h24v24H4z\"/>"}}}"##,
         );
-        app.prerender(&catalog, false, 4).await;
+        app.prerender(&catalog, false, 4, None).await;
         assert!(catalog.sources(false).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -2660,7 +2660,7 @@ mod routing_tests {
         let seeder = App::new(seeder).unwrap();
         let catalog = seeder.slugs.get("emoji").unwrap().clone();
         catalog.load(ONE);
-        seeder.prerender(&catalog, false, 4).await;
+        seeder.prerender(&catalog, false, 4, None).await;
 
         cfg.fetch.wait_ms = 20_000;
         cfg.server.request_timeout_ms = 30_000;
@@ -2708,7 +2708,7 @@ mod routing_tests {
         let app = App::new(cfg).unwrap();
         for catalog in app.slugs.all() {
             catalog.load(json);
-            crate::write_catalog(&app, catalog, 1).await.unwrap();
+            crate::write_catalog(&app, catalog, 1, None).await.unwrap();
         }
         crate::write_catalog_index(&app).await.unwrap();
     }
@@ -2789,7 +2789,7 @@ mod routing_tests {
         let app = App::new(cfg).unwrap();
         let catalog = app.slugs.get("emoji").unwrap();
         catalog.load(RED_SET);
-        assert!(app.prerender(catalog, true, 1).await.is_empty());
+        assert!(app.prerender(catalog, true, 1, None).await.is_empty());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

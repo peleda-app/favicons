@@ -40,9 +40,11 @@ mod trace;
 mod vector;
 mod visits;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
+use anyhow::Context;
 use tokio::sync::watch;
 use tracing_subscriber::EnvFilter;
 
@@ -74,12 +76,19 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let mut pack: Option<(PathBuf, PathBuf)> = None;
     let mut config_path = std::env::var_os("FAVICONS_CONFIG").map(PathBuf::from);
     let mut check_only = false;
+    let mut previous: Option<PathBuf> = None;
+    let mut reuse = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-c" | "--config" => config_path = args.next().map(PathBuf::from),
             "--check-config" => check_only = true,
             "render-server" => render_server = true,
             "prerender" => prerender = true,
+            "--previous" => {
+                let dir = args.next().context("--previous needs a directory")?;
+                previous = Some(dir.into());
+            }
+            "--reuse" => reuse = true,
             "pack" => {
                 let (Some(dir), Some(out)) = (args.next(), args.next()) else {
                     anyhow::bail!("usage: favicons pack DIR OUT.pack");
@@ -91,10 +100,16 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
                 return Ok(());
             }
             other => anyhow::bail!(
-                "unknown argument {other}; usage: favicons [render-server | prerender | pack DIR OUT | render-worker | sandbox-selftest PROBE] [--config PATH] [--check-config]"
+                "unknown argument {other}; usage: favicons [render-server | prerender [--previous DIR [--reuse]] | pack DIR OUT | render-worker | sandbox-selftest PROBE] [--config PATH] [--check-config]"
             ),
         }
     }
+
+    anyhow::ensure!(
+        previous.is_none() || prerender,
+        "--previous works only with prerender"
+    );
+    anyhow::ensure!(!reuse || previous.is_some(), "--reuse needs --previous DIR");
 
     if let Some((dir, out)) = pack {
         let n = pack::write(&dir, store::LAYOUT_VERSION, &out)?;
@@ -156,7 +171,7 @@ fn run_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         .build()?
         .block_on(async move {
             if prerender {
-                prerender_catalogs(cfg).await
+                prerender_catalogs(cfg, previous.as_deref(), reuse).await
             } else {
                 run(cfg).await
             }
@@ -189,8 +204,26 @@ where
     false
 }
 
-async fn prerender_catalogs(mut cfg: config::Config) -> anyhow::Result<()> {
+fn open_previous(cfg: &config::Config, dir: &Path, reuse: bool) -> anyhow::Result<app::Previous> {
+    let cache = config::Cache {
+        storage: "none".into(),
+        seed: Some(dir.display().to_string()),
+        ..cfg.cache.clone()
+    };
+    let store = store::Store::new(&cache, &cfg.http_cache)?;
+    Ok(app::Previous { store, reuse })
+}
+
+async fn prerender_catalogs(
+    mut cfg: config::Config,
+    previous: Option<&Path>,
+    reuse: bool,
+) -> anyhow::Result<()> {
     cfg.cache.seed = None;
+    let previous = previous
+        .map(|dir| open_previous(&cfg, dir, reuse))
+        .transpose()?
+        .map(Arc::new);
     let app = app::App::new(cfg)?;
     anyhow::ensure!(
         app.store.has_backend(),
@@ -207,6 +240,7 @@ async fn prerender_catalogs(mut cfg: config::Config) -> anyhow::Result<()> {
         .cloned()
         .map(|catalog| {
             let app = app.clone();
+            let previous = previous.clone();
             let parallel = app.cfg.render.decode_concurrency * 2;
             tokio::spawn(async move {
                 let client = app.list_client_ref();
@@ -218,7 +252,7 @@ async fn prerender_catalogs(mut cfg: config::Config) -> anyhow::Result<()> {
                 )
                 .await;
                 anyhow::ensure!(loaded, "catalog {} did not load", catalog.id());
-                write_catalog(&app, &catalog, parallel).await
+                write_catalog(&app, &catalog, parallel, previous.as_ref()).await
             })
         })
         .collect();
@@ -232,9 +266,10 @@ async fn write_catalog(
     app: &std::sync::Arc<app::App>,
     catalog: &slugs::Catalog,
     parallel: usize,
+    previous: Option<&Arc<app::Previous>>,
 ) -> anyhow::Result<()> {
     let id = catalog.id();
-    let done = app.prerender(catalog, true, parallel).await;
+    let done = app.prerender(catalog, true, parallel, previous).await;
     anyhow::ensure!(!done.is_empty(), "catalog {id} has no icons");
     let listing = catalog.listing_of(&done);
     app.store.put_list(&format!("{id}.json"), listing).await

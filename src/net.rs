@@ -118,6 +118,16 @@ pub enum FetchError {
     Transport(#[from] reqwest::Error),
 }
 
+impl FetchError {
+    pub fn is_temporary(&self) -> bool {
+        match self {
+            FetchError::Status(code) => !matches!(code, 404 | 410),
+            FetchError::Transport(_) => true,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Redirects {
     Manual,

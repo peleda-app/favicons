@@ -231,3 +231,11 @@ The articles are CC BY 4.0, not MIT like the code: anybody may reuse them, but h
 Views are counted by the name of the article. The names come from the files the image was built with, never from the request, so a made-up address cannot add a series.
 
 An article needs a listed place, a banner, a description that fits a search result, and links that lead somewhere; otherwise the build fails.
+
+## A build of the catalogs starts from the published ones
+
+Three catalogs download every icon on its own from a CDN. One busy minute there lost 1,500 icons, and the build failed because of the limit on lost icons. Downloads that failed for a while are now repeated, and what is still missing comes from the published image. A `404` is an answer, not an outage: such an icon is not repeated and not brought back. Neither is one that the sanitizer refuses.
+
+A build after a push reuses all icons whose address and drawing code are the same. The daily build and one started by hand download everything, because the address of an icon says nothing about its content, and because a change of the drawing code may lack a new revision. So a changed picture is at most a day late, as before.
+
+The older icons come from the image, which the workflow pulls anyway to compare. A cache of GitHub Actions would hold the same data again, and the space for those is already full.

@@ -4,6 +4,10 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- `favicons prerender` tries failed downloads again. `--previous DIR` takes icons that cannot be downloaded from an older pack, and `--reuse` takes all unchanged ones from it.
+
 ## [2.8.0] - 2026-12-27
 
 ### Changed

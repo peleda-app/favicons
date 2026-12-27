@@ -369,6 +369,7 @@ impl App {
             mut meta,
             mut images,
             source,
+            ..
         } = loaded;
         let failed = matches!(meta.status, Status::NotFound | Status::FetchFailed);
         let asked = prev.as_ref().is_some_and(|p| {
@@ -794,6 +795,7 @@ impl App {
             meta,
             images,
             source: won,
+            unreachable: false,
         }
     }
 
@@ -1036,7 +1038,10 @@ impl App {
                             e,
                             FetchError::Status(_) | FetchError::TooLarge(_) | FetchError::Forbidden
                         );
-                        return Tried::FetchFailed { answered };
+                        return Tried::FetchFailed {
+                            answered,
+                            temporary: e.is_temporary(),
+                        };
                     }
                 }
             }
@@ -1100,7 +1105,7 @@ impl App {
         }
         for (url, provenance, license, mono_url) in sources {
             let source = curated_source(provenance);
-            if let Some((meta, images)) = self
+            if let Ok((meta, images)) = self
                 .curated(
                     domain,
                     domain,
@@ -1116,6 +1121,7 @@ impl App {
                     meta,
                     images,
                     source: Some(source),
+                    unreachable: false,
                 });
             }
         }
@@ -1202,6 +1208,7 @@ impl App {
                 mono.map(Location::Inline),
             )
             .await
+            .ok()
             .context("the image could not be used")?;
         if has_mono && meta.mono_source != Some(MonoSource::MaskIcon) {
             tracing::warn!(host, "the mono icon could not be used; derived one instead");
@@ -1243,13 +1250,19 @@ impl App {
             match &entry.tint {
                 Some(hex) => {
                     let max = self.cfg.fetch.max_icon_bytes;
-                    let Ok(r) = self
+                    let r = match self
                         .get_checked(Stage::Image, &site, &entry.color, ACCEPT_IMAGE, max)
                         .await
-                    else {
-                        self.stats
-                            .candidate(IconSource::Catalog, Attempt::FetchFailed);
-                        return Meta::new(key, Status::FetchFailed).into();
+                    {
+                        Ok(r) => r,
+                        Err(e) => {
+                            self.stats
+                                .candidate(IconSource::Catalog, Attempt::FetchFailed);
+                            return Loaded {
+                                unreachable: e.is_temporary(),
+                                ..Meta::new(key, Status::FetchFailed).into()
+                            };
+                        }
                     };
                     match crate::slugs::tint_svg(&r.bytes, hex) {
                         Some(tinted) => Location::Inline(tinted),
@@ -1274,15 +1287,19 @@ impl App {
             )
             .await
         {
-            Some((mut meta, images)) => {
+            Ok((mut meta, images)) => {
                 meta.source = source;
                 Loaded {
                     meta,
                     images,
                     source: Some(IconSource::Catalog),
+                    unreachable: false,
                 }
             }
-            None => Meta::new(key, Status::FetchFailed).into(),
+            Err(tried) => Loaded {
+                unreachable: tried.is_temporary(),
+                ..Meta::new(key, Status::FetchFailed).into()
+            },
         }
     }
 
@@ -1296,7 +1313,7 @@ impl App {
         provenance: Provenance,
         license: Option<String>,
         mono: Option<Location>,
-    ) -> Option<(Meta, Vec<(Slot, Vec<u8>)>)> {
+    ) -> Result<(Meta, Images), Tried> {
         {
             let label = match &location {
                 Location::Remote(url) => url.to_string(),
@@ -1313,8 +1330,9 @@ impl App {
             };
             let tried = self.try_candidate(site, cand).await;
             self.stats.candidate(source, tried.result());
-            let Tried::Icon(vector) = tried else {
-                return None;
+            let vector = match tried {
+                Tried::Icon(vector) => vector,
+                missed => return Err(missed),
             };
             tracing::debug!(
                 domain,
@@ -1365,7 +1383,7 @@ impl App {
                 meta.mono_source = Some(source);
                 images.push((Slot::Mono, v.svg.into_bytes()));
             }
-            Some((meta, images))
+            Ok((meta, images))
         }
     }
 
@@ -1413,7 +1431,7 @@ impl App {
 
     pub(crate) async fn settle_catalog(self: &Arc<Self>, catalog: &crate::slugs::Catalog) {
         if catalog.prerender() && self.store.has_backend() {
-            self.prerender(catalog, false, 1).await;
+            self.prerender(catalog, false, 1, None).await;
             return;
         }
         let mut seeded = std::collections::HashSet::new();
@@ -1433,66 +1451,118 @@ impl App {
         catalog: &crate::slugs::Catalog,
         remote: bool,
         parallel: usize,
+        previous: Option<&Arc<Previous>>,
     ) -> std::collections::HashSet<String> {
-        let id = catalog.id().to_string();
+        let id = catalog.id();
         let sources = catalog.sources(remote);
         if sources.is_empty() {
             return Default::default();
         }
         let started = std::time::Instant::now();
-        let (mut rendered, mut kept, mut failed) = (0u32, 0u32, 0u32);
-        let mut done = std::collections::HashSet::new();
-        let mut tally = |r: Result<(String, Prerendered), tokio::task::JoinError>| match r {
-            Ok((slug, Prerendered::Kept)) => {
-                kept += 1;
-                done.insert(slug);
-            }
-            Ok((slug, Prerendered::Rendered)) => {
-                rendered += 1;
-                done.insert(slug);
-            }
-            _ => failed += 1,
-        };
-        let mut set = tokio::task::JoinSet::new();
-        for (slug, source) in sources {
-            while set.len() >= parallel.max(1) {
-                if let Some(r) = set.join_next().await {
-                    tally(r);
+        let total = sources.len();
+        let reuse = previous.filter(|p| p.reuse);
+        let (finished, unreachable) =
+            in_rounds(sources, parallel, &RETRY_AFTER, |(slug, source)| {
+                let app = self.clone();
+                let id = id.to_string();
+                let reuse = reuse.cloned();
+                async move {
+                    app.prerender_one(&id, &slug, &source, reuse.as_deref())
+                        .await
+                }
+            })
+            .await;
+        let count = |outcome| finished.iter().filter(|(_, o)| *o == outcome).count();
+        let (kept, reused, rendered) = (
+            count(Prerendered::Kept),
+            count(Prerendered::Reused),
+            count(Prerendered::Rendered),
+        );
+        let mut done: std::collections::HashSet<_> = finished
+            .into_iter()
+            .filter(|(_, outcome)| *outcome != Prerendered::Failed)
+            .map(|(slug, _)| slug)
+            .collect();
+        let mut restored = 0u32;
+        if let Some(previous) = previous {
+            for (slug, source) in unreachable {
+                if self.restore(&previous.store, id, &slug, &source).await {
+                    restored += 1;
+                    done.insert(slug);
                 }
             }
-            let app = self.clone();
-            let id = id.clone();
-            set.spawn(async move {
-                let outcome = app.prerender_one(&id, &slug, &source).await;
-                (slug, outcome)
-            });
-        }
-        while let Some(r) = set.join_next().await {
-            tally(r);
         }
         catalog.drop_sources(&done);
         tracing::info!(
             catalog = id,
             rendered,
             kept,
-            failed,
+            reused,
+            restored,
+            failed = total - done.len(),
             secs = started.elapsed().as_secs(),
             "catalog prerendered"
         );
         done
     }
 
-    async fn prerender_one(&self, id: &str, slug: &str, source: &str) -> Prerendered {
+    fn is_current(meta: &Meta, source: &str) -> bool {
+        meta.status == Status::Ok
+            && meta.source.as_deref() == Some(source)
+            && !Self::needs_refresh(meta)
+    }
+
+    async fn restore(&self, previous: &Store, id: &str, slug: &str, source: &str) -> bool {
+        let key = crate::slugs::key(id, slug);
+        let Some(entry) = self.slugs.get(id).and_then(|c| c.lookup(slug)) else {
+            return false;
+        };
+        let Some(mut meta) = previous
+            .peek_meta(&key)
+            .await
+            .filter(|m| Self::is_current(m, source))
+        else {
+            return false;
+        };
+        let mut images = Vec::new();
+        for (slot, origin) in [(Slot::Color, meta.color), (Slot::Mono, meta.mono)] {
+            if origin.is_some() {
+                let Some(icon) = previous.image(&meta, slot).await else {
+                    return false;
+                };
+                images.push((slot, icon.raw().to_vec()));
+            }
+        }
+        meta.license = Some(entry.license);
+        self.store.put_cold(meta, images).await
+    }
+
+    async fn prerender_one(
+        &self,
+        id: &str,
+        slug: &str,
+        source: &str,
+        reuse: Option<&Previous>,
+    ) -> Prerendered {
         let key = crate::slugs::key(id, slug);
         let current = self.store.peek_meta(&key).await;
-        if current.as_ref().is_some_and(|m| {
-            m.status == Status::Ok && m.source.as_deref() == Some(source) && !Self::needs_refresh(m)
-        }) {
+        if current.is_some_and(|m| Self::is_current(&m, source)) {
             return Prerendered::Kept;
         }
+        if let Some(previous) = reuse
+            && self.restore(&previous.store, id, slug, source).await
+        {
+            return Prerendered::Reused;
+        }
         let Loaded {
-            mut meta, images, ..
+            mut meta,
+            images,
+            unreachable,
+            ..
         } = self.fetch_catalog_item(&key, id, slug).await;
+        if unreachable {
+            return Prerendered::Unreachable;
+        }
         if meta.status != Status::Ok {
             return Prerendered::Failed;
         }
@@ -1558,6 +1628,7 @@ struct Loaded {
     meta: Meta,
     images: Images,
     source: Option<IconSource>,
+    unreachable: bool,
 }
 
 impl From<Meta> for Loaded {
@@ -1566,6 +1637,7 @@ impl From<Meta> for Loaded {
             meta,
             images: vec![],
             source: None,
+            unreachable: false,
         }
     }
 }
@@ -1580,7 +1652,7 @@ fn curated_source(provenance: Provenance) -> IconSource {
 
 enum Tried {
     Icon(Vector),
-    FetchFailed { answered: bool },
+    FetchFailed { answered: bool, temporary: bool },
     Rejected,
 }
 
@@ -1594,14 +1666,85 @@ impl Tried {
     }
 
     fn transport_ok(&self) -> bool {
-        !matches!(self, Tried::FetchFailed { answered: false })
+        !matches!(
+            self,
+            Tried::FetchFailed {
+                answered: false,
+                ..
+            }
+        )
+    }
+
+    fn is_temporary(&self) -> bool {
+        matches!(
+            self,
+            Tried::FetchFailed {
+                temporary: true,
+                ..
+            }
+        )
     }
 }
 
+pub(crate) struct Previous {
+    pub store: Store,
+    pub reuse: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Prerendered {
     Kept,
+    Reused,
     Rendered,
+    Unreachable,
     Failed,
+}
+
+const RETRY_AFTER: [Duration; 2] = [Duration::from_secs(15), Duration::from_secs(60)];
+const RETRY_PARALLEL: usize = 4;
+
+type Source = (String, String);
+
+async fn in_rounds<F, Fut>(
+    mut items: Vec<Source>,
+    parallel: usize,
+    pauses: &[Duration],
+    run: F,
+) -> (Vec<(String, Prerendered)>, Vec<Source>)
+where
+    F: Fn(Source) -> Fut,
+    Fut: std::future::Future<Output = Prerendered> + Send + 'static,
+{
+    let mut parallel = parallel.max(1);
+    let mut pauses = pauses.iter();
+    let mut finished = Vec::with_capacity(items.len());
+    loop {
+        let mut again = Vec::new();
+        let mut sort = |r: Result<(Source, Prerendered), tokio::task::JoinError>| match r {
+            Ok((item, Prerendered::Unreachable)) => again.push(item),
+            Ok(((slug, _), outcome)) => finished.push((slug, outcome)),
+            Err(_) => {}
+        };
+        let mut set = tokio::task::JoinSet::new();
+        for item in items {
+            while set.len() >= parallel {
+                if let Some(r) = set.join_next().await {
+                    sort(r);
+                }
+            }
+            let job = run(item.clone());
+            set.spawn(async move { (item, job.await) });
+        }
+        while let Some(r) = set.join_next().await {
+            sort(r);
+        }
+        let Some(pause) = pauses.next().filter(|_| !again.is_empty()) else {
+            return (finished, again);
+        };
+        tokio::time::sleep(*pause).await;
+        items = again;
+        parallel = parallel.min(RETRY_PARALLEL);
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1762,9 +1905,9 @@ mod tests {
             )
         };
         for provenance in [Provenance::Bimi, Provenance::Thesvg, Provenance::Catalog] {
-            assert!(measured(true, job(provenance)).await.is_some());
+            assert!(measured(true, job(provenance)).await.is_ok());
         }
-        assert!(job(Provenance::Override).await.is_some());
+        assert!(job(Provenance::Override).await.is_ok());
         for source in ["bimi", "thesvg", "catalog"] {
             let series = format!("favicons_candidates_total{{source=\"{source}\",result=\"ok\"}}");
             assert_eq!(metric(&app, &series), 1.0, "{series}");
@@ -2078,5 +2221,119 @@ mod tests {
                 "http://example.com/",
             ]
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn downloads_that_failed_are_tried_again_after_a_pause() {
+        let calls = Arc::new(Mutex::new(std::collections::HashMap::<String, u32>::new()));
+        let items = ["good", "late", "gone", "down"].map(|s| (s.to_string(), String::new()));
+        let started = tokio::time::Instant::now();
+        let (mut finished, left) = in_rounds(items.to_vec(), 8, &RETRY_AFTER, |(slug, _)| {
+            let calls = calls.clone();
+            async move {
+                let mut calls = calls.lock().unwrap();
+                let n = calls.entry(slug.clone()).or_default();
+                *n += 1;
+                match (slug.as_str(), *n) {
+                    ("gone", _) => Prerendered::Failed,
+                    ("down", _) | ("late", 1) => Prerendered::Unreachable,
+                    _ => Prerendered::Rendered,
+                }
+            }
+        })
+        .await;
+        finished.sort_by(|a, b| a.0.cmp(&b.0));
+        let expected = [
+            ("gone", Prerendered::Failed),
+            ("good", Prerendered::Rendered),
+            ("late", Prerendered::Rendered),
+        ];
+        assert_eq!(finished, expected.map(|(s, o)| (s.to_string(), o)));
+        assert_eq!(left, [("down".to_string(), String::new())]);
+        assert!(started.elapsed() >= Duration::from_secs(75));
+        let calls = calls.lock().unwrap();
+        let times = ["good", "late", "gone", "down"].map(|s| calls[s]);
+        assert_eq!(times, [1, 2, 1, 3]);
+    }
+
+    #[test]
+    fn only_some_download_errors_are_temporary() {
+        for (error, temporary) in [
+            (FetchError::Status(429), true),
+            (FetchError::Status(403), true),
+            (FetchError::Status(503), true),
+            (FetchError::Status(404), false),
+            (FetchError::Status(410), false),
+            (FetchError::TooLarge(1), false),
+            (FetchError::Forbidden, false),
+        ] {
+            assert_eq!(error.is_temporary(), temporary, "{error}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unreachable_icon_comes_from_the_previous_catalogs() {
+        let root = std::env::temp_dir().join(format!("favicons-prev-{}", rand::random::<u64>()));
+        let mut cfg = offline().cfg.clone();
+        cfg.cache.storage = root.join("new").display().to_string();
+        cfg.catalogs = vec![crate::config::SlugCatalog {
+            index_url: "https://cdn.jsdelivr.net/index.json".into(),
+            base_url: "https://cdn.jsdelivr.net/selfhst/".into(),
+            ..crate::slugs::tests::cfg()
+        }];
+        let previous = |change: fn(&mut Meta), reuse| {
+            let mut old = cfg.clone();
+            let dir = root.join(format!("old-{}", rand::random::<u64>()));
+            old.cache.storage = dir.display().to_string();
+            old.catalogs.clear();
+            let old = App::with_studio(old, None).unwrap();
+            let new = App::with_studio(cfg.clone(), None).unwrap();
+            let catalog = new.slugs.all()[0].clone();
+            catalog.load(crate::slugs::tests::INDEX.as_bytes());
+            async move {
+                let sources = catalog.sources(true);
+                let source = sources.iter().find(|(s, _)| s == "jellyfin").unwrap();
+                let key = crate::slugs::key("selfhst", "jellyfin");
+                let mut meta = Meta::new(&key, Status::Ok);
+                meta.color = Some(crate::vector::VectorOrigin::Original);
+                meta.palette_rev = crate::palette::REVISION;
+                meta.mono_rev = crate::render::MONO_REVISION;
+                meta.palette = crate::palette::analyze_svg(&crate::vector::warning(false)).ok();
+                meta.source = Some(source.1.clone());
+                meta.license = Some("old".into());
+                change(&mut meta);
+                let svg = crate::vector::warning(false).into_bytes();
+                old.store.put(meta, vec![(Slot::Color, svg)]).await;
+                let mut seed = old.cfg.cache.clone();
+                seed.seed = Some(dir.display().to_string());
+                seed.storage = "none".into();
+                let store = Store::new(&seed, &old.cfg.http_cache).unwrap();
+                let previous = Arc::new(Previous { store, reuse });
+                let done = new.prerender(&catalog, true, 2, Some(&previous)).await;
+                (new, key, done)
+            }
+        };
+        for (change, reuse) in [
+            (
+                (|m| m.source = Some("other".into())) as fn(&mut Meta),
+                false,
+            ),
+            (|m| m.palette_rev -= 1, false),
+            (|m| m.source = Some("other".into()), true),
+        ] {
+            let (new, key, done) = previous(change, reuse).await;
+            assert!(!done.contains("jellyfin"));
+            assert!(new.store.peek_meta(&key).await.is_none());
+        }
+        for reuse in [false, true] {
+            let (new, key, done) = previous(|_| {}, reuse).await;
+            assert!(done.contains("jellyfin"));
+            let meta = new.store.meta(&key).await.unwrap();
+            assert_eq!(meta.license.as_deref(), Some("CC-BY-4.0"));
+            let icon = new.store.image(&meta, Slot::Color).await.unwrap();
+            assert_eq!(icon.raw(), crate::vector::warning(false).as_bytes());
+            std::fs::remove_dir_all(root.join("new")).unwrap();
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

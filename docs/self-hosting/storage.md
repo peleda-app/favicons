@@ -36,6 +36,8 @@ favicons prerender --config catalogs.toml   # writes v4/ and lists/ into cache.s
 favicons pack DIR DIR/catalogs.pack         # then v4/ can be deleted
 ```
 
+An icon that cannot be downloaded is tried again twice, after 15 seconds and after a minute. With `--previous DIR`, a folder with an older pack, an icon that still cannot be downloaded is taken from there. `--reuse` takes every icon with an unchanged address from the older pack and downloads only the rest. That is much faster, but misses a picture that changed under the same address, so leave it out now and then. Icons that were drawn by older code or are no longer in the catalog are never taken over.
+
 ## Layout
 
 ```

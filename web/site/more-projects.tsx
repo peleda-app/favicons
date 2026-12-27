@@ -27,7 +27,7 @@ const REDUCED = '(prefers-reduced-motion: reduce)'
 
 const cardClass = 'flex h-22 items-center gap-3 rounded-lg border border-border bg-surface/60 px-3'
 
-const tileClass = 'flex h-26 items-center gap-3 rounded-xs px-3'
+const tileClass = 'flex h-26 items-center gap-3 rounded-xs px-3 ring-1 ring-border ring-inset'
 
 function glowOf({ accent, glow }: Project): string {
   const [first = accent, second = first, third] = glow
@@ -155,11 +155,11 @@ function ProjectTile({ project }: { project: Project }) {
         style={{ '--project': project.accent } as CSSProperties}
         className={cn(
           tileClass,
-          'bg-[color-mix(in_oklab,var(--project)_24%,#232327)] ring-inset group-hover/project:ring-1 group-hover/project:ring-(--project)/50 group-focus-visible/project:ring-2 group-focus-visible/project:ring-(--project)',
+          'bg-[color-mix(in_oklab,var(--project)_6%,var(--pl-color-bg-subtle))] group-hover/project:ring-(--project)/50 group-focus-visible/project:ring-2 group-focus-visible/project:ring-(--project)',
         )}
       >
         <ProjectIcon project={project} />
-        <span className="line-clamp-6 min-w-0 flex-1 text-2xs leading-3.5 text-fg/85">
+        <span className="line-clamp-6 min-w-0 flex-1 text-2xs leading-3.5 text-fg-muted">
           {project.description}
         </span>
       </span>
@@ -172,7 +172,7 @@ function Skeleton({ board }: { board: boolean }) {
     <div
       aria-hidden="true"
       data-slot="project-skeleton"
-      className={board ? cn(tileClass, 'mt-7.5 bg-surface') : cardClass}
+      className={board ? cn(tileClass, 'mt-7.5 bg-bg-subtle') : cardClass}
     >
       <span className="size-11 shrink-0 rounded-lg bg-bg-hover" />
       <span className="flex min-w-0 flex-1 flex-col gap-2">

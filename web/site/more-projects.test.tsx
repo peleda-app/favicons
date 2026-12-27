@@ -86,6 +86,7 @@ describe('cards', () => {
     expect(tile!.textContent).toBe('About a')
     expect(tile!.getAttribute('style')).toBe('--project: #3ddc84;')
     expect(tile!.className).toContain('var(--project)')
+    expect(tile!.className).toContain('ring-border')
   })
 
   test('a skeleton while loading, nothing when the list is empty', async () => {

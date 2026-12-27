@@ -299,6 +299,31 @@ describe('switching', () => {
   })
 })
 
+describe('the sponsor link', () => {
+  const last = () => document.querySelector('[data-slot="side-panel"]')?.lastElementChild
+  const ends = () => {
+    expect(last()?.getAttribute('data-slot')).toBe('panel-footer')
+    expect(last()?.textContent).toBe('You run the server.I run on energy drinks.')
+    expect(last()?.querySelector('a')?.getAttribute('href')).toContain(
+      'utm_source=favicons-self-hosted',
+    )
+  }
+
+  test('ends the left panel below the icon sets and the upload', async () => {
+    await open('#/create')
+    ends()
+    await click(copy.upload)
+    ends()
+  })
+
+  test('stays when the server has no icon sets', async () => {
+    about = () => Response.json({ enabled: false, max_bytes: 1 })
+    await open('#/create/github.com')
+    expect(document.querySelector('[data-slot="sets-off"]')).not.toBeNull()
+    ends()
+  })
+})
+
 describe('an icon of a website', () => {
   const off = () => Response.json({ enabled: false, max_bytes: 1 })
   const card = () => document.querySelector('[data-slot="site-card"]')

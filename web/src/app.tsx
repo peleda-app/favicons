@@ -144,6 +144,7 @@ export interface StudioProps {
   homeHref?: string
   links?: readonly BarLink[]
   marquee?: readonly string[]
+  sponsor?: ReactNode
   footer?: ReactNode
   panelEnd?: ReactNode
   boardEnd?: ReactNode
@@ -152,7 +153,7 @@ export interface StudioProps {
 
 const defaultLinks = barLinks('favicons-self-hosted')
 
-const defaultFooter = (
+const defaultSponsor = (
   <SponsorLink
     href={sponsorLink('favicons-self-hosted')}
     fact={sponsorCopy.fact}
@@ -210,7 +211,14 @@ export function Studio(props: StudioProps) {
       />
     )
   }
-  const { origin, fetch, homeHref, links = defaultLinks, catalogsOffer } = props
+  const {
+    origin,
+    fetch,
+    homeHref,
+    links = defaultLinks,
+    catalogsOffer,
+    sponsor = defaultSponsor,
+  } = props
   return (
     <CreateStudio
       origin={origin}
@@ -218,6 +226,7 @@ export function Studio(props: StudioProps) {
       homeHref={homeHref}
       links={links}
       catalogsOffer={catalogsOffer}
+      sponsor={sponsor}
       modeSwitch={modeSwitch}
       session={session}
       onBack={() => setMode('sites')}
@@ -233,7 +242,8 @@ function SiteStudio({
   homeHref,
   links = defaultLinks,
   marquee = marqueeDomains,
-  footer = defaultFooter,
+  sponsor = defaultSponsor,
+  footer = sponsor,
   panelEnd,
   boardEnd,
   catalogsOffer,

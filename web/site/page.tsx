@@ -54,6 +54,13 @@ export function SitePage({ fetch }: { fetch?: Fetcher }) {
     ],
     [stars],
   )
+  const sponsor = (
+    <SponsorLink
+      href={sponsorLink('favicons-page')}
+      fact={sponsorFact}
+      action={sponsorCopy.action}
+    />
+  )
   return (
     <Studio
       origin={siteOrigin}
@@ -63,14 +70,11 @@ export function SitePage({ fetch }: { fetch?: Fetcher }) {
       marquee={marqueeDomains}
       panelEnd={<MoreProjects projects={projects} />}
       boardEnd={<MoreProjects projects={projects} board />}
+      sponsor={sponsor}
       footer={
         <>
           <Served count={served} />
-          <SponsorLink
-            href={sponsorLink('favicons-page')}
-            fact={sponsorFact}
-            action={sponsorCopy.action}
-          />
+          {sponsor}
         </>
       }
     />

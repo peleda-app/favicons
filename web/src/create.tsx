@@ -82,6 +82,7 @@ export interface CreateStudioProps {
   links: readonly BarLink[]
   modeSwitch: ReactNode
   catalogsOffer?: ReactNode
+  sponsor?: ReactNode
   onBack: () => void
   session?: StudioSession
 }
@@ -170,6 +171,7 @@ function Editor({
   links,
   modeSwitch,
   catalogsOffer,
+  sponsor,
   status,
   onRetry,
   onTurnedOff,
@@ -413,6 +415,11 @@ function Editor({
                     />
                   )}
                 </>
+              )}
+              {sponsor && (
+                <div data-slot="panel-footer" className="mt-auto shrink-0">
+                  {sponsor}
+                </div>
               )}
             </SidePanel>
           </div>

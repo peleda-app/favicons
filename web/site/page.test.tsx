@@ -157,6 +157,17 @@ describe('favicons.page edition', () => {
     )
   })
 
+  test('has the same sponsor link in "Create icon", without the count', async () => {
+    view.location.hash = '#/create/github.com'
+    await start()
+    const footer = document.querySelector('[data-slot="side-panel"] > [data-slot="panel-footer"]')
+    expect(footer?.children).toHaveLength(1)
+    expect(footer?.textContent).toBe('The server runs on €0.40 a month.I run on energy drinks.')
+    expect(footer?.querySelector('a')?.getAttribute('href')).toStartWith(
+      'https://stats.favicons.page/favicons/go/sponsor?utm_source=favicons-page',
+    )
+  })
+
   test('works without numbers when the counts are down, broken or of another version', async () => {
     for (const answer of [
       () => new Response('', { status: 503 }),

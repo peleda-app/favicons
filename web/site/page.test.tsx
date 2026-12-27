@@ -170,12 +170,11 @@ describe('favicons.page edition', () => {
     }
   })
 
-  test('shows other projects at the end of the inspector', async () => {
-    const last = () => document.querySelector('[data-slot="inspector"]')?.lastElementChild
+  test('shows other projects at the end of the left panel', async () => {
+    const last = () => document.querySelector('[data-slot="side-panel"]')?.lastElementChild
     expect(last()?.querySelector('[data-slot="project-skeleton"]')).not.toBeNull()
     await start()
     expect(last()?.getAttribute('data-slot')).toBe('more-projects')
-    expect(last()?.className).toContain('lg:sticky')
     expect(last()?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
   })
 

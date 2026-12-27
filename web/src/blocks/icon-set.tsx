@@ -1,4 +1,4 @@
-import { DownloadIcon, PencilIcon } from 'lucide-react'
+import { DownloadIcon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -19,14 +19,10 @@ import { tileKey } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
 import { Button } from '../ui/kit.tsx'
 import { type DrawIcon, Glyph } from './icon-previews.tsx'
-import { IconSetDialog } from './icon-set-dialog.tsx'
+import { IconSetDialog, SetWarning } from './icon-set-dialog.tsx'
 import { ChoiceRow, InspectorHint, InspectorSection } from './inspector.tsx'
 
-function Warning({ children }: { children: ReactNode }) {
-  return <p className="text-2xs leading-normal text-amber-soft-fg">{children}</p>
-}
-
-export interface IconSetSectionProps {
+export interface IconSetOptions {
   preview: DrawIcon
   domain: string
   variant: StudioVariant
@@ -39,15 +35,20 @@ export interface IconSetSectionProps {
   title?: string
   lostHint?: string
   file?: string
-  initialSet?: IconSet
-  onSetChange?: (set: IconSet) => void
   initialName?: SiteName | null
   onNameChange?: (name: SiteName) => void
-  onEdit?: (name: string) => void
   onDownload: (input: IconSetInput) => void
 }
 
-export function IconSetSection({
+export interface IconSetWindow {
+  readonly name: string
+  readonly shown: boolean
+  readonly dialog: ReactNode
+  readonly open: (set: IconSet) => void
+  readonly warningsOf: (set: IconSet) => readonly string[]
+}
+
+export function useIconSet({
   preview,
   domain,
   variant,
@@ -60,39 +61,112 @@ export function IconSetSection({
   title,
   lostHint,
   file,
-  initialSet = 'website',
-  onSetChange,
   initialName,
   onNameChange,
-  onEdit,
   onDownload,
-}: IconSetSectionProps) {
-  const [set, setSet] = useState(initialSet)
+}: IconSetOptions): IconSetWindow {
   const [named, setNamed] = useState(initialName ?? { domain, name: iconName(domain) })
   const [folder, setFolder] = useState('/')
-  const [dialog, setDialog] = useState(false)
+  const [shown, setShown] = useState<IconSet | null>(null)
   const [downloaded, setDownloaded] = useState<IconSetInput | null>(null)
 
   const given = title?.trim() || iconName(domain)
   const typed = named.domain === domain ? named.name : iconName(domain)
   const name = title === undefined ? typed.trim() || given : given
-  const input: IconSetInput = { set, domain, variant, palette, colors, name, folder }
-  const text = setCopy[set]
-  const download = () => {
-    setDownloaded(input)
-    onDownload(input)
-  }
   const rename = (value: string) => {
     const next = { domain, name: value }
     setNamed(next)
     onNameChange?.(next)
   }
-  const lost = lostOn(set, variant, palette)
-  const sameIcon =
-    downloaded?.set === set &&
-    downloaded.domain === domain &&
-    tileKey(downloaded.variant) === tileKey(variant)
+  const warningsOf = (set: IconSet) => {
+    const lost = lostOn(set, variant, palette)
+    const warnings: string[] = []
+    if (lost)
+      warnings.push(lostHint ?? (variant.style === 'mono' ? copy.lostMono : copy.lost[lost]))
+    if (traced && set !== 'website') warnings.push(copy.traced)
+    return warnings
+  }
+  const open = (set: IconSet) => {
+    const same =
+      downloaded?.set === set &&
+      downloaded.domain === domain &&
+      tileKey(downloaded.variant) === tileKey(variant)
+    if (!busy || !same) setDownloaded(null)
+    setShown(set)
+  }
+  const input = shown && { set: shown, domain, variant, palette, colors, name, folder }
+  const dialog =
+    input &&
+    createPortal(
+      <IconSetDialog
+        input={input}
+        warnings={warningsOf(input.set)}
+        picture={
+          <Glyph
+            {...(ready ? preview(phoneVariant(variant), 'light') : {})}
+            className="size-full"
+          />
+        }
+        archive={`${setRoot(file ?? domain, input.set)}.zip`}
+        downloaded={downloaded}
+        busy={busy}
+        other={busy && !downloaded}
+        error={downloaded ? error : undefined}
+        typedName={typed}
+        onName={title === undefined ? rename : undefined}
+        onFolder={setFolder}
+        onDownload={() => {
+          setDownloaded(input)
+          onDownload(input)
+        }}
+        onClose={() => setShown(null)}
+      />,
+      document.body,
+    )
+  return { name, shown: shown !== null, dialog, open, warningsOf }
+}
 
+export function SetButtons({
+  sets = iconSets,
+  labelOf,
+  size,
+  disabled,
+  onOpen,
+}: {
+  sets?: readonly IconSet[]
+  labelOf: (set: IconSet) => string
+  size: 'sm' | 'md'
+  disabled: boolean
+  onOpen: (set: IconSet) => void
+}) {
+  return sets.map((set) => (
+    <Button
+      key={set}
+      data-set={set}
+      size={size}
+      aria-label={setCopy[set].download}
+      disabled={disabled}
+      onClick={() => onOpen(set)}
+    >
+      <DownloadIcon aria-hidden="true" />
+      {labelOf(set)}
+    </Button>
+  ))
+}
+
+export interface IconSetSectionProps extends IconSetOptions {
+  initialSet?: IconSet
+  onSetChange?: (set: IconSet) => void
+}
+
+export function IconSetSection({
+  initialSet = 'website',
+  onSetChange,
+  ...options
+}: IconSetSectionProps) {
+  const [set, setSet] = useState(initialSet)
+  const { shown, dialog, open, warningsOf } = useIconSet(options)
+  const text = setCopy[set]
   return (
     <InspectorSection
       data-slot="icon-set"
@@ -109,60 +183,26 @@ export function IconSetSection({
         }}
         columns={3}
       />
-      {lost && (
-        <Warning>
-          {lostHint ?? (variant.style === 'mono' ? copy.lostMono : copy.lost[lost])}
-        </Warning>
-      )}
-      {traced && set !== 'website' && <Warning>{copy.traced}</Warning>}
+      {warningsOf(set).map((warning) => (
+        <SetWarning key={warning}>{warning}</SetWarning>
+      ))}
       <InspectorHint>{text.hint}</InspectorHint>
-      {onEdit && (
-        <Button size="sm" className="w-full" disabled={!ready} onClick={() => onEdit(name)}>
-          <PencilIcon aria-hidden="true" />
-          {copy.edit}
-        </Button>
-      )}
       <Button
         size="sm"
         variant="primary"
         className="w-full"
-        disabled={!ready}
-        onClick={() => {
-          if (!busy || !sameIcon) setDownloaded(null)
-          setDialog(true)
-        }}
+        disabled={!options.ready}
+        onClick={() => open(set)}
       >
         <DownloadIcon aria-hidden="true" />
         {text.download}
       </Button>
-      {error && !dialog && (
+      {options.error && !shown && (
         <p role="alert" className="text-2xs text-danger">
-          {error}
+          {options.error}
         </p>
       )}
-      {dialog &&
-        createPortal(
-          <IconSetDialog
-            input={input}
-            picture={
-              <Glyph
-                {...(ready ? preview(phoneVariant(variant), 'light') : {})}
-                className="size-full"
-              />
-            }
-            archive={`${setRoot(file ?? domain, set)}.zip`}
-            downloaded={downloaded}
-            busy={busy}
-            other={busy && !downloaded}
-            error={downloaded ? error : undefined}
-            typedName={typed}
-            onName={title === undefined ? rename : undefined}
-            onFolder={setFolder}
-            onDownload={download}
-            onClose={() => setDialog(false)}
-          />,
-          document.body,
-        )}
+      {dialog}
     </InspectorSection>
   )
 }

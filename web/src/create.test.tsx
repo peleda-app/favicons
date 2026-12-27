@@ -620,7 +620,7 @@ describe('the editor', () => {
     expect(strip.nextElementSibling!.querySelector('[data-slot="artboard"]')).not.toBeNull()
     expect(document.querySelector('aside figure')).toBeNull()
     await click('Website icons')
-    expect(captions()).toEqual(here)
+    expect(captions()).toEqual([...here.slice(3), ...here.slice(0, 3)])
   })
 
   test('the canvas opens centred and goes to the previews when a set is picked', async () => {
@@ -651,9 +651,17 @@ describe('the editor', () => {
         offsetWidth: 752,
         offsetHeight: 340,
       })
+      box('[data-tile="artboard"]', {
+        offsetLeft: 224,
+        offsetTop: 372,
+        offsetWidth: 320,
+        offsetHeight: 320,
+      })
       await act(async () => seen.forEach((resize) => resize()))
       const start = at()
-      expect(start).toStartWith('translate(266px')
+      const [x, y, scale] = start.match(/[\d.]+/g)!.map(Number)
+      expect(x! + 384 * scale!).toBeCloseTo(650)
+      expect(y! + 532 * scale!).toBeCloseTo(450)
       await act(async () => {
         const event = new view.WheelEvent('wheel', { deltaX: 0, deltaY: 300, cancelable: true })
         document
@@ -665,7 +673,10 @@ describe('the editor', () => {
       await click('Mobile')
       await act(async () => void (await Bun.sleep(500)))
       expect(at()).not.toBe(away)
-      expect(at()).toContain(', 56px)')
+      const [, top, zoom] = at()
+        .match(/[\d.]+/g)!
+        .map(Number)
+      expect(top! + 8 * zoom!).toBeCloseTo(64)
     } finally {
       globalThis.ResizeObserver = real
     }

@@ -22,7 +22,8 @@ const SCROLL_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
 
-const cardClass = 'flex h-22 items-center gap-3 rounded-lg border border-border bg-surface/60 px-3'
+const cardClass =
+  'flex h-22 items-center gap-3 rounded-lg border border-border bg-surface/60 px-3 lg:h-13 lg:gap-2.5 lg:px-2.5'
 
 function glowOf({ accent, glow }: Project): string {
   const [first = accent, second = first, third] = glow
@@ -65,7 +66,7 @@ function ProjectIcon({ project }: { project: Project }) {
       <span
         aria-hidden="true"
         data-slot="project-plate"
-        className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-bg-hover text-lg font-semibold text-fg-muted"
+        className="flex size-11 shrink-0 lg:size-8 items-center justify-center rounded-lg bg-bg-hover text-lg font-semibold text-fg-muted"
       >
         {final && [...project.title][0]}
       </span>
@@ -82,7 +83,7 @@ function ProjectIcon({ project }: { project: Project }) {
       referrerPolicy="no-referrer"
       draggable={false}
       onError={() => setFailures(attempt + 1)}
-      className="size-11 shrink-0"
+      className="size-11 shrink-0 lg:size-8"
     />
   )
 }
@@ -102,7 +103,7 @@ function ProjectCard({ project }: { project: Project }) {
       )}
     >
       <ProjectIcon project={project} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 lg:gap-0">
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">
             {project.title}
@@ -115,7 +116,9 @@ function ProjectCard({ project }: { project: Project }) {
             </span>
           )}
         </span>
-        <span className="line-clamp-2 h-8 text-xs text-fg-muted">{project.description}</span>
+        <span className="line-clamp-2 h-8 text-xs text-fg-muted lg:line-clamp-1 lg:h-4">
+          {project.description}
+        </span>
       </span>
     </a>
   )
@@ -124,11 +127,11 @@ function ProjectCard({ project }: { project: Project }) {
 function Skeleton() {
   return (
     <div aria-hidden="true" data-slot="project-skeleton" className={cardClass}>
-      <span className="size-11 shrink-0 rounded-lg bg-bg-hover" />
+      <span className="size-11 shrink-0 rounded-lg bg-bg-hover lg:size-8" />
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="h-2.5 w-2/5 rounded-xs bg-bg-hover" />
         <span className="h-2.5 w-11/12 rounded-xs bg-bg-hover" />
-        <span className="h-2.5 w-2/3 rounded-xs bg-bg-hover" />
+        <span className="h-2.5 w-2/3 rounded-xs bg-bg-hover lg:hidden" />
       </span>
     </div>
   )
@@ -243,7 +246,7 @@ export function MoreProjects({ projects }: { projects: readonly Project[] | unde
       aria-label={projectsCopy.title}
       aria-roledescription="carousel"
       aria-busy={projects === undefined || undefined}
-      className="mt-auto shrink-0 border-t bg-bg-subtle/70 backdrop-blur-md lg:sticky lg:bottom-0 lg:z-1"
+      className="shrink-0 border-t lg:gap-1.5 lg:py-2 lg:[@media(max-height:44rem)]:hidden"
       onPointerEnter={(event) => setHovered(event.pointerType !== 'touch')}
       onPointerLeave={() => setHovered(false)}
       onTouchStart={() => setTouched(true)}

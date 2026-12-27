@@ -21,12 +21,23 @@ export function VariantBoard({ className, ...props }: ComponentProps<'div'>) {
 export type VariantGroupProps = Omit<ComponentProps<'section'>, 'title'> & {
   title: ReactNode
   columns: number
+  actions?: ReactNode
 }
 
-export function VariantGroup({ title, columns, children, className, ...props }: VariantGroupProps) {
+export function VariantGroup({
+  title,
+  columns,
+  actions,
+  children,
+  className,
+  ...props
+}: VariantGroupProps) {
   return (
     <section data-slot="variant-group" className={cn('flex flex-col gap-4', className)} {...props}>
-      <h2 className="min-w-0 truncate text-sm font-medium text-fg">{title}</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="me-1 min-w-0 truncate text-sm font-medium text-fg">{title}</h2>
+        {actions}
+      </div>
       <div
         className="grid items-start gap-x-10 gap-y-12"
         style={{ gridTemplateColumns: `repeat(${columns}, 14rem)` }}

@@ -6,12 +6,14 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import { exportCopy as copy } from '../content/studio.ts'
 import { gridVariants, previewUrl, tileKey } from '../lib/studio-grid.ts'
+import type { StudioVariant } from '../lib/studio.ts'
 import { installWindow } from '../test-window.ts'
 import {
   defaultExport,
   ExportDialog,
   type ExportDialogProps,
   type ExportRequest,
+  type ExportTab,
 } from './export-dialog.tsx'
 
 installWindow('https://icons.example/')
@@ -22,10 +24,19 @@ let closed = 0
 
 function Harness(props: Partial<ExportDialogProps>) {
   const [choice, setChoice] = useState(defaultExport)
+  const [variant, setVariant] = useState<StudioVariant>({
+    style: 'mono',
+    shape: 'circle',
+    theme: 'auto',
+  })
+  const [tab, setTab] = useState<ExportTab>('files')
   return (
     <ExportDialog
       file="discord.com"
-      variant={{ style: 'mono', shape: 'circle', theme: 'auto' }}
+      variant={variant}
+      onVariant={setVariant}
+      tab={tab}
+      onTab={setTab}
       tiles={gridVariants()}
       labelOf={tileKey}
       preview={(variant, ground) => ({
@@ -207,6 +218,64 @@ describe('export dialog', () => {
       },
     })
     expect(new Set(grounds)).toEqual(new Set(['dark']))
+  })
+
+  test('without code there are no tabs', async () => {
+    await draw()
+    expect(named(copy.code)).toBeUndefined()
+  })
+
+  test('the code has its own tab, for one icon only, and is copied from the footer', async () => {
+    let text = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value: string) => void (text = value) },
+    })
+    const inert = () => document.querySelector('[data-code]')!.closest('[inert]') !== null
+    await draw({ code: <i data-code />, codeText: '<img>' })
+    expect(inert()).toBe(true)
+    await press(copy.all)
+    await press(copy.code)
+    expect(inert()).toBe(false)
+    expect(pressed()).toEqual(['mono-circle-auto'])
+    expect(named(copy.all).disabled).toBe(true)
+    expect(named(copy.download)).toBeUndefined()
+    expect(footer()).toBe(copy.codeHint)
+    await press(copy.copyCode)
+    expect(text).toBe('<img>')
+    await press(copy.files)
+    expect(pressed()).toHaveLength(26)
+    expect(named(copy.download).disabled).toBe(false)
+  })
+
+  test('on a narrow screen the code comes before the icons, also for the keyboard', async () => {
+    const real = window.matchMedia
+    const first = () =>
+      document
+        .querySelector('[data-code]')!
+        .compareDocumentPosition(document.querySelector('[data-export]')!) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    await draw({ code: <i data-code /> })
+    await press(copy.code)
+    expect(first()).toBeFalsy()
+    await press(copy.files)
+    window.matchMedia = ((query: string) => ({ matches: query.includes('48rem') })) as never
+    try {
+      await press(copy.code)
+      expect(first()).toBeTruthy()
+      await press(copy.files)
+      expect(first()).toBeFalsy()
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
+  test('code in several files has no single copy button', async () => {
+    await draw({ code: <i data-code /> })
+    await press(copy.code)
+    expect(named(copy.copyCode)).toBeUndefined()
+    await press(copy.close)
+    expect(closed).toBe(1)
   })
 
   test('with a single icon there is nothing to choose from', async () => {

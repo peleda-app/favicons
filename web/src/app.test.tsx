@@ -83,6 +83,12 @@ function radio(text: string): HTMLButtonElement {
   return found
 }
 
+async function openCode() {
+  await click(
+    document.querySelector<HTMLElement>('[data-slot="selection-bar"] [data-action="code"]')!,
+  )
+}
+
 async function pick(target: string) {
   const select = document.querySelector<HTMLSelectElement>('select[aria-label="Target"]')!
   await act(async () => {
@@ -125,16 +131,18 @@ describe('Studio', () => {
     expect(requests.join()).not.toMatch(/%D0|рф/)
     expect(view.location.hash).toBe('#/color/xn--e1afmkfd.xn--p1ai/superellipse')
     expect(document.querySelector('[role="group"][aria-label$="Пример"]')).not.toBeNull()
-    expect(document.body.textContent).toContain('alt="Пример"')
+    await openCode()
+    expect(snippet()).toContain('alt="Пример"')
   })
 
   test('the link is the picture of the selected tile', async () => {
     view.location.hash = '#/mono/github.com/rounded/dark'
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     const link = () => document.querySelector('[data-slot="export-link"]')?.textContent
+    await openCode()
     expect(link()).toBe(`${ORIGIN}/mono/github.com/rounded/dark`)
     expect(document.body.textContent).not.toContain(inspectorCopy.linkPlain)
-    await click(radio(shapeLabels.none))
+    await click(document.querySelector<HTMLElement>('dialog [data-export="mono-none-auto"]')!)
     expect(link()).toBe(`${ORIGIN}/mono/github.com`)
     expect(document.body.textContent).toContain(inspectorCopy.linkPlainColored)
     expect(snippet()).toContain('light-dark(#111111, #ffffff)')
@@ -146,6 +154,8 @@ describe('Studio', () => {
   test('hosted and offline are offered only where there is a choice', async () => {
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     const offline = () => all('[role="radio"]').some((b) => b.textContent === 'Offline')
+    expect(offline()).toBe(false)
+    await openCode()
     expect(offline()).toBe(true)
     await click(radio('Offline'))
     expect(snippet()).toContain('data:image/svg+xml')
@@ -168,17 +178,17 @@ describe('Studio', () => {
     expect(pressed()).toEqual(['mono-circle-dark'])
     expect(view.location.hash).toBe('#/color/github.com/rounded')
     await click(button('Cancel'))
-    await click(button('Export SVG, PNG or WebP'))
+    const bar = document.querySelector<HTMLElement>('[data-slot="selection-bar"]')!
+    await click(bar.querySelector<HTMLElement>('[data-action="export"]')!)
     expect(pressed()).toEqual(['color-rounded-auto'])
     await click(button('Cancel'))
-    const floating = document.querySelector<HTMLElement>('[data-slot="floating-export"]')!
-    expect(floating.className).toContain('lg:[@media(hover:hover)]:hidden')
     await click(document.querySelector<HTMLElement>('[data-tile="mono-square-light"] button')!)
-    await click(floating)
+    expect(bar.getAttribute('aria-label')).toBe('Selected icon: Mono · Square · Light')
+    await click(bar.querySelector<HTMLElement>('[data-action="export"]')!)
     expect(pressed()).toEqual(['mono-square-light'])
   })
 
-  test('the panel has no colour fields, and the details are on the canvas', async () => {
+  test('there is no right panel on wide screens, and the details are on the canvas', async () => {
     view.location.hash = '#/mono/github.com/rounded?mono-light=ff0000'
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     expect(view.location.hash).toBe('#/mono/github.com/rounded')
@@ -186,30 +196,24 @@ describe('Studio', () => {
     const titles = all('[data-slot="inspector-section"] h2, [data-slot="icon-set"] h2').map(
       (h) => h.textContent,
     )
-    expect(titles).toEqual(['Look', 'Icon set', 'Export'])
+    expect(titles).toEqual(['Look', 'Icon set'])
+    expect(document.querySelector('[data-slot="inspector"]')?.className).toContain('lg:hidden')
     const group = document.querySelector('[data-slot="details-group"]')!
+    expect(all('[data-slot="variant-board"] > section h2').map((h) => h.textContent)).toEqual([
+      'Superellipse',
+      'Circle',
+      'Details',
+      'Rounded',
+      'Square',
+      'No plate',
+    ])
     expect(group.closest('[data-slot="pan-zoom-surface"]')).not.toBeNull()
     expect(group.textContent).toContain('#5865f2')
     expect(group.textContent).toContain('status200')
-    const row = document.querySelector('[data-slot="inspector-details"] > button')!
-    expect(row.textContent).toContain('200')
-    const small = document.querySelector<HTMLDetailsElement>(
-      '[data-slot="inspector-details"] details',
-    )!
+    const small = document.querySelector<HTMLDetailsElement>('[data-slot="inspector-details"]')!
     expect(small.open).toBe(false)
+    expect(small.querySelector('summary')?.textContent).toContain('200')
     expect(small.textContent).toContain('#5865f2')
-  })
-
-  test('the details row moves the canvas to the details', async () => {
-    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    const content = () =>
-      document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
-    const surface = document.querySelector('[data-slot="pan-zoom-surface"]')!
-    Object.defineProperties(surface, { clientWidth: { value: 800 }, clientHeight: { value: 600 } })
-    const before = content()
-    await click(document.querySelector<HTMLElement>('[data-slot="inspector-details"] > button')!)
-    await act(async () => void (await Bun.sleep(500)))
-    expect(content()).not.toBe(before)
   })
 
   test('the previews on the canvas show every platform and follow the tile', async () => {
@@ -221,14 +225,14 @@ describe('Studio', () => {
         previews.querySelector<HTMLImageElement>('[data-tile="preview-Browser tabs"] img')!.src,
       ).pathname
     expect([...previews.querySelectorAll('figcaption')].map((c) => c.textContent)).toEqual([
-      'macOS',
-      'Windows',
-      'Linux',
       'iPhone',
       'iPhone, dark',
       'Android',
       'Android, tint',
       'Browser tabs',
+      'macOS',
+      'Windows',
+      'Linux',
     ])
     expect(document.querySelector('[data-slot="variant-board"]')!.firstElementChild).toBe(previews)
     expect(previews.className).toContain('col-span-full')
@@ -245,50 +249,113 @@ describe('Studio', () => {
     expect(document.querySelector('aside figure')).toBeNull()
   })
 
-  test('picking a set moves the canvas to its previews', async () => {
+  test('the sets are next to the previews and open their window', async () => {
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const sets = (slot: string) =>
+      all<HTMLButtonElement>(`[data-slot="${slot}"] [data-set]`).map((b) => b.textContent)
+    expect(sets('preview-desktop')).toEqual(['Desktop icons'])
+    expect(sets('preview-devices')).toEqual(['Website icons', 'Mobile icons'])
+    expect(sets('icon-set')).toEqual(['Website', 'Mobile', 'Desktop'])
+    await click(document.querySelector<HTMLElement>('[data-slot="previews"] [data-set="mobile"]')!)
+    expect(document.querySelector('dialog')?.textContent).toContain('Your mobile icons')
+    await click(button('Cancel'))
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  test('the bar copies the link, and shows it when the browser cannot copy', async () => {
+    let text = ''
+    let works = true
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          if (!works) throw new Error('blocked')
+          text = value
+        },
+      },
+    })
+    view.location.hash = '#/color/github.com/circle/dark'
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const link = document.querySelector<HTMLElement>('[data-action="link"]')!
+    await click(link)
+    expect(text).toBe(`${ORIGIN}/color/github.com/circle/dark`)
+    expect(document.querySelector('dialog')).toBeNull()
+    works = false
+    await click(link)
+    expect(document.querySelector('dialog [data-slot="export-link"]')?.textContent).toBe(text)
+  })
+
+  test('the bar says when the copied link has no tint', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => undefined },
+    })
+    view.location.hash = '#/mono/github.com'
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const notice = () => document.querySelector('[data-slot="bar-notice"]')?.textContent
+    expect(notice()).toBeUndefined()
+    await click(document.querySelector<HTMLElement>('[data-action="link"]')!)
+    expect(notice()).toBe(inspectorCopy.linkPlain)
+    await click(radio(shapeLabels.circle))
+    expect(notice()).toBeUndefined()
+  })
+
+  test('picking an icon in the window changes its code, not the selection', async () => {
+    view.location.hash = '#/color/github.com/rounded'
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    await openCode()
+    await click(document.querySelector<HTMLElement>('dialog [data-export="color-circle-dark"]')!)
+    expect(snippet()).toContain(`${ORIGIN}/color/github.com/circle/dark`)
+    expect(view.location.hash).toBe('#/color/github.com/rounded')
+    await click(button('Close'))
+    await openCode()
+    expect(snippet()).toContain(`${ORIGIN}/color/github.com/rounded`)
+  })
+
+  test('a failed download is reported above the bar until it is dismissed', async () => {
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    await click(document.querySelector<HTMLElement>('[data-action="export"]')!)
+    answer = () => new Response('', { status: 500 })
+    await click(button('Download'))
+    const alert = () => document.querySelector('[data-slot="selection-bar"] [role="alert"]')
+    expect(document.querySelector('dialog [role="alert"]')).not.toBeNull()
+    expect(alert()).toBeNull()
+    await click(button('Done'))
+    expect(alert()?.textContent).toBe('The download failed. Try again.')
+    await click(document.querySelector<HTMLElement>('[aria-label="Dismiss"]')!)
+    expect(alert()).toBeNull()
+    expect(document.activeElement?.getAttribute('data-action')).toBe('code')
+  })
+
+  test('a tile under the bar is moved above it', async () => {
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     const at = () =>
       document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
     const surface = document.querySelector('[data-slot="pan-zoom-surface"]')!
     Object.defineProperties(surface, { clientWidth: { value: 800 }, clientHeight: { value: 600 } })
-    const previews = document.querySelector('[data-slot="preview-devices"]')!
-    Object.defineProperties(previews, {
-      offsetLeft: { value: 900 },
-      offsetTop: { value: 700 },
-      offsetWidth: { value: 488 },
-      offsetHeight: { value: 400 },
-    })
+    const place = (key: string, y: number) =>
+      Object.defineProperties(document.querySelector(`main [data-tile="${key}"]`)!, {
+        offsetLeft: { value: 100 },
+        offsetTop: { value: y },
+        offsetWidth: { value: 200 },
+        offsetHeight: { value: 200 },
+      })
+    place('color-circle-auto', 300)
+    place('color-square-auto', 340)
     const before = at()
-    await click(button('Mobile'))
+    await click(radio(shapeLabels.circle))
+    await act(async () => void (await Bun.sleep(500)))
+    expect(at()).toBe(before)
+    await click(radio(shapeLabels.square))
     await act(async () => void (await Bun.sleep(500)))
     expect(at()).not.toBe(before)
   })
 
-  test('picking a set in a narrow window leaves the hidden canvas alone', async () => {
-    const real = globalThis.ResizeObserver
-    const seen: (() => void)[] = []
-    globalThis.ResizeObserver = class {
-      constructor(callback: () => void) {
-        seen.push(callback)
-      }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as unknown as typeof ResizeObserver
-    try {
-      await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-      const surface = document.querySelector<HTMLElement>('[data-slot="pan-zoom-surface"]')!
-      expect(surface.dataset.ready).toBeUndefined()
-      await click(button('Mobile'))
-      Object.defineProperties(surface, {
-        clientWidth: { value: 800 },
-        clientHeight: { value: 600 },
-      })
-      await act(async () => seen.forEach((resize) => resize()))
-      expect(surface.dataset.ready).toBe('true')
-    } finally {
-      globalThis.ResizeObserver = real
-    }
+  test('the bar hands the icon to the editor', async () => {
+    view.location.hash = '#/mono/github.com/circle'
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    await click(document.querySelector<HTMLElement>('[data-action="edit"]')!)
+    expect(view.location.hash).toStartWith('#/create/github.com')
   })
 
   test('picking a tile while the canvas is hidden keeps its place', async () => {
@@ -321,10 +388,10 @@ describe('Studio', () => {
     expect(color.textContent).toContain('Copied')
   })
 
-  test('a server that does not answer is reported in the panel', async () => {
+  test('a server that does not answer is reported above the bar', async () => {
     answer = (path) => (path === '/catalogs.json' ? serve(path) : new Response('', { status: 404 }))
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    const alert = document.querySelector('[data-slot="inspector-section"] [role="alert"]')
+    const alert = document.querySelector('[data-slot="selection-bar"] [role="alert"]')
     expect(alert?.textContent).toBe(inspectorCopy.failed)
     expect(button('Open in editor').disabled).toBe(true)
   })
@@ -351,6 +418,7 @@ describe('Studio', () => {
     expect(document.querySelector('[data-slot="query-field"]')?.textContent).toContain(
       `GET ${ORIGIN}/color/`,
     )
+    await openCode()
     const targets = [
       'HTML',
       'CSS',
@@ -529,12 +597,14 @@ describe('Studio', () => {
     collect()
     await click(button('Open the studio'))
     collect()
+    await openCode()
     await pick('CSS')
     collect()
-    await click(button('Download website icons (.zip)'))
+    await click(button('Close'))
+    await click(document.querySelector<HTMLElement>('[data-slot="previews"] [data-set="website"]')!)
     collect()
     await click(button('Cancel'))
-    await click(button('Export SVG, PNG or WebP'))
+    await click(button('Export'))
     await click(button('PNG'))
     collect()
     await click(button('Cancel'))

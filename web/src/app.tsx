@@ -1,23 +1,21 @@
-import { DownloadIcon, ShieldCheckIcon, ZapIcon } from 'lucide-react'
+import { PencilIcon, ShieldCheckIcon, ZapIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BoardCanvas } from './blocks/board-canvas.tsx'
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
-import { defaultExport, ExportDialog, FloatingExport } from './blocks/export-dialog.tsx'
+import { defaultExport, type ExportTab, Thumb } from './blocks/export-dialog.tsx'
 import {
-  boardOf,
   type IconImage,
   noPreview,
   PreviewBoard,
   type PreviewProps,
   PreviewStrip,
 } from './blocks/icon-previews.tsx'
-import { IconSetSection } from './blocks/icon-set.tsx'
+import { SetButtons, useIconSet } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
   ContrastLine,
   DetailsPart,
-  ExportPanel,
   Inspector,
   InspectorDetails,
   InspectorHint,
@@ -35,6 +33,8 @@ import {
   PanelSection,
   SidePanel,
 } from './blocks/layers-panel.tsx'
+import { type BarNotice, SelectionBar } from './blocks/selection-bar.tsx'
+import { defaultCode, SiteExport } from './blocks/site-export.tsx'
 import { SponsorLink } from './blocks/sponsor-link.tsx'
 import { type BarLink, BarLinks, QueryField, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
 import { CanvasHeading, IconPreview, StudioCanvas } from './blocks/studio-canvas.tsx'
@@ -51,7 +51,7 @@ import {
 } from './blocks/variant-grid.tsx'
 import { MarqueeArt, MarqueeRow, WelcomeDialog } from './blocks/welcome-dialog.tsx'
 import { createCopy, type Mode, modes } from './content/create.ts'
-import { iconSetCopy } from './content/icon-set.ts'
+import { iconSetCopy, setCopy } from './content/icon-set.ts'
 import { layerGroups, marqueeDomains } from './content/layers.ts'
 import {
   barLinks,
@@ -82,28 +82,13 @@ import { useOnboarding } from './data/onboarding.ts'
 import { type Fetcher, useProbe } from './data/probe.ts'
 import { useProbeQuery } from './data/query.ts'
 import { createSettle, SettleContext } from './data/settled-icons.tsx'
-import { useSvgTexts } from './data/svg-texts.ts'
 import { useZoomEggs } from './data/zoom-eggs.ts'
 import { contrastRatio, wcagLevel } from './lib/contrast.ts'
 import { projectFromSite } from './lib/create.ts'
 import { displayName, normalizeTarget, parseDomain } from './lib/domain.ts'
-import {
-  type CssMode,
-  cssModes,
-  hostedUrl,
-  ownPlateMove,
-  resolveSource,
-  type SnippetSource,
-  snippetFiles,
-  snippetHint,
-  snippetSources,
-  snippetSvgUrls,
-  type SnippetTarget,
-  snippetTargets,
-  sourcesFor,
-} from './lib/export-snippets.ts'
+import { hostedUrl } from './lib/export-snippets.ts'
 import { formatMs, responseRows } from './lib/icon-meta.ts'
-import { setRoot } from './lib/icon-set.ts'
+import { type IconSet, setRoot } from './lib/icon-set.ts'
 import { iconStyles, iconUrl, listPlate, plateThemes, targetOf } from './lib/icon-url.ts'
 import {
   canonicalVariant,
@@ -126,9 +111,7 @@ import {
 import { Button, cn, SegmentedControl, SegmentedControlItem } from './ui/kit.tsx'
 
 const groups = variantGroups()
-const exportTiles = gridVariants().toSorted(
-  (a, b) => Number(a.shape === 'none') - Number(b.shape === 'none'),
-)
+const exportTiles = gridVariants()
 
 function themeColumn(theme: StudioVariant['theme'], shape: StudioVariant['shape']): string {
   return shape === 'none' ? canvasCopy.anyTheme : themeLabels[theme]
@@ -162,7 +145,7 @@ export interface StudioProps {
   links?: readonly BarLink[]
   marquee?: readonly string[]
   footer?: ReactNode
-  inspectorFooter?: ReactNode
+  panelEnd?: ReactNode
   catalogsOffer?: ReactNode
 }
 
@@ -241,7 +224,7 @@ export function Studio(props: StudioProps) {
   )
 }
 
-const plainTargets: ReadonlySet<SnippetTarget> = new Set(['markdown', 'js', 'curl'])
+const BAR_INSET = 56
 
 function SiteStudio({
   origin,
@@ -250,24 +233,24 @@ function SiteStudio({
   links = defaultLinks,
   marquee = marqueeDomains,
   footer = defaultFooter,
-  inspectorFooter,
+  panelEnd,
   catalogsOffer,
   modeSwitch,
   session,
   onEdit,
 }: StudioProps & { modeSwitch: ReactNode; session: StudioSession; onEdit: () => void }) {
-  const host = new URL(origin).host
   const [query, update] = useProbeQuery({ session })
   const variant = canonicalVariant({ style: query.style, shape: query.shape, theme: query.theme })
   const probe = useProbe({ origin, domain: query.domain, variant: apiVariant(variant), fetch })
   const catalogs = useCatalogList({ origin, fetch })
   const offer = catalogs.status === 'ready' && catalogs.data.length === 0 && catalogsOffer
   const settle = useMemo(() => createSettle({ fetch }), [fetch])
-  const [target, setTarget] = useState<SnippetTarget>('html')
-  const [wantedSource, setSource] = useState<SnippetSource>('hosted')
+  const [codeChoice, setCodeChoice] = useState(defaultCode)
   const [named, setNamed] = useState(session.named)
-  const [cssMode, setCssMode] = useState<CssMode>('icon')
-  const [exporting, setExporting] = useState<StudioVariant | null>(null)
+  const [exporting, setExporting] = useState<{
+    readonly variant: StudioVariant
+    readonly tab: ExportTab
+  } | null>(null)
   const [choice, setChoice] = useState(defaultExport)
   const webp = useWebpSupport()
   const downloader = useDownload({ origin, fetch })
@@ -286,7 +269,7 @@ function SiteStudio({
   const settled = probe.phase === 'error' || ready?.domain === query.domain
   const selectedKey = tileKey(variant)
   const eggs = useZoomEggs()
-  const canvas = useCanvasView({ selected: selectedKey })
+  const canvas = useCanvasView({ selected: selectedKey, inset: BAR_INSET })
 
   const preview = (tile: StudioVariant, ground: Ground): IconImage => {
     if (!settled) return {}
@@ -372,20 +355,42 @@ function SiteStudio({
       ]}
     />
   )
-  const snippetRequest = {
-    origin,
+  const iconSet = useIconSet({
+    preview,
     domain: query.domain,
     variant,
     palette,
-    target,
-    source: resolveSource(target, wantedSource),
-    cssMode,
+    colors: null,
+    ready: current,
+    traced: ready?.color.meta.vector === 'traced',
+    busy: setDownloader.busy,
+    error: setDownloader.failed ? iconSetCopy.failed : undefined,
+    initialName: session.named,
+    onNameChange: (named) => setNamed((session.named = named)),
+    onDownload: (input) =>
+      void setDownloader.downloadZip(setRoot(input.domain, input.set), () =>
+        buildIconSet(input, { origin, fetch, now: new Date() }),
+      ),
+  })
+  const openSet = (set: IconSet) => {
+    session.set = set
+    iconSet.open(set)
   }
-  const svgTexts = useSvgTexts(snippetSvgUrls(snippetRequest), fetch)
-  const snippet = snippetFiles({ ...snippetRequest, svg: (url) => svgTexts.get(url) })
-  const allowedSources = sourcesFor(target)
-  const hint = snippetHint(target, snippetRequest.source, cssMode, variant)
-  const plateMove = ownPlateMove(snippetRequest)
+  const edit = () => {
+    openInEditor(
+      session,
+      projectFromSite({ target: query.domain, variant, palette, name: iconSet.name }),
+    )
+    onEdit()
+  }
+  const noticeOf = (): BarNotice | undefined => {
+    if (probe.phase === 'error') return { text: inspectorCopy.failed, error: true }
+    if (downloader.failed && !exporting)
+      return { text: exportCopy.failed, error: true, onDismiss: downloader.dismiss }
+    if (setDownloader.failed && !iconSet.shown)
+      return { text: iconSetCopy.failed, error: true, onDismiss: setDownloader.dismiss }
+    return probe.phase === 'queued' ? { text: inspectorCopy.queued } : undefined
+  }
   const slide = onboarding.step === null ? undefined : welcomeSlides[onboarding.step]
   const bareShape = variant.shape === 'none'
 
@@ -412,7 +417,7 @@ function SiteStudio({
               actions={
                 <TileExport
                   label={`${canvasCopy.export}: ${tileLabel(tile)}`}
-                  onClick={() => setExporting(tile)}
+                  onClick={() => setExporting({ variant: tile, tab: 'files' })}
                 />
               }
             >
@@ -441,10 +446,13 @@ function SiteStudio({
           />
           <BarLinks links={links} />
         </StudioBar>
-        <div className="flex min-h-0 flex-1 flex-col max-lg:pb-19 lg:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col max-lg:pb-19 max-lg:has-[[data-slot=bar-notice]]:pb-32 lg:flex-row">
           <SidePanel
             aria-label={layersCopy.panel}
-            className="order-3 h-112 border-t lg:order-none lg:h-auto lg:border-t-0"
+            className={cn(
+              'order-3 border-t lg:order-none lg:h-auto lg:border-t-0',
+              panelEnd ? 'h-150' : 'h-112',
+            )}
           >
             <PanelSection className={offer ? 'flex-1' : 'shrink-0 basis-1/3'}>
               <PanelHeading>{layersCopy.layers}</PanelHeading>
@@ -494,6 +502,7 @@ function SiteStudio({
                 </PanelScroll>
               </PanelSection>
             )}
+            {panelEnd}
           </SidePanel>
           <StudioCanvas>
             <CanvasHeading lead={canvasHeading.lead} text={canvasHeading.text} />
@@ -509,8 +518,19 @@ function SiteStudio({
             </IconPreview>
             <BoardCanvas canvas={canvas}>
               <VariantBoard role="group" aria-label={`${canvasCopy.board}: ${name}`}>
-                <PreviewBoard {...previews} />
-                {groups.map(variantGroup)}
+                <PreviewBoard
+                  {...previews}
+                  actionsOf={(sets) => (
+                    <SetButtons
+                      sets={sets}
+                      labelOf={(set) => iconSetCopy.button(setCopy[set].label)}
+                      size="sm"
+                      disabled={!current}
+                      onOpen={openSet}
+                    />
+                  )}
+                />
+                {groups.slice(0, 2).map(variantGroup)}
                 <VariantGroup data-slot="details-group" title={inspectorCopy.details} columns={1}>
                   <DetailCard title={inspectorCopy.palette} data-tile="details-palette">
                     {paletteDetails}
@@ -519,17 +539,24 @@ function SiteStudio({
                     {responseDetails}
                   </DetailCard>
                 </VariantGroup>
+                {groups.slice(2).map(variantGroup)}
               </VariantBoard>
             </BoardCanvas>
-            <FloatingExport disabled={!current} onClick={() => setExporting(variant)} />
+            <SelectionBar
+              picture={
+                <Thumb tile={variant} preview={current ? preview : noPreview} className="size-7" />
+              }
+              label={tileLabel(variant)}
+              link={hostedUrl({ origin, domain: query.domain, variant })}
+              linkNote={isComposed(variant) ? inspectorCopy.linkPlain : undefined}
+              ready={current}
+              notice={noticeOf()}
+              onCode={() => setExporting({ variant, tab: 'code' })}
+              onEdit={edit}
+              onExport={() => setExporting({ variant, tab: 'files' })}
+            />
           </StudioCanvas>
-          <Inspector
-            aria-label={layersCopy.inspector}
-            className={cn(
-              'order-2 border-t lg:order-none lg:border-t-0',
-              inspectorFooter ? 'lg:scroll-pb-42' : null,
-            )}
-          >
+          <Inspector aria-label={layersCopy.inspector} className="order-2 border-t lg:hidden">
             <InspectorSection title={inspectorCopy.look}>
               <ChoiceRow
                 aria-label={inspectorCopy.shape}
@@ -557,122 +584,45 @@ function SiteStudio({
                 />
               </Row>
               {bareShape && <InspectorHint>{inspectorCopy.themeBare}</InspectorHint>}
-              {probe.phase === 'queued' && (
-                <InspectorHint role="status">{inspectorCopy.queued}</InspectorHint>
-              )}
-              {probe.phase === 'error' && (
-                <p role="alert" className="text-xs text-danger">
-                  {inspectorCopy.failed}
-                </p>
-              )}
             </InspectorSection>
-            <IconSetSection
-              preview={preview}
-              domain={query.domain}
-              variant={variant}
-              palette={palette}
-              colors={null}
-              ready={current}
-              traced={ready?.color.meta.vector === 'traced'}
-              busy={setDownloader.busy}
-              error={setDownloader.failed ? iconSetCopy.failed : undefined}
-              initialSet={session.set}
-              onSetChange={(set) => {
-                session.set = set
-                canvas.bring(boardOf(set))
-              }}
-              initialName={session.named}
-              onNameChange={(named) => setNamed((session.named = named))}
-              onEdit={(name) => {
-                openInEditor(
-                  session,
-                  projectFromSite({ target: query.domain, variant, palette, name }),
-                )
-                onEdit()
-              }}
-              onDownload={(input) =>
-                void setDownloader.downloadZip(setRoot(input.domain, input.set), () =>
-                  buildIconSet(input, { origin, fetch, now: new Date() }),
-                )
-              }
-            />
-            <InspectorSection title={inspectorCopy.export}>
-              <ExportPanel
-                link={hostedUrl(snippetRequest)}
-                linkLabel={inspectorCopy.copyLink}
-                linkNote={
-                  isComposed(variant)
-                    ? plainTargets.has(target)
-                      ? inspectorCopy.linkPlain
-                      : inspectorCopy.linkPlainColored
-                    : undefined
-                }
-                targets={snippetTargets}
-                target={target}
-                onTargetChange={setTarget}
-                sources={snippetSources.filter(({ id }) => allowedSources.includes(id))}
-                source={snippetRequest.source}
-                onSourceChange={setSource}
-                modes={target === 'css' ? cssModes : undefined}
-                mode={cssMode}
-                onModeChange={setCssMode}
-                hint={
-                  bareShape && plateMove && hint !== 'markdownPlain'
-                    ? inspectorCopy.ownPlateHint(plateMove)
-                    : hint === 'client'
-                      ? inspectorCopy.clientHint
-                      : hint === 'mask'
-                        ? inspectorCopy.maskHint
-                        : hint === 'markdownPlain'
-                          ? inspectorCopy.markdownPlainHint
-                          : hint
-                            ? inspectorCopy.sourceHints[hint](host)
-                            : undefined
-                }
-                files={snippet.kind === 'files' ? snippet.files : null}
-                pendingLabel={inspectorCopy.embedding}
-                error={
-                  snippet.kind === 'pending' && svgTexts.failed ? inspectorCopy.failed : undefined
-                }
-                copyLabel={inspectorCopy.copy}
-                copiedLabel={inspectorCopy.copied}
-                targetLabel={inspectorCopy.target}
-                sourceLabel={inspectorCopy.source}
-                modeLabel={inspectorCopy.cssMode}
-              />
-              <Button
-                size="sm"
-                className="w-full"
-                disabled={!current}
-                onClick={() => setExporting(variant)}
-              >
-                <DownloadIcon aria-hidden="true" />
-                {inspectorCopy.exportFiles}
+            <InspectorSection data-slot="icon-set" title={iconSetCopy.title}>
+              <div className="grid grid-cols-3 gap-2 max-[22rem]:[&_svg]:hidden">
+                <SetButtons
+                  labelOf={(set) => setCopy[set].label}
+                  size="md"
+                  disabled={!current}
+                  onOpen={openSet}
+                />
+              </div>
+              <Button className="w-full" disabled={!current} onClick={edit}>
+                <PencilIcon aria-hidden="true" />
+                {iconSetCopy.edit}
               </Button>
-              {downloader.failed && !exporting && (
-                <p role="alert" className="text-2xs text-danger">
-                  {exportCopy.failed}
-                </p>
-              )}
             </InspectorSection>
             <InspectorDetails
               title={inspectorCopy.details}
               status={[shown?.status, serverTime ? `server ${serverTime}` : roundTrip]
                 .filter(Boolean)
                 .join(' · ')}
-              onShow={() => canvas.show('[data-slot="details-group"]')}
-              className={inspectorFooter ? 'border-b-0' : undefined}
             >
               <DetailsPart title={inspectorCopy.palette}>{paletteDetails}</DetailsPart>
               <DetailsPart title={inspectorCopy.response}>{responseDetails}</DetailsPart>
             </InspectorDetails>
-            {inspectorFooter}
           </Inspector>
         </div>
         {exporting && (
-          <ExportDialog
-            file={query.domain}
-            variant={exporting}
+          <SiteExport
+            origin={origin}
+            fetch={fetch}
+            domain={query.domain}
+            palette={current ? palette : null}
+            variant={exporting.variant}
+            onVariant={(tile) => setExporting({ ...exporting, variant: tile })}
+            tab={exporting.tab}
+            onTab={(tab) => setExporting({ ...exporting, tab })}
+            codeChoice={codeChoice}
+            onCodeChoice={setCodeChoice}
+            ready={current}
             tiles={exportTiles}
             labelOf={tileLabel}
             preview={preview}
@@ -697,6 +647,7 @@ function SiteStudio({
             onClose={() => setExporting(null)}
           />
         )}
+        {iconSet.dialog}
         {slide && onboarding.step !== null && (
           <WelcomeDialog
             open

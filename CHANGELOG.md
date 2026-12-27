@@ -8,11 +8,17 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ### Changed
 
-- "Website icons" and "Create icon" show the same previews on the canvas, above the icons: macOS, Windows, Linux, iPhone and Android with their dark and themed looks, and light and dark browser tabs. They are no longer in the panel; on narrow screens they are a row above the icon that scrolls sideways. On wide screens, choosing an icon set brings them back into view.
-- Files are exported from a window. "Export" next to a tile opens it with that icon picked, "Export SVG, PNG or WebP" in the panel with the selected one. On phones and touch screens an "Export" button floats at the bottom right. Take one icon or all of them, in several formats and sizes at once. One file is saved as it is, several come as a `.zip`.
+- "Website icons" has no right panel any more, so the canvas takes the whole width. A bar at the bottom belongs to the selected icon: copy the link, get the code, open it in the editor, export it. On phones it stays at the bottom of the screen, and the switches of shape, style and theme stay under the icon.
+- The code for HTML, CSS, React and the others is in the export window, on the "Code" tab, for whichever icon you pick there.
+- The icon sets for websites, phones and desktops are buttons next to the previews. Their window also tells when an icon is hard to see or was traced.
+- "Website icons" and "Create icon" show the same previews on the canvas, above the icons: macOS, Windows, Linux, iPhone and Android with their dark and themed looks, and light and dark browser tabs. On narrow screens they are a row above the icon that scrolls sideways.
+- Files are exported from a window. "Export" next to a tile opens it with that icon picked. In "Create icon" it opens from the panel, and on phones and touch screens from a button that floats at the bottom right. Take one icon or all of them, in several formats and sizes at once. One file is saved as it is, several come as a `.zip`.
 - PNG and WebP of an icon that follows the theme come as a light and a dark file. Before, you had to pick Light or Dark first.
 - The zoom buttons stop at 100%, where the previews have their real size.
-- The canvas of "Create icon" can be moved and zoomed like the one of "Website icons".
+- The canvas of "Create icon" can be moved and zoomed like the one of "Website icons". It opens with your icon in the middle and the previews above it, and "Safe zone" is on.
+- In the CSS code the picture is the last line of its rule. Embedded SVG is long, and the colour and the note about your own plate were easy to miss below it.
+- The palette and the server's answer are next to "Circle", and "No plate" is below them.
+- "More projects" on favicons.page is at the bottom of the left panel, smaller on wide screens and hidden there in low windows.
 
 ## [2.7.0] - 2026-12-27
 

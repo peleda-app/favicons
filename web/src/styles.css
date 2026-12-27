@@ -133,3 +133,12 @@
     transform: translateX(-50%);
   }
 }
+
+@media (width < 64rem) {
+  html:has([data-slot='selection-bar']) {
+    scroll-padding-bottom: 5rem;
+  }
+  html:has([data-slot='bar-notice']) {
+    scroll-padding-bottom: 8rem;
+  }
+}

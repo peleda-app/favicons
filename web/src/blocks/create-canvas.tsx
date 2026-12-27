@@ -57,7 +57,7 @@ export function CreateCanvas({
   strip,
   children,
 }: CreateCanvasProps) {
-  const [zone, setZone] = useState(false)
+  const [zone, setZone] = useState(true)
   const icon = (wanted: StudioVariant, ground: Ground, className: string) => (
     <Glyph {...preview(wanted, ground)} className={className} />
   )
@@ -81,7 +81,7 @@ export function CreateCanvas({
       ) : (
         icon(variant, scheme, 'size-full')
       )}
-      {zone && !problem && <SafeZone />}
+      {zone && !loading && !problem && <SafeZone />}
     </span>
   )
   return (
@@ -107,7 +107,7 @@ export function CreateCanvas({
         {artboard}
       </div>
       <BoardCanvas canvas={canvas}>
-        <div className="flex flex-col items-center gap-16 p-2">
+        <div className="flex flex-col items-center gap-10 p-2">
           {children}
           <div data-tile={ARTBOARD} className="flex">
             {artboard}

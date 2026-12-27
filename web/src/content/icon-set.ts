@@ -38,7 +38,7 @@ export const setCopy: Readonly<
   mobile: {
     label: 'Mobile',
     summary: 'iOS, Android',
-    hint: 'Phones cut the corners themselves, so the shape above is not used here.',
+    hint: 'Phones cut the corners themselves, so the shape you picked is not used here.',
     download: 'Download mobile icons (.zip)',
     ready: 'Your mobile icons are ready',
     setup: 'Your mobile icons',
@@ -69,6 +69,7 @@ export const setCopy: Readonly<
 export const iconSetCopy = {
   title: 'Icon set',
   edit: 'Open in editor',
+  button: (label: string) => `${label} icons`,
   websiteHint: 'Set the name and the folder, then download.',
   folderHint: 'Set the folder, then download.',
   setupHint: 'What is in the archive and where it goes.',

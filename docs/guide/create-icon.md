@@ -23,7 +23,7 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 
 Single pictures are there too, as SVG, PNG or WebP.
 
-"Safe zone" shows the circle that Android never cuts. Keep the important parts inside it.
+"Safe zone" shows the circle that Android never cuts. It is on when you open the page. Keep the important parts inside it.
 
 ## The icon of your website
 

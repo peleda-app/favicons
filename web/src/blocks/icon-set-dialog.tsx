@@ -19,6 +19,7 @@ import {
 import { Button, cn, CopyButton, Dialog, Spinner, TextField } from '../ui/kit.tsx'
 import { CodeView } from './code-view.tsx'
 import { ChoiceRow, InspectorHint } from './inspector.tsx'
+import { Views } from './views.tsx'
 
 function Step({
   number,
@@ -57,22 +58,6 @@ function Code({ file, language, code }: { file: string; language: 'html' | 'json
         <CopyButton text={code} label={`${copy.copy} ${file}`} copiedLabel={copy.copied} />
       </div>
       <CodeView code={code} language={language} label={file} className="flex-1" />
-    </div>
-  )
-}
-
-function Views({ shown, views }: { shown: string; views: Readonly<Record<string, ReactNode>> }) {
-  return (
-    <div className="grid min-w-0">
-      {Object.entries(views).map(([key, view]) => (
-        <div
-          key={key}
-          inert={key !== shown}
-          className="flex min-w-0 flex-col gap-3 [grid-area:1/1] inert:[visibility:hidden]"
-        >
-          {view}
-        </div>
-      ))}
     </div>
   )
 }
@@ -158,8 +143,13 @@ function DesktopCode() {
 const contentOf = ({ set, name, folder }: IconSetInput) =>
   set === 'website' ? `${name.trim()}\n${folderBase(folder)}` : ''
 
+export function SetWarning({ children }: { children: ReactNode }) {
+  return <p className="text-2xs leading-normal text-amber-soft-fg">{children}</p>
+}
+
 export interface IconSetDialogProps {
   input: IconSetInput
+  warnings: readonly string[]
   picture: ReactNode
   archive: string
   downloaded: IconSetInput | null
@@ -175,6 +165,7 @@ export interface IconSetDialogProps {
 
 export function IconSetDialog({
   input,
+  warnings,
   picture,
   archive,
   downloaded,
@@ -282,6 +273,10 @@ export function IconSetDialog({
               </li>
             ))}
           </ul>
+          <InspectorHint>{text.hint}</InspectorHint>
+          {warnings.map((warning) => (
+            <SetWarning key={warning}>{warning}</SetWarning>
+          ))}
         </Step>
         <Step
           number={2}

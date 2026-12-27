@@ -439,55 +439,31 @@ export function ExportPanel<T extends string, S extends string, M extends string
   )
 }
 
-const detailsRow =
-  'min-h-10 w-full cursor-pointer list-none items-center gap-2 px-3.5 text-start text-xs font-semibold text-fg outline-none select-none focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset'
-
 export function InspectorDetails({
   title,
   status,
-  onShow,
   children,
-  className,
 }: {
   title: string
   status?: string
-  onShow: () => void
   children: ReactNode
-  className?: string
 }) {
-  const row = (icon: string) => (
-    <>
-      <ChevronRightIcon
-        aria-hidden="true"
-        className={cn('size-3.5 shrink-0 text-fg-subtle', icon)}
-      />
-      <span className="flex-1">{title}</span>
-      {status && (
-        <span dir="ltr" className="truncate font-mono text-2xs font-normal text-fg-subtle">
-          {status}
-        </span>
-      )}
-    </>
-  )
   return (
-    <div
-      data-slot="inspector-details"
-      className={cn('border-b border-border last:border-b-0', className)}
-    >
-      <button
-        type="button"
-        onClick={onShow}
-        className={cn('hidden hover:bg-bg-hover lg:flex', detailsRow)}
-      >
-        {row('rotate-180')}
-      </button>
-      <details className="group lg:hidden">
-        <summary className={cn('flex [&::-webkit-details-marker]:hidden', detailsRow)}>
-          {row('group-open:rotate-90')}
-        </summary>
-        <div className="flex flex-col gap-4 px-3.5 pb-3.5">{children}</div>
-      </details>
-    </div>
+    <details data-slot="inspector-details" className="group border-b border-border last:border-b-0">
+      <summary className="flex min-h-10 w-full cursor-pointer list-none items-center gap-2 px-3.5 text-start text-xs font-semibold text-fg outline-none select-none focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-fg-subtle group-open:rotate-90"
+        />
+        <span className="flex-1">{title}</span>
+        {status && (
+          <span dir="ltr" className="truncate font-mono text-2xs font-normal text-fg-subtle">
+            {status}
+          </span>
+        )}
+      </summary>
+      <div className="flex flex-col gap-4 px-3.5 pb-3.5">{children}</div>
+    </details>
   )
 }
 

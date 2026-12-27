@@ -259,15 +259,6 @@ describe('icon set', () => {
     expect(page()).toContain('build/icons/icon.icns')
   })
 
-  test('hands the icon with its name to the editor', async () => {
-    const names: string[] = []
-    await draw()
-    expect(page()).not.toContain('Open in editor')
-    await draw({ onEdit: (name) => names.push(name) })
-    await press('Open in editor')
-    expect(names).toEqual(['Github'])
-  })
-
   test('warns when the icon is lost on its background or was traced', async () => {
     await draw({ traced: true })
     expect(page()).not.toContain('Hard to see')
@@ -276,6 +267,10 @@ describe('icon set', () => {
     expect(page()).toContain('Hard to see on a dark background')
     await press('Desktop')
     expect(page()).toContain('traced')
+    await press('Download desktop icons (.zip)')
+    const dialog = document.querySelector('dialog')?.textContent
+    expect(dialog).toContain('Hard to see on a dark background')
+    expect(dialog).toContain('traced')
   })
 
   test('waits for the icon and reports a failure', async () => {

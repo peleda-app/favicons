@@ -220,11 +220,11 @@ function iconRules(input: SnippetInput, url: string): string {
   if (!composed) return imageRule(input, url)
   const ink = inkValue(composed)
   const own = rule(selector, [
-    `--favicons-icon: ${cssUrlValue(url)};`,
     `--favicons-size: ${pixels(input.variant)}px;`,
     ink && `--favicons-ink: ${ink.value};`,
     ink?.scheme && 'color-scheme: light dark;',
     ownPlateNote(input),
+    `--favicons-icon: ${cssUrlValue(url)};`,
   ])
   if (!ink) return own
   const tinted = rule(`${selector}::after`, [
@@ -252,10 +252,10 @@ function maskRules(input: SnippetInput, url: string): string {
     scheme = true
   } else ink = light ?? dark
   return rule(`.${iconClass(input.domain)}`, [
-    `--favicons-icon: ${cssUrlValue(url)};`,
     ink && `--favicons-ink: ${ink};`,
     scheme && 'color-scheme: light dark;',
     ownPlateNote(input, 'mono'),
+    `--favicons-icon: ${cssUrlValue(url)};`,
   ])
 }
 
@@ -286,11 +286,11 @@ function imageRule(input: SnippetInput, url: string): string {
     `inline-size: ${size}px;`,
     `block-size: ${size}px;`,
     'vertical-align: middle;',
-    `background-image: ${cssUrlValue(url)};`,
     'background-position: center;',
     'background-size: contain;',
     'background-repeat: no-repeat;',
     input.variant.shape === 'none' && ownPlateNote(input),
+    `background-image: ${cssUrlValue(url)};`,
   ])
 }
 

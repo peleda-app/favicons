@@ -247,29 +247,52 @@ export function PreviewStrip(props: PreviewProps) {
   )
 }
 
-export function PreviewBoard({ stacked = false, ...props }: PreviewProps & { stacked?: boolean }) {
+export function PreviewBoard({
+  stacked = false,
+  actionsOf,
+  ...props
+}: PreviewProps & {
+  stacked?: boolean
+  actionsOf?: (sets: readonly IconSet[]) => ReactNode
+}) {
   const scenes = scenesOf(props)
+  const desktop = (
+    <VariantGroup
+      data-slot="preview-desktop"
+      title={copy.desktopBoard}
+      columns={3}
+      actions={actionsOf?.(['desktop'])}
+    >
+      {scenes.macos}
+      {scenes.windows}
+      {scenes.linux}
+    </VariantGroup>
+  )
+  const devices = (
+    <VariantGroup
+      data-slot="preview-devices"
+      title={copy.devicesBoard}
+      columns={3}
+      actions={actionsOf?.(['website', 'mobile'])}
+    >
+      <Pair>
+        {scenes.iphone}
+        {scenes.iphoneDark}
+      </Pair>
+      <Pair>
+        {scenes.android}
+        {scenes.androidThemed}
+      </Pair>
+      {scenes.tabs}
+    </VariantGroup>
+  )
   return (
     <div
       data-slot="previews"
-      className={cn('col-span-full flex justify-self-start', stacked ? 'flex-col gap-8' : 'gap-20')}
+      className={cn('col-span-full flex justify-self-start', stacked ? 'flex-col gap-6' : 'gap-20')}
     >
-      <VariantGroup data-slot="preview-desktop" title={copy.desktopBoard} columns={3}>
-        {scenes.macos}
-        {scenes.windows}
-        {scenes.linux}
-      </VariantGroup>
-      <VariantGroup data-slot="preview-devices" title={copy.devicesBoard} columns={3}>
-        <Pair>
-          {scenes.iphone}
-          {scenes.iphoneDark}
-        </Pair>
-        <Pair>
-          {scenes.android}
-          {scenes.androidThemed}
-        </Pair>
-        {scenes.tabs}
-      </VariantGroup>
+      {stacked ? desktop : devices}
+      {stacked ? devices : desktop}
     </div>
   )
 }

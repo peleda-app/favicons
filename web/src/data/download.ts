@@ -324,6 +324,7 @@ export async function buildBundle(
 export interface UseDownload {
   readonly busy: boolean
   readonly failed: boolean
+  readonly dismiss: () => void
   readonly download: (
     source: VariantSource,
     formats: readonly DownloadFormat[],
@@ -384,5 +385,6 @@ export function useDownload({
       ),
     [origin, fetch, downloadZip],
   )
-  return { busy, failed, download, downloadAll, downloadZip }
+  const dismiss = useCallback(() => setFailed(false), [])
+  return { busy, failed, dismiss, download, downloadAll, downloadZip }
 }

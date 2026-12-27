@@ -184,7 +184,7 @@ function Editor({
   const { icon, upload } = project
   const icons = useIconSource(project, { origin, fetch })
   const site = isSiteIcon(icon)
-  const canvas = useCanvasView({ selected: ARTBOARD })
+  const canvas = useCanvasView({ selected: ARTBOARD, centered: true })
   const [section, setSection] = useState<Section>(site ? 'edit' : 'source')
   const [pickedTab, setTab] = useState<'sets' | 'upload' | null>(null)
   const [scheme, setScheme] = useState<Scheme>('light')

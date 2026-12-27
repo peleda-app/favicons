@@ -125,6 +125,31 @@ export function fitView(content: Size, viewport: Size, padding: number | Padding
   }
 }
 
+export function centerView(
+  content: Size,
+  rect: Rect,
+  viewport: Size,
+  padding: Padding,
+): CanvasView {
+  if (content.width <= 0 || content.height <= 0) return identityView
+  const middle = { x: viewport.width / 2, y: viewport.height / 2 }
+  const at = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  const scale = clampScale(
+    Math.min(
+      1,
+      (middle.x - padding.left) / at.x,
+      (middle.x - padding.right) / (content.width - at.x),
+      (middle.y - padding.top) / at.y,
+      (middle.y - padding.bottom) / (content.height - at.y),
+    ),
+  )
+  return {
+    x: middle.x - at.x * scale,
+    y: Math.max(padding.top, middle.y - at.y * scale),
+    scale,
+  }
+}
+
 function axisInto(pos: number, size: number, limit: number, start: number, end: number): number {
   if (size > limit) return start - pos
   if (size > limit - start - end) {

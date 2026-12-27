@@ -255,6 +255,9 @@ describe('Studio', () => {
       all<HTMLButtonElement>(`[data-slot="${slot}"] [data-set]`).map((b) => b.textContent)
     expect(sets('preview-desktop')).toEqual(['Desktop icons'])
     expect(sets('preview-devices')).toEqual(['Website icons', 'Mobile icons'])
+    const shown = document.querySelector('[data-slot="preview-devices"] [data-set]')!
+    expect(shown.className).toContain('bg-transparent')
+    expect(shown.parentElement!.className).toContain('ms-auto')
     expect(sets('icon-set')).toEqual(['Website', 'Mobile', 'Desktop'])
     await click(document.querySelector<HTMLElement>('[data-slot="previews"] [data-set="mobile"]')!)
     expect(document.querySelector('dialog')?.textContent).toContain('Your mobile icons')

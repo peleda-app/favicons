@@ -130,12 +130,14 @@ export function SetButtons({
   sets = iconSets,
   labelOf,
   size,
+  variant,
   disabled,
   onOpen,
 }: {
   sets?: readonly IconSet[]
   labelOf: (set: IconSet) => string
-  size: 'sm' | 'md'
+  size: 'xs' | 'md'
+  variant?: 'ghost'
   disabled: boolean
   onOpen: (set: IconSet) => void
 }) {
@@ -144,6 +146,7 @@ export function SetButtons({
       key={set}
       data-set={set}
       size={size}
+      variant={variant}
       aria-label={setCopy[set].download}
       disabled={disabled}
       onClick={() => onOpen(set)}

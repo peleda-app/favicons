@@ -35,8 +35,8 @@ export function VariantGroup({
   return (
     <section data-slot="variant-group" className={cn('flex flex-col gap-4', className)} {...props}>
       <div className="flex items-center gap-2">
-        <h2 className="me-1 min-w-0 truncate text-sm font-medium text-fg">{title}</h2>
-        {actions}
+        <h2 className="min-w-0 truncate text-sm font-medium text-fg">{title}</h2>
+        {actions && <span className="ms-auto flex shrink-0 gap-1">{actions}</span>}
       </div>
       <div
         className="grid items-start gap-x-10 gap-y-12"

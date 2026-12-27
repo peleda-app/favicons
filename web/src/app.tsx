@@ -524,7 +524,8 @@ function SiteStudio({
                     <SetButtons
                       sets={sets}
                       labelOf={(set) => iconSetCopy.button(setCopy[set].label)}
-                      size="sm"
+                      size="xs"
+                      variant="ghost"
                       disabled={!current}
                       onOpen={openSet}
                     />

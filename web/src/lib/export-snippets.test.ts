@@ -433,3 +433,15 @@ describe('hints', () => {
     expect(snippetHint('markdown', 'hosted', 'icon', base.variant)).toBe('hosted')
   })
 })
+
+test.each([
+  'web/src/lib/export-snippets.ts',
+  'clients/js/README.md',
+  'docs/clients/web-component.md',
+])('%s loads the current major version of the client from the CDN', async (file) => {
+  const root = new URL('../../../', import.meta.url)
+  const { version } = await Bun.file(new URL('clients/js/package.json', root)).json()
+  const text = await Bun.file(new URL(file, root)).text()
+  const used = [...text.matchAll(/npm\/favicons\.page@(\d+)/g)].map(([, major]) => major)
+  expect(used).toEqual([version.split('.')[0]])
+})

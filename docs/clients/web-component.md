@@ -20,7 +20,7 @@ Without a bundler, load it from a CDN as an ES module:
 
 ```html
 <script type="module">
-  import { defineFaviconElement } from 'https://cdn.jsdelivr.net/npm/favicons.page@0/element.js'
+  import { defineFaviconElement } from 'https://cdn.jsdelivr.net/npm/favicons.page@1/element.js'
   defineFaviconElement()
 </script>
 ```

@@ -498,7 +498,7 @@ function elementFiles(request: SnippetRequest): SnippetFile[] {
     ? `defineFaviconElement("favicon-icon", { baseUrl: ${js(origin)} });`
     : 'defineFaviconElement();'
   const tag = `<favicon-icon ${componentProps(request, `size="${shape.size}"`)}></favicon-icon>`
-  const code = `<script type="module">\n  import { defineFaviconElement } from "https://cdn.jsdelivr.net/npm/favicons.page@0/element.js";\n  ${define}\n</script>\n\n${wrap(request, tag, 'class')}`
+  const code = `<script type="module">\n  import { defineFaviconElement } from "https://cdn.jsdelivr.net/npm/favicons.page@1/element.js";\n  ${define}\n</script>\n\n${wrap(request, tag, 'class')}`
   return withTint(request, { name: 'index.html', language: 'html', code })
 }
 

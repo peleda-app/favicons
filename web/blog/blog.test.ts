@@ -106,6 +106,18 @@ describe('the built blog', () => {
       expect((await read(name)).match(/<a data-slot="studio-return" href="\/"/g)).toHaveLength(1)
   })
 
+  test('only an article ends with the note about support', async () => {
+    const html = await read('sizes.html')
+    const note = /<aside data-slot="support-note".*?<\/aside>/s.exec(html)![0]
+    expect(note).toContain(
+      'href="https://stats.favicons.page/favicons/go/sponsor?utm_source=favicons-docs&amp;',
+    )
+    expect(html.indexOf(note)).toBeGreaterThan(html.indexOf('</article>'))
+    expect(html.indexOf(note)).toBeLessThan(html.indexOf('id="related"'))
+    for (const name of ['index.html', '404.html'])
+      expect(await read(name)).not.toContain('support-note')
+  })
+
   test('pictures keep their place while they load', async () => {
     const html = await read('sizes.html')
     expect(html).toMatch(

@@ -7,9 +7,9 @@ export type SponsorLinkProps = Omit<ComponentProps<'a'>, 'children'> & {
   action: ReactNode
 }
 
-function EnergyCan() {
+export function EnergyCan({ className }: { className: string }) {
   return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="-ms-0.5 size-6.5 shrink-0">
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={className}>
       <path
         d="M7 2.5h6l1.5 2.5v10.5L13 17.5H7l-1.5-2V5z"
         stroke="currentColor"
@@ -37,7 +37,7 @@ export function SponsorLink({ fact, action, className, ...props }: SponsorLinkPr
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-1 bg-[linear-gradient(100deg,#ffffff59,#ffffff14)] opacity-0 transition-opacity duration-moderate-01 ease-productive group-hover/sponsor:opacity-100 group-focus-visible/sponsor:opacity-100"
       />
-      <EnergyCan />
+      <EnergyCan className="-ms-0.5 size-6.5 shrink-0" />
       <span className="flex min-w-0 flex-col">
         <span className="text-2xs text-balance text-[#4a2400]">{fact}</span>
         <span className="font-semibold">{action}</span>

@@ -4,6 +4,17 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-27
+
+### Added
+
+- `favicons_sites_retries_total` counts how many background fetches of [listed sites](docs/self-hosting/sites.md) were for sites without a usable answer the last time.
+
+### Fixed
+
+- After a restart, sites of `sites.lists` that had failed before no longer hold up the ones that were never fetched. The server reads the dates of all listed sites from the cache first, so `favicons_sites` is right again within minutes, and gives failed sites at most one worker and one fetch in eight while others wait.
+- Icons of listed sites are refreshed during the first pass too, not only after it.
+
 ## [2.5.0] - 2026-12-27
 
 ### Added

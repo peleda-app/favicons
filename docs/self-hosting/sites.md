@@ -96,8 +96,9 @@ Traffic and disk grow with the list: a million sites are about 80 GB for each pa
 
 Visitors go first: while one waits in the queue for a free worker, no site from the list is started. The list also never takes more than one place in the render sandbox. To finish the first pass sooner, raise both numbers: `workers = 8` and `per_minute = 240` need about 8 hours. More than 16 workers are not allowed, because only one site is rendered at a time.
 
-- **After a restart** the server continues where it stopped. The date of every icon is in the cache.
-- **A site that fails** is tried again after an hour, then 6 hours, then a day and a half, then once a week. A site without an icon starts at one day. An icon that is already there stays.
+- **After a restart** the server continues where it stopped. The date of every icon is in the cache. It reads them all without fetching anything again, which takes a few minutes for 100,000 sites on a local disk, and starts with new sites as soon as it finds them.
+- **New sites and refreshes** take turns when both are due.
+- **A site that fails** is tried again after an hour, then 6 hours, then a day and a half, then once a week. A site without an icon starts at one day. An icon that is already there stays. While other sites wait, such repeats get at most one worker and one fetch in eight, because they often run into the timeout.
 - **With a [disk cap](./storage.md)** other sites are deleted first. When the list alone fills the disk, the server stops adding sites from it and writes a warning.
 
 ## What is different for listed sites

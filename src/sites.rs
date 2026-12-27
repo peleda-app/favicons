@@ -22,6 +22,7 @@ const TAKEN: u64 = 60;
 const NOT_STORED: u64 = 3_600;
 const NO_ROOM: u64 = 6 * 3_600;
 const REFUSED: u64 = 86_400;
+const BETWEEN_RETRIES: u32 = 7;
 const DISK_PER_SITE: u64 = 19_000;
 
 tokio::task_local! {
@@ -63,6 +64,7 @@ impl State {
 pub struct Sites {
     names: RwLock<Arc<HashSet<Arc<str>>>>,
     states: [AtomicU64; State::ALL.len()],
+    retries: AtomicU64,
     loaded: watch::Sender<bool>,
 }
 
@@ -73,6 +75,10 @@ impl Sites {
 
     pub fn count(&self, state: State) -> u64 {
         self.states[state as usize].load(Ordering::Relaxed)
+    }
+
+    pub fn retries(&self) -> u64 {
+        self.retries.load(Ordering::Relaxed)
     }
 
     pub fn names(&self) -> Arc<HashSet<Arc<str>>> {
@@ -99,63 +105,168 @@ impl Sites {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lane {
+    Unread,
+    New,
+    Refresh,
+    Retry,
+}
+
+impl Lane {
+    const COUNT: usize = 4;
+
+    fn of(meta: &Meta) -> Self {
+        if meta.status == Status::Ok && meta.failures == 0 {
+            Self::Refresh
+        } else {
+            Self::Retry
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Next {
+    due: u64,
+    lane: Lane,
+    state: Option<State>,
+}
+
+impl Next {
+    fn unread(due: u64) -> Self {
+        Self {
+            due,
+            lane: Lane::Unread,
+            state: None,
+        }
+    }
+
+    fn new_site(due: u64) -> Self {
+        Self {
+            due,
+            lane: Lane::New,
+            state: Some(State::Waiting),
+        }
+    }
+}
+
+type Due = BinaryHeap<Reverse<(u64, u32, Arc<str>)>>;
+
 #[derive(Default)]
 struct Plan {
-    due: BinaryHeap<Reverse<(u64, u32, Arc<str>)>>,
+    lanes: [Due; Lane::COUNT],
     sites: HashMap<Arc<str>, (u32, State)>,
     order: Vec<Arc<str>>,
-    running: HashMap<Id, Arc<str>>,
+    running: HashMap<Id, (Arc<str>, Lane)>,
+    since_retry: u32,
+    refreshed_last: bool,
     counts: [u64; State::ALL.len()],
 }
 
 impl Plan {
     fn replace(&mut self, names: Vec<Arc<str>>) {
-        let known: HashMap<Arc<str>, u64> = self
-            .due
-            .drain()
-            .map(|Reverse((due, _, name))| (name, due))
-            .collect();
+        let mut known = HashMap::new();
+        for (lane, sites) in self.lanes.iter_mut().enumerate() {
+            known.extend(sites.drain().map(|Reverse((due, _, n))| (n, (due, lane))));
+        }
         let old = std::mem::take(&mut self.sites);
-        let running: HashSet<&Arc<str>> = self.running.values().collect();
+        let running: HashSet<&Arc<str>> = self.running.values().map(|(name, _)| name).collect();
         self.counts = Default::default();
         self.sites.reserve(names.len());
         for (rank, name) in (0u32..).zip(names.iter().cloned()) {
             let state = old.get(&name).map_or(State::Waiting, |(_, state)| *state);
             self.counts[state as usize] += 1;
             if !running.contains(&name) {
-                let due = known.get(&name).copied().unwrap_or(0);
-                self.due.push(Reverse((due, rank, name.clone())));
+                let (due, lane) = known
+                    .get(&name)
+                    .copied()
+                    .unwrap_or((0, Lane::Unread as usize));
+                self.lanes[lane].push(Reverse((due, rank, name.clone())));
             }
             self.sites.insert(name, (rank, state));
         }
         self.order = names;
     }
 
-    fn wait(&self, now: u64) -> Option<Duration> {
-        let Reverse((due, ..)) = self.due.peek()?;
-        Some(Duration::from_secs(due.saturating_sub(now)))
+    fn due(&self, lane: Lane) -> Option<u64> {
+        self.lanes[lane as usize]
+            .peek()
+            .map(|Reverse((due, ..))| *due)
     }
 
-    fn next(&mut self, now: u64) -> Option<Arc<str>> {
-        if self.due.peek()?.0.0 > now {
+    fn is_due(&self, lane: Lane, now: u64) -> bool {
+        self.due(lane).is_some_and(|due| due <= now)
+    }
+
+    fn running(&self, which: impl Fn(Lane) -> bool) -> usize {
+        self.running.values().filter(|(_, l)| which(*l)).count()
+    }
+
+    fn is_open(&self, lane: Lane, workers: usize) -> bool {
+        let reads = lane == Lane::Unread;
+        self.running(|l| (l == Lane::Unread) == reads) < workers
+    }
+
+    fn wait(&self, now: u64, workers: usize) -> Option<Duration> {
+        [Lane::Unread, Lane::New, Lane::Refresh, Lane::Retry]
+            .into_iter()
+            .filter(|lane| self.is_open(*lane, workers))
+            .filter_map(|lane| self.due(lane))
+            .filter(|due| *due > now)
+            .min()
+            .map(|due| Duration::from_secs(due - now))
+    }
+
+    fn pick(&self, now: u64, workers: usize) -> Option<Lane> {
+        let is_due = |lane: &Lane| self.is_due(*lane, now);
+        if is_due(&Lane::Unread) && self.is_open(Lane::Unread, workers) {
+            return Some(Lane::Unread);
+        }
+        if !self.is_open(Lane::New, workers) {
             return None;
         }
-        self.due.pop().map(|Reverse((_, _, name))| name)
+        let first = if self.refreshed_last {
+            [Lane::New, Lane::Refresh]
+        } else {
+            [Lane::Refresh, Lane::New]
+        };
+        let first = first.into_iter().find(is_due);
+        let nothing_else = first.is_none() && !is_due(&Lane::Unread);
+        let alone = self.running(|l| l == Lane::Retry) == 0;
+        let its_turn = first.is_none() || self.since_retry >= BETWEEN_RETRIES;
+        if is_due(&Lane::Retry) && (nothing_else || (alone && its_turn)) {
+            return Some(Lane::Retry);
+        }
+        first
     }
 
-    fn done(&mut self, job: Id, due: u64, state: Option<State>) {
-        let Some(name) = self.running.remove(&job) else {
+    fn next(&mut self, now: u64, workers: usize) -> Option<(Arc<str>, Lane)> {
+        let lane = self.pick(now, workers)?;
+        let Reverse((_, _, name)) = self.lanes[lane as usize].pop()?;
+        match lane {
+            Lane::Unread => {}
+            Lane::Retry => self.since_retry = 0,
+            Lane::New | Lane::Refresh => {
+                self.since_retry = self.since_retry.saturating_add(1);
+                self.refreshed_last = lane == Lane::Refresh;
+            }
+        }
+        Some((name, lane))
+    }
+
+    fn done(&mut self, job: Id, next: Next) {
+        let Some((name, _)) = self.running.remove(&job) else {
             return;
         };
         let Some((rank, current)) = self.sites.get_mut(&name) else {
             return;
         };
-        if let Some(state) = state {
+        if let Some(state) = next.state {
             self.counts[*current as usize] -= 1;
             self.counts[state as usize] += 1;
             *current = state;
         }
-        self.due.push(Reverse((due, *rank, name)));
+        self.lanes[next.lane as usize].push(Reverse((next.due, *rank, name)));
     }
 }
 
@@ -196,22 +307,25 @@ async fn run(app: Arc<App>) {
                 tokio::time::sleep(BLOCKLISTS_FIRST).await;
             }
         }
+        let at = now();
+        while let Some((site, lane)) = plan.next(at, cfg.workers) {
+            let (app, pace, name) = (app.clone(), pace.clone(), site.clone());
+            let job = jobs.spawn(async move {
+                match lane {
+                    Lane::Unread => look(&app, &name).await,
+                    _ => maintain(&app, &pace, &name).await,
+                }
+            });
+            plan.running.insert(job.id(), (site, lane));
+        }
         app.sites.publish(plan.counts);
-        let wait = plan.wait(now());
+        let wait = plan.wait(at, cfg.workers);
         tokio::select! {
             Some(done) = jobs.join_next_with_id(), if !jobs.is_empty() => match done {
-                Ok((id, (due, state))) => plan.done(id, due, state),
-                Err(e) => plan.done(e.id(), now() + REFUSED, None),
+                Ok((id, next)) => plan.done(id, next),
+                Err(e) => plan.done(e.id(), Next::unread(now() + REFUSED)),
             },
-            () = tokio::time::sleep(wait.unwrap_or_default()),
-                if wait.is_some() && jobs.len() < cfg.workers =>
-            {
-                if let Some(name) = plan.next(now()) {
-                    let (app, pace, site) = (app.clone(), pace.clone(), name.clone());
-                    let job = jobs.spawn(async move { maintain(&app, &pace, &site).await });
-                    plan.running.insert(job.id(), name);
-                }
-            }
+            () = tokio::time::sleep(wait.unwrap_or_default()), if wait.is_some() => {}
             () = tokio::time::sleep_until(reload_at) => {}
         }
     }
@@ -343,36 +457,60 @@ fn warn_about_limits(app: &App, sites: u64) {
     }
 }
 
-async fn maintain(app: &App, pace: &Pace, site: &str) -> (u64, Option<State>) {
+async fn look(app: &App, site: &str) -> Next {
     tokio::time::sleep(BETWEEN_CHECKS).await;
     if app.refuses(site) {
-        return (now() + REFUSED, Some(State::Missing));
+        return Next {
+            due: now() + REFUSED,
+            lane: Lane::Unread,
+            state: Some(State::Missing),
+        };
     }
     let Ok(known) = app.store.try_meta(site).await else {
-        return (now() + NOT_STORED, None);
+        return Next::unread(now() + NOT_STORED);
     };
-    if let Some(meta) = &known {
-        let due = next_check(app, site, meta);
-        if due > now() && !App::needs_refresh(meta) {
-            return (due, Some(State::of(Some(meta))));
-        }
-    } else if app.store.disk.as_ref().is_some_and(|d| d.is_crowded()) {
-        return (now() + NO_ROOM, Some(State::Waiting));
+    let Some(meta) = known else {
+        let crowded = app.store.disk.as_ref().is_some_and(|d| d.is_crowded());
+        return Next::new_site(if crowded { now() + NO_ROOM } else { 0 });
+    };
+    let due = next_check(app, site, &meta);
+    let at = now();
+    let recolour = due > at && App::needs_refresh(&meta);
+    Next {
+        due: if recolour { at } else { due },
+        lane: if recolour { Lane::New } else { Lane::of(&meta) },
+        state: Some(State::of(Some(&meta))),
+    }
+}
+
+async fn maintain(app: &App, pace: &Pace, site: &str) -> Next {
+    let before = look(app, site).await;
+    if before.due > now() {
+        return before;
     }
     pace.turn().await;
     while app.queue.len() > 0 {
         tokio::time::sleep(VISITORS_FIRST).await;
     }
     let Some(_claim) = app.queue.claim(site) else {
-        return (now() + TAKEN, None);
+        return Next::unread(now() + TAKEN);
     };
+    if before.lane == Lane::Retry {
+        app.sites.retries.fetch_add(1, Ordering::Relaxed);
+    }
     background(app.keep_fresh(site)).await;
     let Ok(known) = app.store.try_meta(site).await else {
-        return (now() + NOT_STORED, None);
+        return Next::unread(now() + NOT_STORED);
     };
-    let due = known.as_ref().map_or(0, |m| next_check(app, site, m));
-    let due = if due > now() { due } else { now() + NOT_STORED };
-    (due, Some(State::of(known.as_ref())))
+    let Some(meta) = known else {
+        return Next::new_site(now() + NOT_STORED);
+    };
+    let due = next_check(app, site, &meta);
+    Next {
+        due: if due > now() { due } else { now() + NOT_STORED },
+        lane: Lane::of(&meta),
+        state: Some(State::of(Some(&meta))),
+    }
 }
 
 pub fn next_check(app: &App, site: &str, meta: &Meta) -> u64 {
@@ -479,15 +617,87 @@ mod tests {
         app.store.put(meta, images).await;
     }
 
+    fn planned(lanes: &[(Lane, u64, &str)]) -> Plan {
+        let mut plan = Plan::default();
+        plan.replace(lanes.iter().map(|(.., site)| name(site)).collect());
+        plan.lanes = Default::default();
+        for (rank, (lane, due, site)) in (0..).zip(lanes) {
+            plan.lanes[*lane as usize].push(Reverse((*due, rank, name(site))));
+        }
+        plan
+    }
+
     #[test]
-    fn new_sites_go_first_in_the_order_of_the_list() {
+    fn sites_are_read_in_the_order_of_the_list() {
         let mut plan = Plan::default();
         plan.replace(vec![name("b"), name("a"), name("c")]);
-        assert_eq!(plan.next(5).as_deref(), Some("b"));
-        assert_eq!(plan.next(5).as_deref(), Some("a"));
-        assert_eq!(plan.wait(5), Some(Duration::ZERO));
-        assert_eq!(plan.next(5).as_deref(), Some("c"));
-        assert!(plan.next(5).is_none() && plan.wait(5).is_none());
+        for site in ["b", "a", "c"] {
+            assert_eq!(plan.next(5, 1), Some((name(site), Lane::Unread)));
+        }
+        assert!(plan.next(5, 1).is_none() && plan.wait(5, 1).is_none());
+    }
+
+    #[test]
+    fn new_sites_and_refreshes_take_turns_and_retries_get_every_eighth() {
+        let mut sites = Vec::new();
+        for (lane, n) in [(Lane::Retry, 10), (Lane::Refresh, 10), (Lane::New, 60)] {
+            sites.extend((0..n).map(|i| (lane, 1, format!("{lane:?}{i}"))));
+        }
+        let sites: Vec<_> = sites.iter().map(|(l, d, s)| (*l, *d, s.as_str())).collect();
+        let mut plan = planned(&sites);
+        let order: Vec<_> = std::iter::from_fn(|| plan.next(5, 1)).collect();
+        assert_eq!(order.len(), 80);
+        let count = |range: std::ops::Range<usize>, lane| {
+            order[range].iter().filter(|(_, l)| *l == lane).count()
+        };
+        assert_eq!(count(0..16, Lane::Retry), 2);
+        assert_eq!(count(0..16, Lane::Refresh), 7);
+        assert_eq!(count(0..16, Lane::New), 7);
+        assert_eq!(count(24..72, Lane::Retry), 6);
+        assert_eq!(order[7], (name("Retry0"), Lane::Retry));
+    }
+
+    #[tokio::test]
+    async fn retries_never_take_a_second_worker_while_others_wait() {
+        let mut jobs = JoinSet::new();
+        let mut start = |plan: &mut Plan, now| {
+            let (site, lane) = plan.next(now, 2)?;
+            let id = jobs.spawn(async {}).id();
+            plan.running.insert(id, (site, lane));
+            Some((id, lane))
+        };
+        let mut plan = planned(&[
+            (Lane::Retry, 1, "a"),
+            (Lane::Retry, 1, "b"),
+            (Lane::Retry, 1, "c"),
+            (Lane::Unread, 9, "d"),
+        ]);
+        plan.lanes[Lane::Unread as usize] = [Reverse((1, 3, name("d")))].into();
+        let (reading, lane) = start(&mut plan, 5).unwrap();
+        assert_eq!(lane, Lane::Unread);
+        plan.done(reading, Next::new_site(0));
+        plan.since_retry = BETWEEN_RETRIES;
+        assert_eq!(start(&mut plan, 5).unwrap().1, Lane::Retry);
+        let (new, lane) = start(&mut plan, 5).unwrap();
+        assert_eq!(lane, Lane::New);
+        assert!(start(&mut plan, 5).is_none() && plan.wait(5, 2).is_none());
+        plan.done(new, Next::new_site(20));
+        assert_eq!(start(&mut plan, 5).unwrap().1, Lane::Retry);
+        assert!(start(&mut plan, 5).is_none());
+        jobs.join_all().await;
+    }
+
+    #[test]
+    fn the_next_wake_up_is_the_earliest_site_that_can_start() {
+        let plan = planned(&[
+            (Lane::Retry, 30, "a"),
+            (Lane::Refresh, 20, "b"),
+            (Lane::New, 40, "c"),
+            (Lane::Unread, 50, "d"),
+        ]);
+        assert_eq!(plan.wait(5, 1), Some(Duration::from_secs(15)));
+        assert!(plan.pick(19, 1).is_none());
+        assert_eq!(plan.pick(20, 1), Some(Lane::Refresh));
     }
 
     #[tokio::test]
@@ -497,21 +707,29 @@ mod tests {
         plan.replace(vec![name("a"), name("b"), name("c"), name("d")]);
         let mut ids = Vec::new();
         for _ in 0..4 {
-            let site = plan.next(1).unwrap();
+            let site = plan.next(1, 4).unwrap();
             let id = jobs.spawn(async {}).id();
             plan.running.insert(id, site);
             ids.push(id);
         }
-        plan.done(ids[0], 100, Some(State::Ready));
-        plan.done(ids[1], 50, Some(State::Missing));
+        let next = |due, lane, state| Next { due, lane, state };
+        plan.done(ids[0], next(100, Lane::Refresh, Some(State::Ready)));
+        plan.done(ids[1], next(50, Lane::Retry, Some(State::Missing)));
         assert_eq!(plan.counts, [2, 1, 1]);
         plan.replace(vec![name("new"), name("a"), name("c")]);
         assert_eq!(plan.counts, [2, 1, 0]);
-        plan.done(ids[2], 70, None);
-        plan.done(ids[3], 60, Some(State::Ready));
+        plan.done(ids[2], Next::unread(70));
+        plan.done(ids[3], next(60, Lane::Refresh, Some(State::Ready)));
         assert_eq!(plan.counts, [2, 1, 0]);
-        let order: Vec<_> = std::iter::from_fn(|| plan.next(1_000)).collect();
-        assert_eq!(order, [name("new"), name("c"), name("a")]);
+        let order: Vec<_> = std::iter::from_fn(|| plan.next(1_000, 1)).collect();
+        assert_eq!(
+            order,
+            [
+                (name("new"), Lane::Unread),
+                (name("c"), Lane::Unread),
+                (name("a"), Lane::Refresh)
+            ]
+        );
         jobs.join_all().await;
     }
 
@@ -605,6 +823,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn after_a_restart_new_sites_do_not_wait_for_the_failed_ones() {
+        let dir = tmp();
+        let mut cfg = config(&dir);
+        let list = |kind: &str, n: usize| -> Vec<String> {
+            (0..n).map(|i| format!("{kind}{i}.example.com")).collect()
+        };
+        let (failed, fresh, expired, new) = (
+            list("failed", 60),
+            list("fresh", 5),
+            list("expired", 3),
+            list("new", 10),
+        );
+        cfg.sites.domains = [&failed[..], &fresh, &expired, &new].concat();
+        cfg.sites.per_minute = 6_000;
+        let app = App::with_studio(cfg, None).unwrap();
+        let parent = Meta::new("example.com", Status::NotFound);
+        app.store.put(parent, vec![]).await;
+        for site in &failed {
+            let mut meta = Meta::new(site, Status::FetchFailed);
+            meta.failures = 1;
+            meta.failed_at = Some(now() - 7_200);
+            app.store.put(meta, vec![]).await;
+        }
+        for site in &fresh {
+            put(&app, site, |_| {}).await;
+        }
+        for site in &expired {
+            put(&app, site, |m| m.fetched_at = 0).await;
+        }
+        spawn(&app);
+        let failures = async |sites: &[String], at_least: u32| {
+            let mut n = 0;
+            for site in sites {
+                let meta = app.store.peek_meta(site).await;
+                n += usize::from(meta.is_some_and(|m| m.failures >= at_least));
+            }
+            n
+        };
+        let limit = Duration::from_secs(60);
+        let first_pass = async {
+            while failures(&new, 1).await < new.len() || failures(&expired, 1).await < expired.len()
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(limit, first_pass).await.unwrap();
+        let retried = failures(&failed, 2).await;
+        assert!(retried < 30, "{retried} retries before the new sites");
+        assert_eq!(failures(&fresh, 1).await, 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn a_failed_refresh_keeps_the_icon_and_counts_the_failures() {
         let dir = tmp();
         let app = App::with_studio(config(&dir), None).unwrap();
@@ -617,14 +888,33 @@ mod tests {
                 m.failed_at = Some(0);
             })
             .await;
-            let (due, state) = maintain(&app, &pace, "example.com").await;
+            let Next { due, state, .. } = maintain(&app, &pace, "example.com").await;
             assert_eq!(state, Some(State::Ready));
             let meta = app.store.peek_meta("example.com").await.unwrap();
             assert_eq!(meta.failures, failures);
+            assert_eq!(app.sites.retries(), u64::from(failures - 1));
             assert!(meta.color.is_some());
             assert!(due > now() + 3_000);
         }
         assert_eq!(fetched(&app), 2.0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_icon_of_older_code_is_redrawn_without_counting_as_a_retry() {
+        let dir = tmp();
+        let app = App::with_studio(config(&dir), None).unwrap();
+        put(&app, "example.com", |m| {
+            m.failures = 1;
+            m.failed_at = Some(now());
+            m.palette_rev = 0;
+        })
+        .await;
+        let next = look(&app, "example.com").await;
+        assert!(next.due > 0 && next.due <= now() && next.lane == Lane::New);
+        let next = maintain(&app, &Pace::new(60_000), "example.com").await;
+        assert!(next.due > now() && next.lane == Lane::Retry);
+        assert_eq!((fetched(&app), app.sites.retries()), (0.0, 0));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -644,7 +934,7 @@ mod tests {
         drop(waiting);
         app.queue.pop().await;
         let _claim = app.queue.claim("example.com").unwrap();
-        let (due, state) = maintain(&app, &pace, "example.com").await;
+        let Next { due, state, .. } = maintain(&app, &pace, "example.com").await;
         assert!(state.is_none() && due <= now() + TAKEN);
         assert_eq!(fetched(&app), 0.0);
         std::fs::remove_dir_all(dir).unwrap();
@@ -683,7 +973,7 @@ mod tests {
         cfg.policy.blocklists = vec![list.display().to_string()];
         let app = App::with_studio(cfg, None).unwrap();
         app.policy.reload(&app.list_client_ref()).await;
-        let (due, state) = maintain(&app, &Pace::new(60_000), "example.com").await;
+        let Next { due, state, .. } = maintain(&app, &Pace::new(60_000), "example.com").await;
         assert!(due > now() && state == Some(State::Missing));
         assert_eq!(fetched(&app), 0.0);
         std::fs::remove_dir_all(dir).unwrap();
@@ -695,7 +985,7 @@ mod tests {
         let mut cfg = config(&dir);
         cfg.cache.storage = "none".into();
         let app = App::with_studio(cfg, None).unwrap();
-        let (due, state) = maintain(&app, &Pace::new(60_000), "example.com").await;
+        let Next { due, state, .. } = maintain(&app, &Pace::new(60_000), "example.com").await;
         assert!(due >= now() + NOT_STORED - 5);
         assert_eq!(state, Some(State::Waiting));
         std::fs::remove_dir_all(dir).unwrap();
@@ -750,7 +1040,7 @@ mod tests {
         };
         mode(0o000);
         if std::fs::read(&meta).is_err() {
-            let (due, state) = maintain(&app, &Pace::new(60_000), "example.com").await;
+            let Next { due, state, .. } = maintain(&app, &Pace::new(60_000), "example.com").await;
             assert!(due > now() && state.is_none());
             assert_eq!(fetched(&app), 0.0);
         }

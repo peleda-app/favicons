@@ -110,7 +110,7 @@ Every server comes with a page for people. It does two things.
 Every shape and theme side by side, a link, the code or a ready icon set to take away, and an editor to change it.
 Open [discord.com in the Studio](https://favicons.page/#/color/discord.com/superellipse), or put in another site:
 
-![The Studio with the icon of discord.com on every plate, in colour and mono, its palette and the example sites](docs/brand/studio.png)
+![The Studio with the icon of discord.com on every plate, in colour and mono, its icon set and the example sites](docs/brand/studio.png)
 
 ### Create icons for your own sites and apps
 

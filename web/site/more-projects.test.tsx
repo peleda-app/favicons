@@ -107,6 +107,13 @@ describe('cards', () => {
     ])
   })
 
+  test('hidden text of a card stays inside the track and does not widen the panel', async () => {
+    await draw(three)
+    const texts = [...track().querySelectorAll('.sr-only')]
+    expect(texts.length).toBeGreaterThan(0)
+    for (const text of texts) expect(track().contains(text.closest('.relative'))).toBe(true)
+  })
+
   test('one card needs no buttons and does not move', async () => {
     await draw([project('a')])
     await pass(ROTATE_MS * 3)

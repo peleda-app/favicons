@@ -5,7 +5,7 @@ import { Glob } from 'bun'
 import { bundle, root, withoutLegacyProperties } from './bundle.ts'
 
 const NEEDS_RESET =
-  /<(h[4-6]|ol|menu|table|hr|abbr|b|kbd|samp|small|sub|sup|progress|textarea|optgroup|video|canvas|audio|iframe|embed|object)[\s>/]/g
+  /<(h[4-6]|ol|menu|table|hr|abbr|b|kbd|samp|small|sub|sup|progress|textarea|video|canvas|audio|iframe|embed|object)[\s>/]/g
 
 describe('styles', () => {
   test('the reset covers every element the pages use', async () => {

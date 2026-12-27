@@ -12,7 +12,8 @@ import {
   popularSlugs,
 } from '../lib/catalog-filter.ts'
 import { librarySets, setOf, type UploadedIcon } from '../lib/create.ts'
-import { iconUrl } from '../lib/icon-url.ts'
+import { toUnicode } from '../lib/domain.ts'
+import { iconUrl, listPlate, targetOf } from '../lib/icon-url.ts'
 import { Button, cn, focusRing, Spinner } from '../ui/kit.tsx'
 import { ChoiceRow, InspectorHint } from './inspector.tsx'
 import { checkerboard } from './studio-canvas.tsx'
@@ -243,6 +244,38 @@ export function Library({ origin, fetch, catalogs, icon, onPick, offer }: Librar
         {[set.name, set.license].filter(Boolean).join(' · ')}
       </p>
     </>
+  )
+}
+
+export function SiteCard({
+  origin,
+  icon,
+  catalogs,
+}: {
+  origin: string
+  icon: string
+  catalogs: Loadable<CatalogSummary[]>
+}) {
+  const target = targetOf(icon)
+  const from =
+    'catalog' in target
+      ? copy.fromCatalog(
+          (catalogs.status === 'ready' &&
+            catalogs.data.find(({ id }) => id === target.catalog)?.name) ||
+            target.catalog,
+        )
+      : copy.from(toUnicode(target.domain))
+  return (
+    <div
+      data-slot="site-card"
+      className="flex shrink-0 items-start gap-3 border-b border-border px-3.5 py-3"
+    >
+      <SettledIcon src={iconUrl(origin, target, listPlate)} className="size-10 shrink-0" />
+      <p className="min-w-0 text-xs text-fg-muted">
+        <strong className="block truncate text-sm font-semibold text-fg">{from}</strong>
+        {copy.owner}
+      </p>
+    </div>
   )
 }
 

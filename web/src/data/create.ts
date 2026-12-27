@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { rotateSvg } from '../lib/compose-svg.ts'
 import { type History, record, redo, startHistory, undo } from '../lib/create-history.ts'
 import {
   defaultProject,
   FIRST_ICON,
   type IconSource,
   isCreateHash,
+  isSiteIcon,
   parseProject,
   parseUpload,
   pickIcon,
@@ -220,6 +222,50 @@ export function uploadFetcher(upload: UploadedIcon, fetch: Fetcher = browserFetc
   }
 }
 
+export function rotatingFetcher(rotate: number, fetch: Fetcher = browserFetch): Fetcher {
+  if (rotate === 0) return fetch
+  return async (input, init) => {
+    const response = await fetch(input, init)
+    if (!response.ok || !/^\/(?:color|mono)\//.test(new URL(input).pathname)) return response
+    const svg = rotateSvg(await response.text(), rotate)
+    return new Response(svg, { headers: response.headers })
+  }
+}
+
+export function openInEditor(session: StudioSession, project: Project): void {
+  const seed = writeProject(project)
+  const resumed = session.seed === seed && session.editor?.history.now.icon === project.icon
+  session.seed = seed
+  if (!resumed) session.hashes.create = seed
+}
+
+function opensSite(session?: StudioSession): boolean {
+  const { hash } = window.location
+  const memory = session?.editor?.history
+  const seed = parseProject(session?.seed ?? '')?.icon
+  const allowed = ({ icon }: Project) => isSiteIcon(icon) || (icon !== null && icon === seed)
+  const known = memory ? [...memory.past, memory.now, ...memory.next] : []
+  if (memory && hash === writeProject(memory.now)) return known.some(allowed)
+  const linked = parseProject(hash)
+  if (linked) return allowed(linked) || known.some(({ icon }) => icon === linked.icon)
+  const saved = restoreUpload(readStored(UPLOAD_KEY))
+  return isSiteIcon(restoreProject(readStored(PROJECT_KEY), saved)?.icon ?? null)
+}
+
+export function useSiteInAddress(session?: StudioSession): boolean {
+  const [site, setSite] = useState(() => opensSite(session))
+  useEffect(() => {
+    const read = () => setSite(opensSite(session))
+    window.addEventListener('hashchange', read)
+    window.addEventListener('popstate', read)
+    return () => {
+      window.removeEventListener('hashchange', read)
+      window.removeEventListener('popstate', read)
+    }
+  }, [session])
+  return site
+}
+
 export interface SourceState {
   readonly source: IconSource | null
   readonly loading: boolean
@@ -312,9 +358,11 @@ function firstMemory(session?: StudioSession): EditorMemory {
     return next ? { ...before, history: record(before.history, next, 0, null) } : before
   }
   const saved = restoreUpload(readStored(UPLOAD_KEY))
-  const project =
-    parseProject(hash) ?? restoreProject(readStored(PROJECT_KEY), saved) ?? defaultProject
-  return { history: startHistory(project), saved, kept: true }
+  const linked = parseProject(hash)
+  const draft = restoreProject(readStored(PROJECT_KEY), saved)
+  const history = startHistory(draft ?? linked ?? defaultProject)
+  const other = draft && linked && (draft.upload || writeProject(draft) !== writeProject(linked))
+  return { history: other ? record(history, linked, 0, null) : history, saved, kept: true }
 }
 
 function changedParts(old: Project, next: Project): readonly (keyof Project)[] {

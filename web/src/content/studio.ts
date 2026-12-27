@@ -62,15 +62,19 @@ export const canvasCopy = {
 }
 
 export const inspectorCopy = {
-  design: 'Design',
+  look: 'Look',
   shape: 'Shape',
   style: 'Style',
   theme: 'Theme',
-  themeAuto: 'Follows prefers-color-scheme inside the SVG.',
   themeBare: 'Without a plate the icon looks the same in every theme.',
+  details: 'Details',
   palette: 'Palette',
   response: 'Response',
   export: 'Export',
+  copyLink: 'Copy link',
+  linkPlain: 'The link gives the plain icon.',
+  linkPlainColored: 'The link gives the plain icon. The code below adds the color.',
+  downloads: 'Download',
   copy: 'Copy',
   copied: 'Copied',
   download: 'Download SVG',
@@ -95,9 +99,6 @@ export const inspectorCopy = {
   maskHint: 'A mask paints the mono glyph with currentColor; set --favicons-ink to change it.',
   ownPlateHint: (move: string) =>
     `On a plate of your own, move the icon by its visual centre: translate: ${move}. Plates from the server do it already.`,
-  siteColorsHint:
-    'This code loads the icon in the colors of the site. HTML and CSS can embed it in yours.',
-  composedHint: 'Composed in your browser: the snippet adds the tint in CSS.',
   textOnPlate: 'Text on plate',
   monoOnPlate: 'Mono on plate',
   loading: 'Asking the server…',

@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
 import { CreateOff } from './blocks/create-off.tsx'
-import { Library, librarySetsOf, UploadPanel } from './blocks/create-source.tsx'
+import { Library, librarySetsOf, SiteCard, UploadPanel } from './blocks/create-source.tsx'
 import { type IconImage, IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
@@ -15,10 +15,12 @@ import {
 import { SidePanel } from './blocks/layers-panel.tsx'
 import { type BarLink, BarLinks, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
 import { StudioCanvas } from './blocks/studio-canvas.tsx'
-import { createCopy as copy, uploadProblems } from './content/create.ts'
+import { createCopy as copy, offCopy, uploadProblems } from './content/create.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import {
+  type CreateStatus,
   prepareUpload,
+  rotatingFetcher,
   sendUpload,
   uploadFetcher,
   UploadError,
@@ -26,6 +28,7 @@ import {
   useCreateStatus,
   useIconSource,
   useProject,
+  useSiteInAddress,
 } from './data/create.ts'
 import { useDownload, useWebpSupport } from './data/download.ts'
 import { buildIconSet } from './data/icon-set.ts'
@@ -33,15 +36,21 @@ import type { StudioSession } from './data/mode.ts'
 import { type Fetcher, svgDataUri } from './data/probe.ts'
 import { createSettle, SettleContext } from './data/settled-icons.tsx'
 import { DEFAULT_RASTER_SIZE, RASTER_SIZES, type RasterSize } from './lib/bundle.ts'
+import { rotateSvg } from './lib/compose-svg.ts'
 import {
   defaultProject,
   fileSlug,
+  fixedCutout,
   type IconSource,
+  isSiteIcon,
   type Look,
+  hasHole,
   lookFor,
   MAX_NAME,
+  MAX_SIZE,
   pickIcon,
   placed,
+  rotationOf,
   setOf,
   UPLOAD,
   withUpload,
@@ -50,7 +59,7 @@ import { customPalette, customSvg, type Scheme } from './lib/custom-colors.ts'
 import { setRoot } from './lib/icon-set.ts'
 import type { Ground } from './lib/studio-grid.ts'
 import { frameTheme, pinTheme, type StudioVariant, tintOf, tintOn } from './lib/studio.ts'
-import { Button, cn, Spinner } from './ui/kit.tsx'
+import { Button, cn, focusRing, Spinner } from './ui/kit.tsx'
 
 export interface CreateStudioProps {
   origin: string
@@ -101,8 +110,9 @@ function sizeText(bytes: number): string {
 export function CreateStudio(props: CreateStudioProps) {
   const { origin, fetch, homeHref, links, modeSwitch, onBack } = props
   const [status, retry, turnedOff] = useCreateStatus(origin, fetch)
-  if (status.phase === 'on') {
-    return <Editor {...props} maxBytes={status.maxBytes} onTurnedOff={turnedOff} />
+  const site = useSiteInAddress(props.session)
+  if (status.phase === 'on' || site) {
+    return <Editor {...props} status={status} onRetry={retry} onTurnedOff={turnedOff} />
   }
   return (
     <div className="flex min-h-dvh flex-col bg-bg font-sans text-base text-fg">
@@ -136,15 +146,21 @@ function Editor({
   links,
   modeSwitch,
   catalogsOffer,
-  maxBytes,
+  status,
+  onRetry,
   onTurnedOff,
   session,
-}: CreateStudioProps & { maxBytes: number; onTurnedOff: () => void }) {
+}: CreateStudioProps & {
+  status: CreateStatus
+  onRetry: () => void
+  onTurnedOff: () => void
+}) {
+  const maxBytes = status.phase === 'on' ? status.maxBytes : null
   const { project, change, undo, redo, kept, saved, forget } = useProject(session)
   const { icon, upload } = project
   const icons = useIconSource(project, { origin, fetch })
-  const { source } = icons
-  const [section, setSection] = useState<Section>('source')
+  const site = isSiteIcon(icon)
+  const [section, setSection] = useState<Section>(site ? 'edit' : 'source')
   const [pickedTab, setTab] = useState<'sets' | 'upload' | null>(null)
   const [scheme, setScheme] = useState<Scheme>('light')
   const [sending, setSending] = useState(false)
@@ -154,9 +170,6 @@ function Editor({
   const webp = useWebpSupport()
   const nameId = useId()
   const settle = useMemo(() => createSettle({ fetch }), [fetch])
-  const files = useMemo(() => (upload ? uploadFetcher(upload, fetch) : fetch), [upload, fetch])
-  const picture = useDownload({ origin, fetch: files })
-  const zip = useDownload({ origin, fetch: files })
   const lastSent = useRef(0)
 
   const catalogs = useCatalogList({ origin, fetch })
@@ -164,7 +177,23 @@ function Editor({
   const lost = sets !== null && !sets.some(({ id }) => id === setOf(icon)?.id)
   const tab = pickedTab ?? (upload || sets?.length === 0 ? 'upload' : 'sets')
 
-  const palette = source?.meta.palette ?? null
+  const palette = icons.source?.meta.palette ?? null
+  const rotate = rotationOf(project, palette)
+  const source = useMemo(
+    () =>
+      icons.source && {
+        ...icons.source,
+        color: rotateSvg(icons.source.color, rotate),
+        mono: rotateSvg(icons.source.mono, rotate),
+      },
+    [icons.source, rotate],
+  )
+  const files = useMemo(
+    () => rotatingFetcher(rotate, upload ? uploadFetcher(upload, fetch) : fetch),
+    [upload, fetch, rotate],
+  )
+  const picture = useDownload({ origin, fetch: files })
+  const zip = useDownload({ origin, fetch: files })
   const look = useMemo(() => lookFor(project, palette), [project, palette])
   const preview = useMemo(() => previewOf(source, look), [source, look])
   const title = project.name.trim() || defaultProject.name
@@ -181,6 +210,7 @@ function Editor({
 
   const send = useCallback(
     async (chosen: File) => {
+      if (maxBytes === null) return
       const turn = ++lastSent.current
       setTab('upload')
       setSection('source')
@@ -218,6 +248,7 @@ function Editor({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      if (document.querySelector('dialog[open]')) return
       const target = event.target as HTMLInputElement | null
       if (target?.tagName === 'INPUT' && target.type !== 'range' && target.type !== 'color') return
       const key = shortcutKey(event)
@@ -273,49 +304,83 @@ function Editor({
         <h1 className="sr-only">{copy.title}</h1>
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <div className={cn('lg:contents', on('source', 'contents'))}>
-            <SidePanel aria-label={copy.panel} className="order-3 h-128 lg:order-none lg:h-auto">
-              <div className="shrink-0 px-3.5 pt-3 pb-2.5">
-                <ChoiceRow
-                  aria-label={copy.panel}
-                  options={[
-                    { value: 'sets', label: copy.sets },
-                    { value: 'upload', label: copy.upload },
-                  ]}
-                  value={tab}
-                  onValueChange={setTab}
-                />
-              </div>
-              {tab === 'sets' ? (
-                <Library
-                  origin={origin}
-                  fetch={fetch}
-                  catalogs={catalogs}
-                  icon={icon}
-                  offer={catalogsOffer}
-                  onPick={(picked) => {
-                    stopSending()
-                    change((old) => pickIcon(old, picked))
-                  }}
-                />
+            <SidePanel
+              aria-label={copy.panel}
+              className={cn('order-3 lg:order-none lg:h-auto', maxBytes !== null && 'h-128')}
+            >
+              {site && <SiteCard origin={origin} icon={icon} catalogs={catalogs} />}
+              {maxBytes === null ? (
+                <div
+                  data-slot="sets-off"
+                  className="flex flex-col items-start gap-2 px-3.5 py-3 text-xs text-fg-subtle"
+                >
+                  {status.phase === 'loading' ? (
+                    <Spinner label={copy.loading} />
+                  ) : status.phase === 'error' ? (
+                    <>
+                      <p role="alert">{copy.serverFailed}</p>
+                      <Button size="xs" onClick={onRetry}>
+                        {copy.retry}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <p>{copy.onlySites}</p>
+                      <a
+                        href={offCopy.docsHref}
+                        className={cn('rounded-xs text-accent hover:text-accent-hover', focusRing)}
+                      >
+                        {copy.turnOn}
+                      </a>
+                    </>
+                  )}
+                </div>
               ) : (
-                <UploadPanel
-                  upload={upload}
-                  saved={saved}
-                  original={original?.upload === upload ? original?.url : undefined}
-                  busy={sending}
-                  error={
-                    problem && problem !== 'off'
-                      ? uploadProblems[problem](sizeText(maxBytes))
-                      : undefined
-                  }
-                  kept={kept}
-                  onFile={(chosen) => void send(chosen)}
-                  onReuse={(last) => change((old) => withUpload(old, last))}
-                  onRemove={() => {
-                    setProblem(null)
-                    forget()
-                  }}
-                />
+                <>
+                  <div className="shrink-0 px-3.5 pt-3 pb-2.5">
+                    <ChoiceRow
+                      aria-label={copy.panel}
+                      options={[
+                        { value: 'sets', label: copy.sets },
+                        { value: 'upload', label: copy.upload },
+                      ]}
+                      value={tab}
+                      onValueChange={setTab}
+                    />
+                  </div>
+                  {tab === 'sets' ? (
+                    <Library
+                      origin={origin}
+                      fetch={fetch}
+                      catalogs={catalogs}
+                      icon={icon}
+                      offer={catalogsOffer}
+                      onPick={(picked) => {
+                        stopSending()
+                        change((old) => pickIcon(old, picked))
+                      }}
+                    />
+                  ) : (
+                    <UploadPanel
+                      upload={upload}
+                      saved={saved}
+                      original={original?.upload === upload ? original?.url : undefined}
+                      busy={sending}
+                      error={
+                        problem && problem !== 'off'
+                          ? uploadProblems[problem](sizeText(maxBytes))
+                          : undefined
+                      }
+                      kept={kept}
+                      onFile={(chosen) => void send(chosen)}
+                      onReuse={(last) => change((old) => withUpload(old, last))}
+                      onRemove={() => {
+                        setProblem(null)
+                        forget()
+                      }}
+                    />
+                  )}
+                </>
               )}
             </SidePanel>
           </div>
@@ -327,9 +392,9 @@ function Editor({
               name={title}
               loading={icons.loading}
               problem={
-                sets?.length === 0 && !upload ? (
+                sets?.length === 0 && !upload && !site ? (
                   <span className="text-fg-subtle">{copy.empty}</span>
-                ) : icons.failed && lost ? (
+                ) : icons.failed && lost && !site ? (
                   <span className="text-fg-subtle">{copy.noIcon}</span>
                 ) : icons.failed ? (
                   <>
@@ -362,6 +427,15 @@ function Editor({
                 <CreateEdit
                   project={project}
                   placed={placed(project, palette)}
+                  fixed={fixedCutout(project, palette)}
+                  covered={
+                    project.plate &&
+                    project.style === 'color' &&
+                    palette?.fill === 'bleed' &&
+                    rotate % 90 === 0 &&
+                    placed(project, palette).size === MAX_SIZE
+                  }
+                  hole={hasHole(project, palette)}
                   scheme={scheme}
                   onScheme={setScheme}
                   onChange={change}
@@ -375,10 +449,15 @@ function Editor({
                   palette={look.palette}
                   colors={look.colors}
                   ready={source !== null}
-                  traced={upload?.traced}
+                  traced={upload?.traced ?? source?.meta.vector === 'traced'}
                   busy={zip.busy}
                   error={zip.failed ? copy.downloadFailed : undefined}
                   title={title}
+                  file={file}
+                  initialSet={session?.set}
+                  onSetChange={(set) => {
+                    if (session) session.set = set
+                  }}
                   lostHint={copy.lost}
                   onDownload={(input) =>
                     void zip.downloadZip(setRoot(file, input.set), () =>

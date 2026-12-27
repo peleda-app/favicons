@@ -30,6 +30,7 @@ x-icon-dark-mono-plate: #1d442b
 | `X-Icon-Offset` | How far to move an `inset` icon on a plate so that it looks centred: right and down, in percent of the icon's own size, at most 10. `0 0` for a balanced icon and for every icon with its own background. |
 | `X-Icon-Mono-Offset` | The same for the `mono` mask, whose outline can differ. |
 | `X-Icon-Cutout`, `X-Icon-Mono-Cutout` | Only for a tile with the drawing cut out of it, whose own colour becomes the plate: `80 12.5 12.5 75 75 round`. First the size of the icon on the plate, in percent of the plate; then left, top, width and height of the area to colour behind the holes, in percent of the icon; then `round` when that area is a disc. |
+| `X-Icon-Tile` | Only for a colour icon with its own background: the size it has on a plate, in percent, such as `75`. When the drawing is cut out, the colour of the tile follows: `95.2 #3e4348`. |
 | `X-Icon-Accent` | The dominant brand colour; the darkest neutral for black-and-white logos. |
 | `X-Icon-Light-*`, `X-Icon-Dark-*` | One scheme per theme. Light assumes a `#ffffff` background, dark `#1c1c1e`. |
 | `…-Plate` | Badge fill behind the colour icon. Prefers a soft tint of the accent, then neutral, then the opposite brightness. For a free-standing logo it contrasts with most of the logo; for a tile with holes it contrasts with the tile, so a black square with a transparent glyph never gets a black plate. A tile of one colour without holes gives its own colour in both themes. |

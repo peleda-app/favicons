@@ -1,4 +1,5 @@
 import { bundleRoot, md } from './bundle.ts'
+import { rotationFit } from './compose-svg.ts'
 import { luminance } from './contrast.ts'
 import {
   coversPlate,
@@ -25,6 +26,7 @@ export interface Layer {
   readonly ink?: string
   readonly scale: number
   readonly move?: IconOffset
+  readonly hole?: string
 }
 
 export interface Picture {
@@ -152,7 +154,7 @@ const FULL = 0.95
 const fillsPlate = (palette: IconPalette | null, style: StudioVariant['style']): boolean =>
   coversPlate(palette, style) ||
   monoCutout(palette, style) !== undefined ||
-  (palette?.scale ?? 0) >= FULL
+  (palette?.scale ?? 0) * rotationFit(palette?.rotate ?? 0) >= FULL
 
 const glyphScale = (palette: IconPalette | null) => palette?.scale ?? GLYPH_SCALE
 
@@ -186,6 +188,9 @@ function glyphOf({ variant, palette, colors }: Look, scale: number): Layer {
       : {}),
     scale,
     move: offsetOf(palette, style),
+    ...(style === 'color' && palette?.hole
+      ? { hole: shownColors(colors, palette, variant, mainTheme(variant)).ink }
+      : {}),
   }
 }
 

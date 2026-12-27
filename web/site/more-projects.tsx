@@ -293,7 +293,7 @@ export function MoreProjects({ projects }: { projects: readonly Project[] | unde
           onKeyDown={(event: KeyboardEvent) => {
             if (SCROLL_KEYS.has(event.key)) byHand()
           }}
-          className="flex w-0 min-w-full snap-x snap-mandatory [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain"
+          className="relative flex w-0 min-w-full snap-x snap-mandatory [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain"
         >
           {projects.map((project, i) => (
             <div

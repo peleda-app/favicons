@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { type CopyEnv, copyText, manualCopyHint } from './copy.ts'
 
-function fakeDocument(execResult: boolean | 'throw', body = true) {
+function fakeDocument(execResult: boolean | 'throw', body = true, dialog = false) {
   const log: string[] = []
   const area = {
     value: '',
@@ -12,16 +12,13 @@ function fakeDocument(execResult: boolean | 'throw', body = true) {
     setAttribute: () => {},
     select: () => log.push('select'),
     setSelectionRange: () => {},
+    remove: () => log.push('remove'),
   }
   const active = { focus: () => log.push('refocus') }
   const doc = {
     activeElement: active,
-    body: body
-      ? {
-          appendChild: () => log.push('append'),
-          removeChild: () => log.push('remove'),
-        }
-      : null,
+    body: body ? { appendChild: () => log.push('append') } : null,
+    querySelector: () => (dialog ? { appendChild: () => log.push('append to dialog') } : null),
     createElement: () => area,
     execCommand: (command: string) => {
       log.push(`exec:${command}:${area.value}`)
@@ -43,6 +40,13 @@ describe('copyText', () => {
     expect(await copyText('482913', env)).toBe('clipboard')
     expect(written).toEqual(['482913'])
     expect(log).toEqual([])
+  })
+
+  test('copies from inside an open dialog, because the page behind it is inert', async () => {
+    const { doc, log } = fakeDocument(true, true, true)
+    expect(await copyText('482913', { document: doc })).toBe('exec')
+    expect(log).toContain('append to dialog')
+    expect(log).not.toContain('append')
   })
 
   test('falls back to execCommand when the Clipboard API rejects', async () => {

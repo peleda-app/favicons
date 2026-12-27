@@ -10,6 +10,7 @@ import { CatalogsOffer } from './blocks/catalogs-offer.tsx'
 import icons from './catalog-icons.svg' with { type: 'text' }
 import { inspectorCopy, shapeLabels } from './content/studio.ts'
 import { ONBOARDING_KEY } from './data/onboarding.ts'
+import { snippetTargets } from './lib/export-snippets.ts'
 import { installWindow } from './test-window.ts'
 
 const ORIGIN = 'http://192.168.1.5:8080'
@@ -82,6 +83,15 @@ function radio(text: string): HTMLButtonElement {
   return found
 }
 
+async function pick(target: string) {
+  const select = document.querySelector<HTMLSelectElement>('select[aria-label="Target"]')!
+  await act(async () => {
+    select.value = snippetTargets.find(({ label }) => label === target)!.id
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await flush()
+}
+
 async function click(element: HTMLElement) {
   await act(async () => element.click())
   await flush()
@@ -118,104 +128,55 @@ describe('Studio', () => {
     expect(document.body.textContent).toContain('alt="Пример"')
   })
 
-  const OWN = '#/mono/github.com/rounded?mono-light=ffffff,6366f1'
-  const pickSite = (domain: string) =>
-    click(all('button').find((b) => b.textContent?.trim() === domain)!)
-  const recolor = (value: string) =>
-    act(async () => {
-      const input = document.querySelector<HTMLInputElement>('input[aria-label="Icon color"]')!
-      input.value = value
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-  const afterDelay = async () => {
-    await act(async () => void (await Bun.sleep(300)))
-    await flush()
-  }
-
-  test('the code waits for the icon instead of showing the colours of the site', async () => {
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    answer = async (path) => {
-      if (path === '/mono/github.com') await held
-      return serve(path)
-    }
-    view.location.hash = OWN
+  test('the link is the picture of the selected tile', async () => {
+    view.location.hash = '#/mono/github.com/rounded/dark'
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    await click(radio('HTML'))
-    expect(snippet()).not.toContain('<img')
-    release()
-    await flush()
-    expect(snippet()).toContain('data:image/svg+xml')
-  })
-
-  test('the code says when the icon for own colours did not load', async () => {
-    answer = (path) => (path === '/catalogs.json' ? serve(path) : new Response('', { status: 404 }))
-    view.location.hash = OWN
-    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    await click(radio('HTML'))
-    expect(snippet()).not.toContain('<img')
-    expect(document.querySelector('[data-slot="export-panel"]')?.textContent).toContain(
-      inspectorCopy.failed,
-    )
-  })
-
-  test('without a plate the code has both inks, whatever theme was picked before', async () => {
-    view.location.hash = '#/mono/github.com/rounded/dark?mono-light=ff0000'
-    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const link = () => document.querySelector('[data-slot="export-link"]')?.textContent
+    expect(link()).toBe(`${ORIGIN}/mono/github.com/rounded/dark`)
+    expect(document.body.textContent).not.toContain(inspectorCopy.linkPlain)
     await click(radio(shapeLabels.none))
-    await click(radio('HTML'))
-    expect(snippet()).toContain('light-dark(#ff0000, #ffffff)')
-    expect(document.body.textContent).not.toContain('in the colors of the site')
-    await click(radio('JavaScript'))
-    expect(document.body.textContent).toContain('in the colors of the site')
-    await click(radio('React'))
-    expect(document.body.textContent).not.toContain('in the colors of the site')
+    expect(link()).toBe(`${ORIGIN}/mono/github.com`)
+    expect(document.body.textContent).toContain(inspectorCopy.linkPlainColored)
+    expect(snippet()).toContain('light-dark(#111111, #ffffff)')
+    await pick('curl')
+    expect(document.body.textContent).toContain(inspectorCopy.linkPlain)
+    expect(document.body.textContent).not.toContain(inspectorCopy.linkPlainColored)
   })
 
-  test('an edit that is not in the address yet does not overwrite a new address', async () => {
-    view.location.hash = OWN
+  test('hosted and offline are offered only where there is a choice', async () => {
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    await recolor('#ff0000')
-    view.location.hash = '#/mono/discord.com/circle'
-    await act(async () => void view.dispatchEvent(new view.Event('hashchange')))
-    await afterDelay()
-    expect(view.location.hash).toBe('#/mono/discord.com/circle')
-  })
-
-  test('an edit goes along when the site is switched right after it', async () => {
-    view.location.hash = OWN
-    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    await recolor('#ff0000')
-    await pickSite('discord.com')
-    await afterDelay()
-    expect(view.location.hash).toBe('#/mono/discord.com/rounded?mono-light=ff0000,6366f1')
-  })
-
-  test('own colours reach the canvas and the code, and stay for the next site', async () => {
-    view.location.hash = '#/mono/github.com/rounded?mono-light=ffffff,6366f1,ec4899,90'
-    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    const drawn = () =>
-      all<HTMLImageElement>('[data-tile^="mono-rounded-light"] img').map((img) =>
-        decodeURIComponent(img.src),
-      )
-    expect(drawn()[0]).toStartWith('data:image/svg+xml')
-    expect(drawn()[0]).toContain('#ec4899')
-    expect(all<HTMLImageElement>('[data-tile="mono-rounded-dark"] img')[0]?.src).toStartWith(ORIGIN)
-    expect(all<HTMLImageElement>('[data-tile="color-rounded-light"] img')[0]?.src).toStartWith(
-      ORIGIN,
-    )
-    await click(radio('HTML'))
+    const offline = () => all('[role="radio"]').some((b) => b.textContent === 'Offline')
+    expect(offline()).toBe(true)
+    await click(radio('Offline'))
     expect(snippet()).toContain('data:image/svg+xml')
-    expect(radio('Hosted').disabled).toBe(true)
-    await click(radio('React'))
-    expect(document.body.textContent).toContain('in the colors of the site')
-    await click(all('button').find((b) => b.textContent?.trim() === 'discord.com')!)
-    expect(view.location.hash).toBe('#/mono/discord.com/rounded?mono-light=ffffff,6366f1,ec4899,90')
-    expect(drawn()[0]).toContain('#ec4899')
-    await click(button('Back to site colors'))
-    await act(async () => void (await Bun.sleep(300)))
-    expect(view.location.hash).toBe('#/mono/discord.com/rounded')
-    expect(drawn()[0]).toStartWith(ORIGIN)
+    await pick('React')
+    expect(offline()).toBe(false)
+    expect(snippet()).not.toContain('data:image/svg+xml')
+    await pick('CSS')
+    expect(offline()).toBe(true)
+  })
+
+  test('the panel has no colour fields, and the palette waits in the details', async () => {
+    view.location.hash = '#/mono/github.com/rounded?mono-light=ff0000'
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    expect(view.location.hash).toBe('#/mono/github.com/rounded')
+    expect(all('input[type="color"]')).toHaveLength(0)
+    const titles = all('[data-slot="inspector-section"] h2, [data-slot="icon-set"] h2').map(
+      (h) => h.textContent,
+    )
+    expect(titles).toEqual(['Look', 'Icon set', 'Export', 'Download'])
+    const details = document.querySelector<HTMLDetailsElement>('[data-slot="inspector-details"]')!
+    expect(details.open).toBe(false)
+    expect(details.querySelector('summary')?.textContent).toContain('200')
+    expect(details.textContent).toContain('#5865f2')
+  })
+
+  test('a server that does not answer is reported outside the closed details', async () => {
+    answer = (path) => (path === '/catalogs.json' ? serve(path) : new Response('', { status: 404 }))
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const alert = document.querySelector('[data-slot="inspector-section"] [role="alert"]')
+    expect(alert?.textContent).toBe(inspectorCopy.failed)
+    expect(button('Open in editor').disabled).toBe(true)
   })
 
   test('hides a note above every tile, each with its own line', async () => {
@@ -247,16 +208,16 @@ describe('Studio', () => {
       'React',
       'Vue',
       'Svelte',
-      'Web comp.',
+      'Web component',
       'JavaScript',
       'curl',
     ]
     for (const target of targets) {
-      await click(radio(target))
+      await pick(target)
       expect(snippet(), target).toContain(ORIGIN)
       expect(snippet(), target).not.toContain('https://favicons.page')
     }
-    await click(radio('HTML'))
+    await pick('HTML')
     expect(document.body.textContent).toContain('Loads the icon from 192.168.1.5:8080')
   })
 
@@ -418,7 +379,12 @@ describe('Studio', () => {
     collect()
     await click(button('Open the studio'))
     collect()
-    for (const name of ['CSS', 'Circle', 'Light', 'Mono', 'No plate']) {
+    await pick('CSS')
+    collect()
+    await click(button('Setup guide'))
+    collect()
+    await click(button('Done'))
+    for (const name of ['Circle', 'Light', 'Mono', 'No plate']) {
       await click(radio(name))
       collect()
     }

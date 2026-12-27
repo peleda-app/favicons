@@ -45,7 +45,8 @@ function execCopy(text: string, doc: Document): boolean {
   area.style.left = '0'
   area.style.opacity = '0'
   area.style.pointerEvents = 'none'
-  body.appendChild(area)
+  const host = doc.querySelector('dialog[open]') ?? body
+  host.appendChild(area)
   try {
     area.select()
     area.setSelectionRange(0, text.length)
@@ -53,7 +54,7 @@ function execCopy(text: string, doc: Document): boolean {
   } catch {
     return false
   } finally {
-    body.removeChild(area)
+    area.remove()
     if (active && 'focus' in active && typeof active.focus === 'function') active.focus()
   }
 }

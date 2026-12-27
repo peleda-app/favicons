@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::contract::{
     H_ACCENT, H_CUTOUT, H_DARK_MONO, H_DARK_MONO_PLATE, H_DARK_PLATE, H_DARK_TEXT, H_FILL,
     H_LIGHT_MONO, H_LIGHT_MONO_PLATE, H_LIGHT_PLATE, H_LIGHT_TEXT, H_MONO_CUTOUT, H_MONO_OFFSET,
-    H_OFFSET, H_SHAPE,
+    H_OFFSET, H_SHAPE, H_TILE,
 };
 use crate::vector;
 
@@ -134,6 +134,14 @@ impl Default for Frame {
 impl Frame {
     pub fn scale(&self) -> f64 {
         f64::from(self.scale) / 1000.0
+    }
+
+    fn tile(&self) -> String {
+        let size = percent(self.scale);
+        match self.cutout {
+            Some(cutout) => format!("{size} {}", cutout.tile),
+            None => size,
+        }
     }
 
     fn header(&self) -> Option<String> {
@@ -337,6 +345,13 @@ impl Palette {
                     Some((HeaderName::from_static(name), value))
                 }),
         );
+        if self.fill == Fill::Bleed || self.frame.cutout.is_some() {
+            out.extend(
+                HeaderValue::from_str(&self.frame.tile())
+                    .ok()
+                    .map(|value| (HeaderName::from_static(H_TILE), value)),
+            );
+        }
         out.extend(
             [
                 colour(H_ACCENT, self.accent),
@@ -979,6 +994,29 @@ mod tests {
             assert!((next() - side).abs() < 1e-9, "{text}");
         }
         assert_eq!(text.ends_with(" round"), cutout.round);
+    }
+
+    #[test]
+    fn a_tile_says_its_size_on_the_plate_and_the_colour_around_its_holes() {
+        let value = |p: &Palette| {
+            let headers = p.headers();
+            let found = headers.iter().find(|(n, _)| n == "x-icon-tile")?;
+            Some(found.1.to_str().unwrap().to_string())
+        };
+        let cut = palette(CUT_TILE);
+        let size = percent(cut.frame.scale);
+        assert_eq!(value(&cut), Some(format!("{size} #000000")));
+        let logo = palette(
+            r##"<path fill="#cb0000" d="M0 0H128V128H0z"/><path fill="#ffffff" d="M10 10H118V118H10z"/>"##,
+        );
+        assert_eq!(value(&logo), Some(percent(logo.frame.scale)));
+        assert!(logo.frame.scale < 1000);
+        assert_eq!(
+            value(&palette(
+                r##"<path fill="#cb0000" d="M40 20L90 100H30z"/>"##
+            )),
+            None
+        );
     }
 
     #[test]

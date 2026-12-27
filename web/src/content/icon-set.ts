@@ -5,7 +5,16 @@ type Rows = readonly (readonly [file: string, note: string])[]
 export const setCopy: Readonly<
   Record<
     IconSet,
-    { label: string; summary: string; hint: string; download: string; contents: Rows }
+    {
+      label: string
+      summary: string
+      hint: string
+      download: string
+      ready: string
+      guide: string
+      use: string
+      contents: Rows
+    }
   >
 > = {
   website: {
@@ -13,6 +22,9 @@ export const setCopy: Readonly<
     summary: '7 files',
     hint: 'Phones cut the corners themselves, so their icons always fill the square.',
     download: 'Download website icons (.zip)',
+    ready: 'Your website icons are ready',
+    guide: 'How to use the website icons',
+    use: 'Add the code',
     contents: [
       ['favicon.ico', '16, 32, 48 px'],
       ['icon.svg', 'light and dark tabs'],
@@ -28,6 +40,9 @@ export const setCopy: Readonly<
     summary: 'iOS, Android',
     hint: 'Phones cut the corners themselves, so the shape above is not used here.',
     download: 'Download mobile icons (.zip)',
+    ready: 'Your mobile icons are ready',
+    guide: 'How to use the mobile icons',
+    use: 'Put them into your app',
     contents: [
       ['ios/AppIcon.appiconset', 'light, dark, tinted'],
       ['android/res', 'adaptive and themed'],
@@ -39,6 +54,9 @@ export const setCopy: Readonly<
     summary: 'macOS, Windows, Linux',
     hint: 'macOS always gets its own shape. Windows and Linux get the one you picked.',
     download: 'Download desktop icons (.zip)',
+    ready: 'Your desktop icons are ready',
+    guide: 'How to use the desktop icons',
+    use: 'Tell your app about them',
     contents: [
       ['icons/icon.icns', 'macOS, 32 to 1024 px'],
       ['icons/icon.ico', 'Windows, 16 to 256 px'],
@@ -50,15 +68,24 @@ export const setCopy: Readonly<
 
 export const iconSetCopy = {
   title: 'Icon set',
+  edit: 'Open in editor',
+  setup: 'Setup guide',
+  guideHint: 'What is in the archive and where it goes.',
+  making: (file: string) => `Making ${file}…`,
+  started: (file: string) => `The download of ${file} has started.`,
+  unpack: 'Unpack the files',
+  unpackHint: 'Put them where your site serves this folder.',
+  changed: 'The name or the folder has changed. Download the set again to get the new files.',
+  again: 'Download again',
+  retry: 'Try again',
+  done: 'Done',
   code: 'Code',
-  head: 'HTML',
-  manifest: 'Manifest',
+  headHint: 'Paste this into the <head> of every page.',
+  manifestHint: 'It is in the archive already. Nothing to paste.',
   name: 'Site name',
   folder: 'Folder',
-  contents: 'What is in the set',
   copy: 'Copy',
   copied: 'Copied',
-  waiting: 'The code appears when the icon is here.',
   failed: 'The download failed. Try again.',
   lost: {
     light: 'Hard to see on a light background. Pick a plate or Mono.',
@@ -78,8 +105,13 @@ export const iconSetCopy = {
 }
 
 export const mobileSteps: Rows = [
-  ['iOS', 'Drag AppIcon.appiconset into Assets.xcassets in Xcode.'],
-  ['Android', 'Copy res over app/src/main/res.'],
+  ['iOS', 'Drag ios/AppIcon.appiconset into Assets.xcassets in Xcode, in place of the old one.'],
+  ['Android', 'Copy android/res over app/src/main/res.'],
+  ['Google Play', 'Upload android/play-store.png as the app icon.'],
+]
+
+export const desktopSteps: Rows = [
+  ['Another tool', 'macOS takes icon.icns, Windows icon.ico and Linux the PNG files.'],
 ]
 
 export const desktopToolCopy: Readonly<

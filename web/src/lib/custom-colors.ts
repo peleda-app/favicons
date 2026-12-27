@@ -1,4 +1,4 @@
-import { glyphSvg, plateIds } from './compose-svg.ts'
+import { glyphSvg, holeSvg, plateIds } from './compose-svg.ts'
 import {
   contrastRatio,
   DARK_INK,
@@ -9,7 +9,7 @@ import {
   toHex,
 } from './contrast.ts'
 import { type IconCutout, type IconPalette, offsetOf } from './icon-meta.ts'
-import { type IconStyle, iconStyles } from './icon-url.ts'
+import type { IconStyle } from './icon-url.ts'
 import type { StudioShape, StudioVariant } from './studio.ts'
 
 export type Scheme = 'light' | 'dark'
@@ -47,22 +47,6 @@ export const readyGradients = [
 export function hexColor(value: string): string | null {
   const rgb = parseHex(value)
   return rgb && toHex(rgb)
-}
-
-export function changeColors(
-  colors: CustomColors | null,
-  style: IconStyle,
-  scheme: Scheme,
-  change: SchemeColors,
-): CustomColors {
-  const current = colors?.[style] ?? { light: {}, dark: {} }
-  return { ...colors, [style]: { ...current, [scheme]: { ...current[scheme], ...change } } }
-}
-
-export function resetColors(colors: CustomColors | null, style: IconStyle): CustomColors | null {
-  const other = style === 'mono' ? 'color' : 'mono'
-  const kept = colors?.[other]
-  return kept ? { [other]: kept } : null
 }
 
 export function fillEnds({ from, to }: Fill): string[] {
@@ -168,11 +152,14 @@ export function customPalette(
   if (!palette || !colors) return palette
   const scheme = (name: Scheme) => {
     const plate = customPlate(colors, palette, 'color', name)
-    const mono = colors.mono?.[name]
+    const own = colors.mono?.[name]
+    const [ink, ground] = palette.monoCutout
+      ? [own?.plate?.from, own?.ink]
+      : [own?.ink, own?.plate?.from]
     return {
       ...palette[name],
-      ...(mono?.ink ? { mono: mono.ink } : {}),
-      ...(mono?.plate ? { monoPlate: mono.plate.from } : {}),
+      ...(ink ? { mono: ink } : {}),
+      ...(ground ? { monoPlate: ground } : {}),
       ...(plate ? { plate: plate.from } : {}),
     }
   }
@@ -229,17 +216,19 @@ export function customSvg(
   const ids = plateIds(JSON.stringify([bare, variant, first, second]))
   const paint = (id: string, fill: Fill) => (fill.to ? `url(#${id})` : fill.from)
   const cut = monoCutout(palette, style)
+  const hole = style === 'color' ? palette?.hole : undefined
   const glyph = glyphSvg(bare, {
     id: ids.glyph,
     scale: cut?.scale ?? palette?.scale ?? GLYPH_SCALE,
     move: cut ? undefined : offsetOf(palette, style),
     tint: style === 'mono' && !cut ? { light: first.ink, dark: second?.ink } : undefined,
+    behind: hole && holeSvg(hole, `class="${ids.window}" fill="${first.ink}"`, palette?.rotate),
   })
   if (!glyph) return null
   const path = platePath(shape)
   const clip = palette?.scale !== undefined ? 'clip' : ''
   const dark = second
-    ? `<style>@media (prefers-color-scheme:dark){.${ids.plate}{fill:${paint(ids.dark, second.plate)}}${cut ? `.${ids.window}{fill:${second.ink}}` : ''}}</style>`
+    ? `<style>@media (prefers-color-scheme:dark){.${ids.plate}{fill:${paint(ids.dark, second.plate)}}${cut || hole ? `.${ids.window}{fill:${second.ink}}` : ''}}</style>`
     : ''
   const defs = `${gradient(ids.light, first.plate)}${second ? gradient(ids.dark, second.plate) : ''}${cut ? holes(ids, glyph, path) : clip && clipPath(ids, path)}`
   const icon = cut
@@ -272,29 +261,4 @@ export function readScheme(value: string | null): SchemeColors {
 export function writeScheme({ ink, plate }: SchemeColors): string {
   const parts = [ink ?? '', ...(plate ? fillEnds(plate) : []), ...(plate?.to ? [plate.angle] : [])]
   return parts.join(',').replaceAll('#', '')
-}
-
-const param = (style: IconStyle, scheme: Scheme) => `${style}-${scheme}`
-
-export function parseColors(search: string): CustomColors | null {
-  const params = new URLSearchParams(search)
-  const found = iconStyles
-    .map((style) => {
-      const read = (scheme: Scheme) => readScheme(params.get(param(style, scheme)))
-      return [style, { light: read('light'), dark: read('dark') }] as const
-    })
-    .filter(([, own]) => schemes.some((scheme) => writeScheme(own[scheme])))
-  return found.length > 0 ? Object.fromEntries(found) : null
-}
-
-export function writeColors(colors: CustomColors | null | undefined): string {
-  return iconStyles
-    .flatMap((style) =>
-      schemes.map(
-        (scheme) => [param(style, scheme), writeScheme(colors?.[style]?.[scheme] ?? {})] as const,
-      ),
-    )
-    .filter(([, value]) => value)
-    .map(([name, value]) => `${name}=${value}`)
-    .join('&')
 }

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { extendTailwindMerge } from 'tailwind-merge'
 
 import { Studio } from './app.tsx'
+import { snapAngle } from './blocks/create-edit.tsx'
 import { createCopy as copy, offCopy, uploadProblems } from './content/create.ts'
 import { SAVE_DELAY_MS, UPLOAD_KEY } from './data/create.ts'
 import { ONBOARDING_KEY } from './data/onboarding.ts'
@@ -33,6 +34,8 @@ let sets: string[]
 let requests: string[]
 let broken: boolean
 let more: string[]
+let cutout: boolean
+let hole: boolean
 
 const headers = {
   'content-type': 'image/svg+xml',
@@ -40,6 +43,13 @@ const headers = {
   'x-icon-light-mono': '#111111',
   'x-icon-dark-plate': '#111111',
   'x-icon-dark-mono': '#ffffff',
+}
+
+const holeHeaders = {
+  'x-icon-fill': 'bleed',
+  'x-icon-cutout': '100 25 25 50 50',
+  'x-icon-accent': '#e42f28',
+  'x-icon-tile': '100 #00d632',
 }
 
 const fetcher = async (input: string, init?: RequestInit) => {
@@ -54,7 +64,15 @@ const fetcher = async (input: string, init?: RequestInit) => {
       : ['rocket', 'cat', ...more]
     return Response.json({ items: slugs.map((slug) => ({ slug, name: slug })) })
   }
-  return broken ? new Response('', { status: 404 }) : new Response(SVG, { headers })
+  return broken
+    ? new Response('', { status: 404 })
+    : new Response(SVG, {
+        headers: {
+          ...headers,
+          ...(cutout ? { 'x-icon-mono-cutout': '80 25 25 50 50' } : {}),
+          ...(hole ? holeHeaders : {}),
+        },
+      })
 }
 
 async function flush() {
@@ -120,6 +138,8 @@ beforeEach(() => {
   requests = []
   broken = false
   more = []
+  cutout = false
+  hole = false
   localStorage.clear()
   localStorage.setItem(ONBOARDING_KEY, 'done')
   document.body.innerHTML = '<div id="app"></div>'
@@ -279,6 +299,212 @@ describe('switching', () => {
   })
 })
 
+describe('an icon of a website', () => {
+  const off = () => Response.json({ enabled: false, max_bytes: 1 })
+  const card = () => document.querySelector('[data-slot="site-card"]')
+
+  test('opens from the panel with its look and set, and Back returns to it', async () => {
+    await open('#/mono/github.com/circle')
+    await click('Desktop')
+    await click('Open in editor')
+    expect(view.location.hash).toStartWith(
+      '#/create/github.com?name=Github&style=mono&shape=circle',
+    )
+    expect(card()?.textContent).toContain('From github.com')
+    expect(artboard()).toContain('#111111')
+    expect(button('Desktop').getAttribute('aria-checked')).toBe('true')
+    expect(button('Edit').getAttribute('aria-checked')).toBe('true')
+    await click('Website icons')
+    expect(view.location.hash).toBe('#/mono/github.com/circle')
+  })
+
+  test('opened again it goes on where it was, another look starts anew', async () => {
+    await open('#/mono/github.com/circle')
+    await click('Open in editor')
+    await type(copy.rotate, '30')
+    await click('Website icons')
+    await click('Open in editor')
+    expect(view.location.hash).toContain('rotate=30')
+    await click('Website icons')
+    await click('Square')
+    await click('Open in editor')
+    expect(view.location.hash).not.toContain('rotate')
+    expect(view.location.hash).toContain('shape=square')
+    await click(copy.undo)
+    await saved()
+    expect(view.location.hash).toContain('rotate=30')
+  })
+
+  test('does not wipe the draft: Undo brings it back', async () => {
+    await open('#/create')
+    await type(copy.name, 'Draft')
+    await saved()
+    await act(async () => root.unmount())
+    root = createRoot(document.getElementById('app')!)
+    await open('#/color/github.com/circle')
+    await click('Open in editor')
+    expect(card()).not.toBeNull()
+    await click(copy.undo)
+    await saved()
+    expect(view.location.hash).toContain('name=Draft')
+  })
+
+  test('works where creating icons is off, without sets and uploads', async () => {
+    about = off
+    sets = []
+    await open('#/mono/github.com/circle')
+    await click('Open in editor')
+    expect(artboard()).toContain('<svg')
+    expect(card()).not.toBeNull()
+    expect(document.body.textContent).toContain(copy.onlySites)
+    expect(document.querySelector('[data-slot="icon-grid"]')).toBeNull()
+    await drop('logo.svg')
+    expect(requests).not.toContain('POST /create')
+    expect(card()).not.toBeNull()
+    await click('Website icons')
+    await click('Create icon')
+    expect(document.querySelector('[data-slot="create-off"]')).toBeNull()
+    view.history.replaceState(null, '', '#/create/lucide/cat')
+    await act(async () => void view.dispatchEvent(new view.Event('popstate')))
+    await flush()
+    expect(document.querySelector('[data-slot="create-off"]')).not.toBeNull()
+  })
+
+  test('an icon of a set opens too where creating is off, but only from its page', async () => {
+    about = off
+    await open('#/color/lucide/cat/circle')
+    await click('Open in editor')
+    expect(view.location.hash).toStartWith('#/create/lucide/cat?')
+    expect(artboard()).toContain('<svg')
+  })
+
+  test('Back returns to an icon of a set that was edited before another one', async () => {
+    about = off
+    await open('#/color/lucide/cat/circle')
+    await click('Open in editor')
+    const { hash } = view.location
+    await click('Website icons')
+    await act(async () => void (view.location.hash = '#/mono/github.com/circle'))
+    await flush()
+    await click('Open in editor')
+    view.history.replaceState(null, '', hash)
+    await act(async () => void view.dispatchEvent(new view.Event('popstate')))
+    await flush()
+    expect(document.querySelector('[data-slot="create-off"]')).toBeNull()
+  })
+
+  test('a saved icon of a website is found again where creating is off', async () => {
+    about = off
+    await open('#/mono/github.com/circle')
+    await click('Open in editor')
+    await type(copy.rotate, '30')
+    await saved()
+    await act(async () => root.unmount())
+    root = createRoot(document.getElementById('app')!)
+    await open('#/color/github.com/circle')
+    await click('Create icon')
+    expect(document.querySelector('[data-slot="create-off"]')).toBeNull()
+    expect(artboard()).toContain('rotate(30)')
+  })
+
+  test('a name typed in the guide is kept, and so is the edited icon', async () => {
+    await open('#/mono/github.com/circle')
+    await click('Setup guide')
+    await type('Site name', 'Acme')
+    await click('Done')
+    await click('Open in editor')
+    await type(copy.rotate, '30')
+    await click('Website icons')
+    await click('Open in editor')
+    expect(view.location.hash).toContain('name=Acme')
+    expect(view.location.hash).toContain('rotate=30')
+  })
+
+  test('undo by keyboard waits until the guide is closed', async () => {
+    await open('#/create/github.com')
+    await type(copy.rotate, '30')
+    await click('Setup guide')
+    const undo = () =>
+      act(async () => {
+        const event = new view.Event('keydown', { bubbles: true })
+        Object.assign(event, { key: 'z', code: 'KeyZ', ctrlKey: true })
+        document.body.dispatchEvent(event as unknown as Event)
+      })
+    await undo()
+    expect(artboard()).toContain('rotate(30)')
+    await click('Done')
+    await undo()
+    expect(artboard()).not.toContain('rotate(30)')
+  })
+
+  test('a tile with holes is the background, and what shows through has its own colour', async () => {
+    hole = true
+    await open('#/color/github.com/square/light')
+    await click('Open in editor')
+    expect(artboard()).toMatch(/<path class="p-\w+" fill="#00d632"/)
+    expect(artboard()).toMatch(/<rect class="w-\w+" fill="#ffffff" x="32" y="32"/)
+    expect(all('input[aria-label="Icon color"]')).toHaveLength(1)
+    expect(document.body.textContent).toContain(copy.covered)
+    await type(copy.rotate, '45')
+    expect(artboard()).toMatch(/<rect [^>]*rotate\(45\)/)
+    expect(document.body.textContent).not.toContain(copy.covered)
+  })
+
+  test('a late answer of the server does not reset the editor', async () => {
+    let answerNow = () => {}
+    const held = new Promise<void>((resolve) => (answerNow = resolve))
+    const ready = about
+    about = (() => held.then(ready)) as unknown as typeof about
+    await open('#/create/github.com?style=mono')
+    await type(copy.size, '80')
+    answerNow()
+    await flush()
+    expect(document.querySelector('[data-slot="icon-grid"]')).not.toBeNull()
+    expect(artboard()).toContain('scale(0.8)')
+  })
+
+  test('that does not load can be asked for again', async () => {
+    broken = true
+    await open('#/create/github.com')
+    expect(document.querySelector('[data-slot="artboard"]')?.textContent).toContain(copy.iconFailed)
+    broken = false
+    await click(copy.retry)
+    expect(artboard()).toContain('<svg')
+  })
+
+  test('with the drawing cut out has no size and angle to change', async () => {
+    cutout = true
+    await open('#/mono/github.com/circle')
+    await click('Open in editor')
+    expect(document.body.textContent).toContain(copy.fixed)
+    expect(all('label').some((l) => l.textContent === copy.rotate)).toBe(false)
+    await click('None')
+    await act(async () => {
+      const input = document.querySelector<HTMLInputElement>('input[aria-label="Icon color"]')!
+      expect(input.value).toBe('#111111')
+      input.value = '#ff0000'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(
+      document.querySelector('[data-slot="artboard"] span[style]')?.getAttribute('style'),
+    ).toMatch(/#ff0000|255, 0, 0/)
+  })
+})
+
+test('the rotation is drawn, and Reset takes it back', async () => {
+  await open('#/create')
+  const before = artboard()
+  await type(copy.rotate, '30')
+  expect(artboard()).toContain('rotate(30)')
+  expect(artboard()).toContain('#ec4899')
+  await click(copy.resetPlace)
+  expect(artboard()).toBe(before)
+})
+
+test('dragging sticks to eighths of a turn', () => {
+  expect([43, 45, 48, 49, -2, -88, 178].map(snapAngle)).toEqual([45, 45, 45, 49, 0, -90, 180])
+})
+
 describe('when it is turned off', () => {
   test('says how to turn it on and leads back', async () => {
     about = () => Response.json({ enabled: false, max_bytes: 1 })
@@ -366,8 +592,10 @@ describe('the editor', () => {
   test('the name goes into the manifest', async () => {
     await open('#/create')
     await type(copy.name, 'Orbit')
-    await click('Manifest')
-    const code = document.querySelector('[data-slot="icon-set"] [data-slot="code-view"]')
+    await click('Setup guide')
+    expect(all('label').some((l) => l.textContent === 'Site name')).toBe(false)
+    await click('site.webmanifest')
+    const code = document.querySelector('dialog [data-slot="code-view"]')
     expect(code?.textContent).toContain('"name": "Orbit"')
   })
 

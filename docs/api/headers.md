@@ -25,6 +25,7 @@ description: Every header an icon response can carry.
 | `X-Icon-Blocked` | `blocklist`, `dns-filter` | the domain is blocked |
 | `X-Icon-Offset`, `X-Icon-Mono-Offset` | how far to move the icon so that it looks centred ([palette](./palette.md)) | 200, 304 |
 | `X-Icon-Cutout`, `X-Icon-Mono-Cutout` | how a plate shows a tile with a cut-out drawing ([palette](./palette.md)) | 200, 304, when the tile has holes |
+| `X-Icon-Tile` | size and colour of an icon that brings its own background ([palette](./palette.md)) | 200, 304, for such icons |
 | `X-Icon-Shape`, `X-Icon-Fill`, `X-Icon-Accent`, `X-Icon-{Light,Dark}-{Plate,Text,Mono,Mono-Plate}` | see [Palette headers](./palette.md) | 200, 304 |
 
 CORS, timing and security headers are described in [CORS and timing](./overview.md#cors-and-timing).

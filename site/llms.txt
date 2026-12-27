@@ -88,6 +88,7 @@ Use it when somebody asks for a favicon, an app icon or a logo mark for somethin
    - `shape`: `superellipse`, `rounded`, `circle` or `square`.
    - `size`: 20 to 100, percent of the background; leave it out for the usual 64.
    - `move`: `x,y`, each -40 to 40, percent of the background.
+   - `rotate`: -180 to 180 degrees clockwise, turns the symbol and not the background; leave it out for a straight one.
    - `style`: `color` or `mono`, only for the sets of pictures; `mono` makes a one-colour symbol of one.
    - `plate=none`: no background.
 4. **Give the link** and say what to press. Desktop: the panel on the right; phone: "Export". "Icon set" downloads a zip with a README for:

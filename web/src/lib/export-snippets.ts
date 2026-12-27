@@ -6,15 +6,15 @@ import { DEFAULT_ORIGIN, iconUrl, targetOf, trimOrigin } from './icon-url.ts'
 import { isComposed, type StudioVariant, studioUrl, type Tint, tintOf } from './studio.ts'
 
 export const snippetTargets = [
-  { id: 'html', label: 'HTML' },
-  { id: 'css', label: 'CSS' },
-  { id: 'markdown', label: 'Markdown' },
-  { id: 'react', label: 'React' },
-  { id: 'vue', label: 'Vue' },
-  { id: 'svelte', label: 'Svelte' },
-  { id: 'element', label: 'Web comp.' },
-  { id: 'js', label: 'JavaScript' },
-  { id: 'curl', label: 'curl' },
+  { id: 'html', label: 'HTML', group: 'Markup' },
+  { id: 'css', label: 'CSS', group: 'Markup' },
+  { id: 'markdown', label: 'Markdown', group: 'Markup' },
+  { id: 'react', label: 'React', group: 'Components' },
+  { id: 'vue', label: 'Vue', group: 'Components' },
+  { id: 'svelte', label: 'Svelte', group: 'Components' },
+  { id: 'element', label: 'Web component', group: 'Components' },
+  { id: 'js', label: 'JavaScript', group: 'Code' },
+  { id: 'curl', label: 'curl', group: 'Code' },
 ] as const
 
 export type SnippetTarget = (typeof snippetTargets)[number]['id']

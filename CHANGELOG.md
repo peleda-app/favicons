@@ -4,17 +4,33 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-27
+
 ### Added
 
 - [Lists of the most popular websites](docs/self-hosting/sites.md#the-most-popular-sites) in ten sizes, from 100 to 1,000,000.
 - [A blog](https://favicons.page/blog/) about favicon formats, APIs and security, on favicons.page only. `favicons_blog_views_total` counts its readers.
+- "Open in editor" in the Studio takes the icon of any website into "Create icon", to change its colours, size and background. It works with `create.enabled` off too.
+- "Create icon" can rotate the icon.
+- Downloading an icon set shows its files, the code for your site or app and where everything goes.
+- "Export" starts with the link to the icon.
+- `X-Icon-Tile`: the size of an icon with its own background on a plate, and its colour when the drawing is cut out.
 
 ### Changed
 
+- The right panel of the Studio is shorter: look, icon set, export and download, with the palette and the server's answer in "Details".
 - The header links only to the docs, the blog and GitHub.
 - The HTML of "Create icon" has `sizes="any"` on the SVG, so Chrome on Android takes it instead of the small ICO.
 - Sites that resolve to the Azure platform address `168.63.129.16` are refused like private addresses.
 - `top-100k.txt` is sorted by name instead of popularity. Put `top-1k.txt` in front of it to fetch the most popular sites first.
+
+### Removed
+
+- The "Colors" section for websites; colours are changed in the editor. Links with colours of the old section open the plain icon.
+
+### Fixed
+
+- The right panel of favicons.page no longer scrolls sideways when "More projects" shows star counts.
 
 ## [2.3.0] - 2026-12-26
 
@@ -246,7 +262,8 @@ min_domain_age_days = 30
 
 - Fallbacks that may soon be replaced by a real icon are cached for a short time only.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/peleda-app/favicons/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/peleda-app/favicons/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/peleda-app/favicons/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/peleda-app/favicons/compare/v2.1.0...v2.1.1

@@ -2,18 +2,20 @@ import { ShieldCheckIcon, ZapIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
-import { ColorsSection } from './blocks/colors-section.tsx'
 import { type IconImage, IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
   ContrastLine,
+  DetailsPart,
   DownloadActions,
   ExportPanel,
   Inspector,
+  InspectorDetails,
   InspectorHint,
   InspectorSection,
   PaletteList,
   ResponseDetails,
+  Row,
 } from './blocks/inspector.tsx'
 import {
   LayerGroup,
@@ -60,12 +62,13 @@ import {
 import { CreateStudio } from './create.tsx'
 import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
+import { openInEditor } from './data/create.ts'
 import { useDownload, useWebpSupport } from './data/download.ts'
 import { buildIconSet } from './data/icon-set.ts'
 import { useMarquee } from './data/marquee.ts'
 import { type StudioSession, useMode } from './data/mode.ts'
 import { useOnboarding } from './data/onboarding.ts'
-import { type Fetcher, svgDataUri, useProbe } from './data/probe.ts'
+import { type Fetcher, useProbe } from './data/probe.ts'
 import { useProbeQuery } from './data/query.ts'
 import { createSettle, SettleContext } from './data/settled-icons.tsx'
 import { useSvgTexts } from './data/svg-texts.ts'
@@ -73,7 +76,7 @@ import { useZoomEggs } from './data/zoom-eggs.ts'
 import { DEFAULT_RASTER_SIZE, RASTER_SIZES, type RasterSize } from './lib/bundle.ts'
 import { MAX_SCALE, MIN_SCALE } from './lib/canvas-view.ts'
 import { contrastRatio, wcagLevel } from './lib/contrast.ts'
-import { customPalette, customSvg, isCustom, isCustomPlate } from './lib/custom-colors.ts'
+import { projectFromSite } from './lib/create.ts'
 import { displayName, normalizeTarget, parseDomain } from './lib/domain.ts'
 import {
   type CssMode,
@@ -104,9 +107,8 @@ import {
 } from './lib/studio-grid.ts'
 import {
   apiVariant,
-  frameTheme,
   hasRaster,
-  pinTheme,
+  isComposed,
   type StudioVariant,
   studioShapes,
   tintOf,
@@ -198,7 +200,19 @@ function ModeSwitch({
 export function Studio(props: StudioProps) {
   const [mode, setMode, session] = useMode()
   const modeSwitch = <ModeSwitch mode={mode} onChange={setMode} session={session} />
-  if (mode === 'sites') return <SiteStudio {...props} modeSwitch={modeSwitch} session={session} />
+  if (mode === 'sites') {
+    return (
+      <SiteStudio
+        {...props}
+        modeSwitch={modeSwitch}
+        session={session}
+        onEdit={() => {
+          setMode('create')
+          window.scrollTo(0, 0)
+        }}
+      />
+    )
+  }
   const { origin, fetch, homeHref, links = defaultLinks, catalogsOffer } = props
   return (
     <CreateStudio
@@ -214,6 +228,8 @@ export function Studio(props: StudioProps) {
   )
 }
 
+const plainTargets: ReadonlySet<SnippetTarget> = new Set(['markdown', 'js', 'curl'])
+
 function SiteStudio({
   origin,
   fetch,
@@ -225,7 +241,8 @@ function SiteStudio({
   catalogsOffer,
   modeSwitch,
   session,
-}: StudioProps & { modeSwitch: ReactNode; session: StudioSession }) {
+  onEdit,
+}: StudioProps & { modeSwitch: ReactNode; session: StudioSession; onEdit: () => void }) {
   const host = new URL(origin).host
   const [query, update] = useProbeQuery({ session })
   const variant = canonicalVariant({ style: query.style, shape: query.shape, theme: query.theme })
@@ -248,8 +265,6 @@ function SiteStudio({
 
   const ready = probe.phase === 'ready' ? probe : null
   const palette = ready?.color.meta.palette ?? null
-  const colors = query.colors ?? null
-  const ownPalette = useMemo(() => customPalette(palette, colors), [palette, colors])
   const shown = ready?.variant ?? ready?.color ?? null
   const busy = probe.phase === 'loading' || probe.phase === 'queued'
   const settled = probe.phase === 'error' || ready?.domain === query.domain
@@ -257,28 +272,11 @@ function SiteStudio({
   const eggs = useZoomEggs()
   const canvas = useCanvasView({ selected: selectedKey })
 
-  const customText = (tile: StudioVariant) => {
-    if (!settled || !isCustomPlate(tile, palette, colors)) return null
-    const bare = tile.style === 'mono' ? ready?.mono : ready?.color
-    return bare ? customSvg(bare.svg, tile, palette, colors) : null
-  }
-  const customImages = new Map<string, string | null>()
-  const customImage = (tile: StudioVariant) => {
-    const key = tileKey(tile)
-    let image = customImages.get(key)
-    if (image === undefined) {
-      const text = customText(tile)
-      image = text && svgDataUri(text)
-      customImages.set(key, image)
-    }
-    return image
-  }
   const preview = (tile: StudioVariant, ground: Ground): IconImage => {
     if (!settled) return {}
-    const pinned = pinTheme(tile, frameTheme(tile.theme, ground))
-    const tint = tintOf(ownPalette, tile)
+    const tint = tintOf(palette, tile)
     return {
-      src: customImage(pinned) ?? previewUrl(origin, query.domain, tile, ground),
+      src: previewUrl(origin, query.domain, tile, ground),
       ink: tint ? (tintOn(tint, ground) ?? 'currentColor') : undefined,
     }
   }
@@ -304,40 +302,29 @@ function SiteStudio({
   const monoRatio =
     scheme?.mono && scheme.monoPlate ? contrastRatio(scheme.mono, scheme.monoPlate) : null
   const meta = shown?.meta
-  const customCode = customText(variant)
-  const embeds = target === 'html' || (target === 'css' && cssMode === 'icon')
-  const wantsCustom = isCustomPlate(variant, palette, colors)
-  const embedsCustom = wantsCustom && embeds
-  const customFailed =
-    embedsCustom &&
-    customCode === null &&
-    (probe.phase === 'error' || ready?.variantLoading === false)
+  const timing =
+    meta?.serverMs !== undefined
+      ? `server ${formatMs(meta.serverMs)}`
+      : shown
+        ? formatMs(shown.ms)
+        : undefined
   const snippetRequest = {
     origin,
     domain: query.domain,
     variant,
-    palette: ownPalette,
+    palette,
     target,
-    source: embedsCustom ? 'offline' : resolveSource(target, wantedSource),
+    source: resolveSource(target, wantedSource),
     cssMode,
   }
-  const svgTexts = useSvgTexts(embedsCustom ? [] : snippetSvgUrls(snippetRequest), fetch)
-  const snippet = snippetFiles({
-    ...snippetRequest,
-    svg: (url) =>
-      embedsCustom && url === hostedUrl(snippetRequest)
-        ? (customCode ?? undefined)
-        : svgTexts.get(url),
-  })
-  const allowedSources = embedsCustom ? ['offline'] : sourcesFor(target)
+  const svgTexts = useSvgTexts(snippetSvgUrls(snippetRequest), fetch)
+  const snippet = snippetFiles({ ...snippetRequest, svg: (url) => svgTexts.get(url) })
+  const allowedSources = sourcesFor(target)
   const hint = snippetHint(target, snippetRequest.source, cssMode, variant)
   const plateMove = ownPlateMove(snippetRequest)
   const rasters = webp ? (['png', 'webp'] as const) : (['png'] as const)
   const slide = onboarding.step === null ? undefined : welcomeSlides[onboarding.step]
   const bareShape = variant.shape === 'none'
-  const siteColored =
-    (wantsCustom && !embeds && !(target === 'css' && cssMode === 'mask')) ||
-    (bareShape && (target === 'js' || target === 'curl') && isCustom(variant, palette, colors))
   const canRaster = hasRaster(variant)
   const rasterHint = !canRaster
     ? inspectorCopy.rasterAutoHint
@@ -476,7 +463,7 @@ function SiteStudio({
                                 busy={downloader.busy}
                                 onDownload={(format) =>
                                   void downloader.download(
-                                    { domain: query.domain, variant: tile, palette, colors },
+                                    { domain: query.domain, variant: tile, palette },
                                     format,
                                     rasterSize,
                                   )
@@ -513,7 +500,7 @@ function SiteStudio({
               inspectorFooter ? 'lg:scroll-pb-42' : null,
             )}
           >
-            <InspectorSection title={inspectorCopy.shape}>
+            <InspectorSection title={inspectorCopy.look}>
               <ChoiceRow
                 aria-label={inspectorCopy.shape}
                 options={studioShapes.map((value) => ({ value, label: shapeLabels[value] }))}
@@ -522,135 +509,97 @@ function SiteStudio({
                 columns={2}
                 className="*:first:col-span-2"
               />
-            </InspectorSection>
-            <InspectorSection title={inspectorCopy.style}>
-              <ChoiceRow
-                aria-label={inspectorCopy.style}
-                options={iconStyles.map((value) => ({ value, label: styleLabels[value] }))}
-                value={variant.style}
-                onValueChange={(style) => update({ style })}
-              />
-            </InspectorSection>
-            <InspectorSection title={inspectorCopy.theme}>
-              <ChoiceRow
-                aria-label={inspectorCopy.theme}
-                options={plateThemes.map((value) => ({ value, label: themeLabels[value] }))}
-                value={query.theme}
-                disabled={bareShape}
-                onValueChange={(theme) => update({ theme })}
-              />
-              <InspectorHint>
-                {bareShape
-                  ? inspectorCopy.themeBare
-                  : variant.theme === 'auto'
-                    ? inspectorCopy.themeAuto
-                    : null}
-              </InspectorHint>
-            </InspectorSection>
-            <ColorsSection
-              variant={variant}
-              palette={palette}
-              colors={colors}
-              onChange={(next) => update({ colors: next })}
-            />
-            <InspectorSection title={inspectorCopy.palette}>
-              <PaletteList
-                entries={[
-                  { color: palette?.light.plate, label: 'light plate' },
-                  { color: palette?.dark.plate, label: 'dark plate' },
-                  { color: palette?.accent, label: 'accent' },
-                  { color: palette?.light.text, label: 'light text' },
-                  { color: palette?.dark.text, label: 'dark text' },
-                ]}
-              />
-              {textRatio !== null && (
-                <ContrastLine
-                  label={inspectorCopy.textOnPlate}
-                  ratio={textRatio}
-                  level={wcagLevel(textRatio)}
+              <Row label={inspectorCopy.style}>
+                <ChoiceRow
+                  aria-label={inspectorCopy.style}
+                  options={iconStyles.map((value) => ({ value, label: styleLabels[value] }))}
+                  value={variant.style}
+                  onValueChange={(style) => update({ style })}
                 />
-              )}
-              {monoRatio !== null && (
-                <ContrastLine
-                  label={inspectorCopy.monoOnPlate}
-                  ratio={monoRatio}
-                  level={wcagLevel(monoRatio)}
+              </Row>
+              <Row label={inspectorCopy.theme}>
+                <ChoiceRow
+                  aria-label={inspectorCopy.theme}
+                  options={plateThemes.map((value) => ({ value, label: themeLabels[value] }))}
+                  value={query.theme}
+                  disabled={bareShape}
+                  onValueChange={(theme) => update({ theme })}
                 />
+              </Row>
+              {bareShape && <InspectorHint>{inspectorCopy.themeBare}</InspectorHint>}
+              {probe.phase === 'queued' && (
+                <InspectorHint role="status">{inspectorCopy.queued}</InspectorHint>
               )}
-            </InspectorSection>
-            <InspectorSection title={inspectorCopy.response}>
-              <ResponseDetails
-                status={shown?.status}
-                timing={
-                  meta?.serverMs !== undefined
-                    ? `server ${formatMs(meta.serverMs)}`
-                    : shown
-                      ? formatMs(shown.ms)
-                      : undefined
-                }
-                busy={busy}
-                busyLabel={probe.phase === 'queued' ? inspectorCopy.queued : inspectorCopy.loading}
-                error={probe.phase === 'error' ? inspectorCopy.failed : undefined}
-                rows={responseRows(meta, palette)}
-              />
+              {probe.phase === 'error' && (
+                <p role="alert" className="text-xs text-danger">
+                  {inspectorCopy.failed}
+                </p>
+              )}
             </InspectorSection>
             <IconSetSection
               preview={preview}
               domain={query.domain}
               variant={variant}
               palette={palette}
-              colors={colors}
+              colors={null}
               ready={ready?.domain === query.domain}
               traced={ready?.color.meta.vector === 'traced'}
               busy={setDownloader.busy}
               error={setDownloader.failed ? iconSetCopy.failed : undefined}
+              initialSet={session.set}
+              onSetChange={(set) => (session.set = set)}
+              initialName={session.named}
+              onNameChange={(named) => (session.named = named)}
+              onEdit={(name) => {
+                openInEditor(
+                  session,
+                  projectFromSite({ target: query.domain, variant, palette, name }),
+                )
+                onEdit()
+              }}
               onDownload={(input) =>
                 void setDownloader.downloadZip(setRoot(input.domain, input.set), () =>
                   buildIconSet(input, { origin, fetch, now: new Date() }),
                 )
               }
             />
-            <InspectorSection
-              title={inspectorCopy.export}
-              className={inspectorFooter ? 'border-b-0' : undefined}
-            >
+            <InspectorSection title={inspectorCopy.export}>
               <ExportPanel
+                link={hostedUrl(snippetRequest)}
+                linkLabel={inspectorCopy.copyLink}
+                linkNote={
+                  isComposed(variant)
+                    ? plainTargets.has(target)
+                      ? inspectorCopy.linkPlain
+                      : inspectorCopy.linkPlainColored
+                    : undefined
+                }
                 targets={snippetTargets}
                 target={target}
                 onTargetChange={setTarget}
-                sources={snippetSources.map((option) => ({
-                  ...option,
-                  disabled: !allowedSources.includes(option.id),
-                }))}
+                sources={snippetSources.filter(({ id }) => allowedSources.includes(id))}
                 source={snippetRequest.source}
                 onSourceChange={setSource}
                 modes={target === 'css' ? cssModes : undefined}
                 mode={cssMode}
                 onModeChange={setCssMode}
-                note={
-                  siteColored
-                    ? inspectorCopy.siteColorsHint
-                    : bareShape && plateMove
-                      ? inspectorCopy.ownPlateHint(plateMove)
-                      : undefined
-                }
                 hint={
-                  hint === 'client'
-                    ? inspectorCopy.clientHint
-                    : hint === 'mask'
-                      ? inspectorCopy.maskHint
-                      : hint === 'markdownPlain'
-                        ? inspectorCopy.markdownPlainHint
-                        : hint
-                          ? inspectorCopy.sourceHints[hint](host)
-                          : undefined
+                  bareShape && plateMove && hint !== 'markdownPlain'
+                    ? inspectorCopy.ownPlateHint(plateMove)
+                    : hint === 'client'
+                      ? inspectorCopy.clientHint
+                      : hint === 'mask'
+                        ? inspectorCopy.maskHint
+                        : hint === 'markdownPlain'
+                          ? inspectorCopy.markdownPlainHint
+                          : hint
+                            ? inspectorCopy.sourceHints[hint](host)
+                            : undefined
                 }
                 files={snippet.kind === 'files' ? snippet.files : null}
                 pendingLabel={inspectorCopy.embedding}
                 error={
-                  snippet.kind === 'pending' && (svgTexts.failed || customFailed)
-                    ? inspectorCopy.failed
-                    : undefined
+                  snippet.kind === 'pending' && svgTexts.failed ? inspectorCopy.failed : undefined
                 }
                 copyLabel={inspectorCopy.copy}
                 copiedLabel={inspectorCopy.copied}
@@ -658,6 +607,8 @@ function SiteStudio({
                 sourceLabel={inspectorCopy.source}
                 modeLabel={inspectorCopy.cssMode}
               />
+            </InspectorSection>
+            <InspectorSection title={inspectorCopy.downloads}>
               <DownloadActions
                 svgLabel={inspectorCopy.download}
                 pngLabel={inspectorCopy.downloadPng}
@@ -678,16 +629,58 @@ function SiteStudio({
                 error={downloader.failed ? inspectorCopy.failed : undefined}
                 onDownload={(format) =>
                   void downloader.download(
-                    { domain: query.domain, variant, palette, colors },
+                    { domain: query.domain, variant, palette },
                     format,
                     rasterSize,
                   )
                 }
                 onDownloadAll={() =>
-                  void downloader.downloadAll({ domain: query.domain, palette, colors }, rasters)
+                  void downloader.downloadAll({ domain: query.domain, palette }, rasters)
                 }
               />
             </InspectorSection>
+            <InspectorDetails
+              title={inspectorCopy.details}
+              status={[shown?.status, timing].filter(Boolean).join(' · ')}
+              className={inspectorFooter ? 'border-b-0' : undefined}
+            >
+              <DetailsPart title={inspectorCopy.palette}>
+                <PaletteList
+                  entries={[
+                    { color: palette?.light.plate, label: 'light plate' },
+                    { color: palette?.dark.plate, label: 'dark plate' },
+                    { color: palette?.accent, label: 'accent' },
+                    { color: palette?.light.text, label: 'light text' },
+                    { color: palette?.dark.text, label: 'dark text' },
+                  ]}
+                />
+                {textRatio !== null && (
+                  <ContrastLine
+                    label={inspectorCopy.textOnPlate}
+                    ratio={textRatio}
+                    level={wcagLevel(textRatio)}
+                  />
+                )}
+                {monoRatio !== null && (
+                  <ContrastLine
+                    label={inspectorCopy.monoOnPlate}
+                    ratio={monoRatio}
+                    level={wcagLevel(monoRatio)}
+                  />
+                )}
+              </DetailsPart>
+              <DetailsPart title={inspectorCopy.response}>
+                <ResponseDetails
+                  status={shown?.status}
+                  timing={timing}
+                  busy={busy}
+                  busyLabel={
+                    probe.phase === 'queued' ? inspectorCopy.queued : inspectorCopy.loading
+                  }
+                  rows={responseRows(meta, palette)}
+                />
+              </DetailsPart>
+            </InspectorDetails>
             {inspectorFooter}
           </Inspector>
         </div>

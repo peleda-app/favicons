@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 
 import type { Fetcher } from '../src/data/probe.ts'
 import { shuffled } from '../src/lib/studio.ts'
-import { count } from './counts.ts'
-import { readJson } from './stats.ts'
+import { count, readJson } from './counts.ts'
 
 export const PROJECTS_URL = 'https://stats.favicons.page/projects.json'
 

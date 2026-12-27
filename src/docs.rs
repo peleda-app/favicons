@@ -8,7 +8,7 @@ use http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, LOCATIO
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 
 use crate::contract::H_CDN_CACHE_CONTROL;
-use crate::studio::{Encoded, SITE_HEADERS, inline_script_hashes};
+use crate::studio::{Encoded, SITE_HEADERS, STATS_ORIGIN, inline_script_hashes};
 
 const MAX_BYTES: u64 = 64 << 20;
 const MAX_DEPTH: usize = 8;
@@ -131,7 +131,7 @@ impl File {
             scripts.extend(inline_script_hashes(std::str::from_utf8(&body)?));
             Some(HeaderValue::from_str(&format!(
                 "default-src 'none'; script-src {}; style-src 'self' 'unsafe-inline'; \
-                 img-src 'self' data:; connect-src 'self'; \
+                 img-src 'self' data:; connect-src 'self' {STATS_ORIGIN}; \
                  base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
                 scripts.join(" ")
             ))?)
@@ -286,6 +286,20 @@ pub mod tests {
                 "guide/badges.md"
             ]
         );
+        std::fs::remove_dir_all(site).unwrap();
+    }
+
+    #[test]
+    fn pages_may_ask_only_this_server_and_the_published_counts() {
+        let site = site();
+        let docs = Docs::load(&site.join("docs"), DOCS).unwrap();
+        let r = docs.serve("guide/badges", &HeaderMap::new());
+        let csp = r.headers()[CONTENT_SECURITY_POLICY].to_str().unwrap();
+        assert!(
+            csp.contains("; connect-src 'self' https://stats.favicons.page; "),
+            "{csp}"
+        );
+        assert!(csp.contains("; img-src 'self' data:; "), "{csp}");
         std::fs::remove_dir_all(site).unwrap();
     }
 

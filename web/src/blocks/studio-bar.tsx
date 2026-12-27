@@ -39,21 +39,22 @@ function Mark({ className }: { className?: string }) {
 
 export function StudioBrand({
   homeHref,
+  compact = false,
   className,
   ...props
-}: ComponentProps<'div'> & { homeHref?: string }) {
+}: ComponentProps<'div'> & { homeHref?: string; compact?: boolean }) {
   const look =
     'inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-md text-md font-bold tracking-tight'
   const content = (
     <>
       <Mark className="size-8 shrink-0" />
-      <span className="min-w-0 truncate">favicons.page</span>
+      <span className={cn('min-w-0 truncate', compact && 'max-sm:sr-only')}>favicons.page</span>
     </>
   )
   return (
     <div
       data-slot="studio-brand"
-      className={cn('flex min-w-0 shrink-0 items-center lg:w-56', className)}
+      className={cn('flex min-w-0 shrink-0 items-center', !compact && 'lg:w-56', className)}
       {...props}
     >
       {homeHref ? (

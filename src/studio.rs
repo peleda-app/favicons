@@ -22,7 +22,7 @@ pub struct Studio {
 }
 
 const MOVED: &str = include_str!("../site/moved.html");
-const STATS_ORIGIN: &str = "https://stats.favicons.page";
+pub const STATS_ORIGIN: &str = "https://stats.favicons.page";
 
 const EMBEDDED: Option<Studio> = include!(concat!(env!("OUT_DIR"), "/studio.rs"));
 

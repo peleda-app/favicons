@@ -101,6 +101,11 @@ describe('the built blog', () => {
     expect(data['@graph'][1].itemListElement).toHaveLength(3)
   })
 
+  test('every page has the way back to the Studio', async () => {
+    for (const name of ['index.html', 'sizes.html', '404.html'])
+      expect((await read(name)).match(/<a data-slot="studio-return" href="\/"/g)).toHaveLength(1)
+  })
+
   test('pictures keep their place while they load', async () => {
     const html = await read('sizes.html')
     expect(html).toMatch(

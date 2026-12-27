@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { Mode } from '../content/create.ts'
 import { isCreateHash } from '../lib/create.ts'
 import type { IconSet } from '../lib/icon-set.ts'
-import type { EditorMemory } from './create.ts'
+import type { EditorMemory, ProjectState } from './create.ts'
 
 export const FLUSH = 'favicons:flush'
 
@@ -15,6 +15,8 @@ export interface SiteName {
 export interface StudioSession {
   readonly hashes: Record<Mode, string>
   editor: EditorMemory | null
+  change: ProjectState['change'] | null
+  blocked: 'off' | 'error' | null
   seed: string | null
   set: IconSet
   named: SiteName | null
@@ -24,6 +26,8 @@ export interface StudioSession {
 export const newSession = (): StudioSession => ({
   hashes: { sites: '', create: '#/create' },
   editor: null,
+  change: null,
+  blocked: null,
   seed: null,
   set: 'website',
   named: null,

@@ -1,4 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
@@ -111,6 +120,16 @@ export function CreateStudio(props: CreateStudioProps) {
   const { origin, fetch, homeHref, links, modeSwitch, onBack } = props
   const [status, retry, turnedOff] = useCreateStatus(origin, fetch)
   const site = useSiteInAddress(props.session)
+  const { session } = props
+  const { phase } = status
+  const blocked = !site && (phase === 'off' || phase === 'error') ? phase : null
+  useLayoutEffect(() => {
+    if (!session) return undefined
+    session.blocked = blocked
+    return () => {
+      session.blocked = null
+    }
+  }, [session, blocked])
   if (status.phase === 'on' || site) {
     return <Editor {...props} status={status} onRetry={retry} onTurnedOff={turnedOff} />
   }

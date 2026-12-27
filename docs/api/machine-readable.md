@@ -11,7 +11,7 @@ All compiled into the binary. Names and absolute URLs come from `server.public_u
 | ---- | ---- |
 | `/` | JSON pointer: `name`, `version`, `description`, `docs`, `openapi`, `llms`, `example`, `source`, `author` and `sponsor`. Browsers (`Accept: text/html`) get the [Studio](../self-hosting/configuration.md#the-studio) instead; with a query string they are sent to the plain `/` first. A CDN must not store this address, and `CDN-Cache-Control: no-store` says so. |
 | `/openapi.json` | OpenAPI 3.1, generated at start from the config: its origin, version and configured catalogs (as an enum). |
-| `/llms.txt` | How to use the API, and how to [make an icon](../guide/create-icon.md) for somebody's site or app, for language models and agents ([llmstxt.org](https://llmstxt.org)). |
+| `/llms.txt` | How to use the API, and how to [make an icon](../guide/create-icon.md) for somebody's site or app and [control the Studio](../guide/agents.md), for language models and agents ([llmstxt.org](https://llmstxt.org)). |
 | `/sitemap.xml` | The URLs of `/openapi.json` and `/llms.txt`. |
 | `/robots.txt` | Every bot may fetch and index everything, icons included. |
 | `/.well-known/security.txt` | Where to report vulnerabilities ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116)), with an `Expires` six months ahead. |

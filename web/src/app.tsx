@@ -60,6 +60,7 @@ import {
   welcomeSlides,
 } from './content/studio.ts'
 import { CreateStudio } from './create.tsx'
+import { useAgentApi } from './data/agent-api.ts'
 import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import { openInEditor } from './data/create.ts'
@@ -199,6 +200,7 @@ function ModeSwitch({
 
 export function Studio(props: StudioProps) {
   const [mode, setMode, session] = useMode()
+  useAgentApi({ origin: props.origin, fetch: props.fetch, session })
   const modeSwitch = <ModeSwitch mode={mode} onChange={setMode} session={session} />
   if (mode === 'sites') {
     return (

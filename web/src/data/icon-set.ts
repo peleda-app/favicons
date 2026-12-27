@@ -78,10 +78,10 @@ export interface IconSetOptions {
   readonly deflate?: Deflate
 }
 
-export async function buildIconSet(
+export async function iconSetEntries(
   input: IconSetInput,
-  { origin = DEFAULT_ORIGIN, fetch, now, draw = drawPng, deflate = deflateRaw }: IconSetOptions,
-): Promise<Uint8Array<ArrayBuffer>> {
+  { origin = DEFAULT_ORIGIN, fetch, draw = drawPng, deflate = deflateRaw }: IconSetOptions,
+): Promise<ZipEntry[]> {
   const { domain, set, colors } = input
   const color = await fetchIcon(iconUrl(origin, targetOf(domain), plainColor), { fetch })
   const palette = input.palette ?? color.meta.palette
@@ -145,7 +145,15 @@ export async function buildIconSet(
     const catalog = await catalogSummary(origin, domain, fetch)
     await text('LICENSE.md', bundleLicense({ domain, license: color.meta.license, catalog }))
   }
-  return zipArchive(entries, {
+  return entries
+}
+
+export async function buildIconSet(
+  input: IconSetInput,
+  options: IconSetOptions,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const { now } = options
+  return zipArchive(await iconSetEntries(input, options), {
     year: now.getUTCFullYear(),
     month: now.getUTCMonth() + 1,
     day: now.getUTCDate(),

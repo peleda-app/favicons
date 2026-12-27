@@ -814,6 +814,18 @@ describe('the editor', () => {
   })
 })
 
+describe('the safe zone', () => {
+  test('is on at first and can be hidden', async () => {
+    await open('#/create')
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    const zones = () => all('[data-slot="artboard"] [data-slot="safe-zone"]')
+    expect(zones().length).toBeGreaterThan(0)
+    for (const zone of zones()) expect(zone.querySelectorAll('path').length).toBeGreaterThan(0)
+    await click(copy.safeZone)
+    expect(zones()).toHaveLength(0)
+  })
+})
+
 describe('an uploaded file', () => {
   test('replaces the icon, is remembered and can be removed', async () => {
     await open('#/create')

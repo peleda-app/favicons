@@ -3,7 +3,9 @@ import { type ReactNode, useState } from 'react'
 
 import { createCopy as copy } from '../content/create.ts'
 import type { CanvasViewState } from '../data/canvas-view.ts'
+import { useZoneLines } from '../data/safe-zone.ts'
 import type { Scheme } from '../lib/custom-colors.ts'
+import { ZONE_SIZE, type ZoneLine } from '../lib/safe-zone.ts'
 import type { Ground } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
 import { Button, cn, IconButton, Spinner } from '../ui/kit.tsx'
@@ -11,19 +13,18 @@ import { BoardCanvas } from './board-canvas.tsx'
 import { type DrawIcon, Glyph } from './icon-previews.tsx'
 import { checkerboard } from './studio-canvas.tsx'
 
-function SafeZone() {
+function SafeZone({ lines }: { lines: readonly ZoneLine[] }) {
   return (
     <svg
-      viewBox="0 0 100 100"
+      viewBox={`0 0 ${ZONE_SIZE} ${ZONE_SIZE}`}
       fill="none"
-      stroke="#ffffff"
-      strokeWidth="1"
-      strokeDasharray="4 3"
-      vectorEffect="non-scaling-stroke"
-      className="pointer-events-none absolute inset-0 size-full mix-blend-difference"
+      aria-hidden="true"
+      data-slot="safe-zone"
+      className="pointer-events-none absolute inset-0 size-full"
     >
-      <circle cx="50" cy="50" r="40" vectorEffect="non-scaling-stroke" />
-      <path d="M50 0v100M0 50h100" opacity=".45" vectorEffect="non-scaling-stroke" />
+      {lines.map(({ ink, width, path }) => (
+        <path key={`${ink}-${width}`} d={path} stroke={ink} strokeWidth={width} />
+      ))}
     </svg>
   )
 }
@@ -58,6 +59,8 @@ export function CreateCanvas({
   children,
 }: CreateCanvasProps) {
   const [zone, setZone] = useState(true)
+  const marked = zone && !loading && !problem
+  const lines = useZoneLines(preview(variant, scheme), marked)
   const icon = (wanted: StudioVariant, ground: Ground, className: string) => (
     <Glyph {...preview(wanted, ground)} className={className} />
   )
@@ -81,7 +84,7 @@ export function CreateCanvas({
       ) : (
         icon(variant, scheme, 'size-full')
       )}
-      {zone && !loading && !problem && <SafeZone />}
+      {marked && <SafeZone lines={lines} />}
     </span>
   )
   return (

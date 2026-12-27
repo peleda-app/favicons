@@ -65,17 +65,25 @@ export function IconPreview({
   )
 }
 
+export const HEADING_SPACE = 44
+
 export function CanvasHeading({
   lead,
   text,
+  covered = false,
   className,
   ...props
-}: Omit<ComponentProps<'h1'>, 'children'> & { lead: ReactNode; text: ReactNode }) {
+}: Omit<ComponentProps<'h1'>, 'children'> & {
+  lead: ReactNode
+  text: ReactNode
+  covered?: boolean
+}) {
   return (
     <h1
       data-slot="canvas-heading"
       className={cn(
-        'pointer-events-none absolute start-4 end-4 top-5 z-10 text-sm font-medium text-fg-subtle sm:start-8',
+        'pointer-events-none absolute start-4 end-4 top-5 z-10 text-sm font-medium text-fg-subtle transition-opacity duration-moderate-01 ease-productive sm:start-8',
+        covered && 'lg:opacity-0',
         className,
       )}
       {...props}

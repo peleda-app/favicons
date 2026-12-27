@@ -257,6 +257,54 @@ describe('Studio', () => {
     expect(corner.childNodes).toHaveLength(0)
   })
 
+  test('the heading of the canvas gives way to the board and comes back', async () => {
+    const real = globalThis.ResizeObserver
+    const seen: (() => void)[] = []
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        seen.push(callback)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    const box = (selector: string, sizes: Record<string, number>) =>
+      Object.defineProperties(
+        document.querySelector(selector)!,
+        Object.fromEntries(Object.entries(sizes).map(([key, value]) => [key, { value }])),
+      )
+    const covered = () =>
+      document.querySelector('[data-slot="canvas-heading"]')!.classList.contains('lg:opacity-0')
+    const scroll = (deltaY: number) =>
+      act(async () => {
+        const event = new view.WheelEvent('wheel', { deltaX: 0, deltaY, cancelable: true })
+        document
+          .querySelector('[data-slot="pan-zoom-surface"]')!
+          .dispatchEvent(event as unknown as globalThis.Event)
+      })
+    try {
+      await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+      expect(covered()).toBe(false)
+      box('[data-slot="pan-zoom-surface"]', { clientWidth: 1200, clientHeight: 900 })
+      box('[data-slot="pan-zoom-content"]', { offsetWidth: 1000, offsetHeight: 1000 })
+      for (const tile of all('[data-slot="pan-zoom-content"] [data-tile]'))
+        Object.defineProperties(tile, {
+          offsetLeft: { value: 300 },
+          offsetTop: { value: 300 },
+          offsetWidth: { value: 200 },
+          offsetHeight: { value: 200 },
+        })
+      await act(async () => seen.forEach((resize) => resize()))
+      expect(covered()).toBe(false)
+      await scroll(60)
+      expect(covered()).toBe(true)
+      await scroll(-60)
+      expect(covered()).toBe(false)
+    } finally {
+      globalThis.ResizeObserver = real
+    }
+  })
+
   test('the sets are next to the previews and open their window', async () => {
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     const sets = (slot: string) =>

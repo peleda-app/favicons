@@ -37,7 +37,7 @@ import { type BarNotice, SelectionBar } from './blocks/selection-bar.tsx'
 import { defaultCode, SiteExport } from './blocks/site-export.tsx'
 import { SponsorLink } from './blocks/sponsor-link.tsx'
 import { type BarLink, BarLinks, QueryField, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
-import { CanvasHeading, IconPreview, StudioCanvas } from './blocks/studio-canvas.tsx'
+import { CanvasHeading, HEADING_SPACE, IconPreview, StudioCanvas } from './blocks/studio-canvas.tsx'
 import { StudioIcon } from './blocks/studio-icon.tsx'
 import { TileNote } from './blocks/tile-note.tsx'
 import {
@@ -507,7 +507,11 @@ function SiteStudio({
             )}
           </SidePanel>
           <StudioCanvas>
-            <CanvasHeading lead={canvasHeading.lead} text={canvasHeading.text} />
+            <CanvasHeading
+              lead={canvasHeading.lead}
+              text={canvasHeading.text}
+              covered={canvas.ready && canvas.view.y < HEADING_SPACE}
+            />
             <div className="h-24 shrink-0 lg:hidden" />
             <PreviewStrip {...previews} />
             <IconPreview

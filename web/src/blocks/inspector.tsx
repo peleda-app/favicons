@@ -1,4 +1,4 @@
-import { ArchiveIcon, ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 
 import type { CodeLanguage } from '../lib/code-tokens.ts'
@@ -439,170 +439,31 @@ export function ExportPanel<T extends string, S extends string, M extends string
   )
 }
 
-export type DownloadFormat = 'svg' | 'png' | 'webp'
-
-export type DownloadActionsProps = Omit<ComponentProps<'div'>, 'children'> & {
-  svgLabel?: string
-  pngLabel?: string
-  webpLabel?: string
-  sizeLabel?: string
-  sizes?: readonly number[]
-  size?: number
-  onSizeChange?: (size: number) => void
-  rasterDisabled?: boolean
-  rasterHint?: ReactNode
-  zipLabel?: string
-  zipHint?: ReactNode
-  webp?: boolean
-  busy?: boolean
-  error?: string
-  onDownload: (format: DownloadFormat) => void
-  onDownloadAll?: () => void
-}
-
-export function DownloadActions({
-  svgLabel = 'Download SVG',
-  pngLabel = 'PNG',
-  webpLabel = 'WebP',
-  sizeLabel = 'Raster size',
-  sizes,
-  size,
-  onSizeChange,
-  rasterDisabled = false,
-  rasterHint,
-  zipLabel = 'Download all (.zip)',
-  zipHint,
-  webp = false,
-  busy = false,
-  error,
-  onDownload,
-  onDownloadAll,
-  className,
-  ...props
-}: DownloadActionsProps) {
-  const noRaster = busy || rasterDisabled
-  return (
-    <div data-slot="download-actions" className={cn('flex flex-col gap-1.5', className)} {...props}>
-      <div className="flex items-center gap-1.5">
-        <Button
-          size="sm"
-          className="min-w-0 grow basis-0"
-          loading={busy}
-          aria-label={svgLabel}
-          onClick={() => onDownload('svg')}
-        >
-          SVG
-        </Button>
-        {sizes && size !== undefined && onSizeChange && (
-          <span className="w-20 shrink-0">
-            <Select
-              value={String(size)}
-              disabled={noRaster}
-              aria-label={sizeLabel}
-              dir="ltr"
-              onChange={(event) => {
-                const parsed = Number(event.currentTarget.value)
-                if (sizes.includes(parsed)) onSizeChange(parsed)
-              }}
-              className="min-h-6.5 font-mono tabular-nums"
-            >
-              {sizes.map((option) => (
-                <option key={option} value={String(option)}>
-                  {option} px
-                </option>
-              ))}
-            </Select>
-          </span>
-        )}
-        <Button
-          size="sm"
-          variant="outline"
-          className="min-w-0 grow basis-0"
-          disabled={noRaster}
-          aria-label={`Download ${pngLabel}`}
-          onClick={() => onDownload('png')}
-        >
-          {pngLabel}
-        </Button>
-        {webp && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="min-w-0 grow basis-0"
-            disabled={noRaster}
-            aria-label={`Download ${webpLabel}`}
-            onClick={() => onDownload('webp')}
-          >
-            {webpLabel}
-          </Button>
-        )}
-      </div>
-      {rasterHint && <InspectorHint>{rasterHint}</InspectorHint>}
-      {onDownloadAll && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onDownloadAll}>
-          <ArchiveIcon aria-hidden="true" />
-          {zipLabel}
-        </Button>
-      )}
-      {zipHint && onDownloadAll && <InspectorHint>{zipHint}</InspectorHint>}
-      {error && (
-        <p role="alert" className="text-2xs text-danger">
-          {error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-const detailsRow =
-  'min-h-10 w-full cursor-pointer list-none items-center gap-2 px-3.5 text-start text-xs font-semibold text-fg outline-none select-none focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset'
-
 export function InspectorDetails({
   title,
   status,
-  onShow,
   children,
-  className,
 }: {
   title: string
   status?: string
-  onShow: () => void
   children: ReactNode
-  className?: string
 }) {
-  const row = (icon: string) => (
-    <>
-      <ChevronRightIcon
-        aria-hidden="true"
-        className={cn('size-3.5 shrink-0 text-fg-subtle', icon)}
-      />
-      <span className="flex-1">{title}</span>
-      {status && (
-        <span dir="ltr" className="truncate font-mono text-2xs font-normal text-fg-subtle">
-          {status}
-        </span>
-      )}
-    </>
-  )
   return (
-    <div
-      data-slot="inspector-details"
-      className={cn('border-b border-border last:border-b-0', className)}
-    >
-      <button
-        type="button"
-        onClick={onShow}
-        className={cn('hidden hover:bg-bg-hover lg:flex', detailsRow)}
-      >
-        {row('rotate-180')}
-      </button>
-      <details className="group lg:hidden">
-        <summary className={cn('flex [&::-webkit-details-marker]:hidden', detailsRow)}>
-          {row('group-open:rotate-90')}
-        </summary>
-        <div className="flex flex-col gap-4 px-3.5 pb-3.5">{children}</div>
-      </details>
-    </div>
+    <details data-slot="inspector-details" className="group border-b border-border last:border-b-0">
+      <summary className="flex min-h-10 w-full cursor-pointer list-none items-center gap-2 px-3.5 text-start text-xs font-semibold text-fg outline-none select-none focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-fg-subtle group-open:rotate-90"
+        />
+        <span className="flex-1">{title}</span>
+        {status && (
+          <span dir="ltr" className="truncate font-mono text-2xs font-normal text-fg-subtle">
+            {status}
+          </span>
+        )}
+      </summary>
+      <div className="flex flex-col gap-4 px-3.5 pb-3.5">{children}</div>
+    </details>
   )
 }
 

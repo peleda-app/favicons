@@ -241,10 +241,10 @@ describe('CSS', () => {
         '  inline-size: 40px;',
         '  block-size: 40px;',
         '  vertical-align: middle;',
-        '  background-image: url("https://favicons.page/color/discord.com/superellipse");',
         '  background-position: center;',
         '  background-size: contain;',
         '  background-repeat: no-repeat;',
+        '  background-image: url("https://favicons.page/color/discord.com/superellipse");',
         '}',
       ].join('\n'),
     )
@@ -349,9 +349,21 @@ describe('visual centre', () => {
   const moved: IconPalette = { ...palette, offset: { x: 0, y: 7.5 }, monoOffset: { x: -2, y: 0 } }
   const bare: StudioVariant = { style: 'color', shape: 'none', theme: 'auto' }
 
+  const css = (change: Partial<SnippetRequest>) => all({ target: 'css', palette: moved, ...change })
+
+  test('the picture is the last line of its rule, so a long data URI hides nothing', () => {
+    for (const change of [{ variant: bare }, { variant: bareMono }, { cssMode: 'mask' as const }]) {
+      const code = css({ ...change, source: 'offline' })
+      const at = code.indexOf('url("data:')
+      expect(at).toBeGreaterThan(0)
+      expect(code.indexOf('translate:')).toBeGreaterThan(0)
+      expect(code.indexOf('translate:')).toBeLessThan(at)
+      expect(code.slice(code.indexOf('\n', at)).trimStart()).toStartWith('}')
+      if (code.includes('--favicons-ink:')) expect(code.indexOf('--favicons-ink:')).toBeLessThan(at)
+    }
+  })
+
   test('CSS of a bare icon tells how to move it on an own plate', () => {
-    const css = (change: Partial<SnippetRequest>) =>
-      all({ target: 'css', palette: moved, ...change })
     expect(css({ variant: bare })).toContain('/* on a plate of your own: translate: 0% 7.5%; */')
     expect(css({ variant: bareMono })).toContain('translate: -2% 0%;')
     expect(css({ cssMode: 'mask' })).toContain('translate: -2% 0%;')

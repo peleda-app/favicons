@@ -9,22 +9,26 @@ import {
   useState,
 } from 'react'
 
-import { CreateCanvas } from './blocks/create-canvas.tsx'
+import { ARTBOARD, CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
 import { CreateOff } from './blocks/create-off.tsx'
 import { Library, librarySetsOf, SiteCard, UploadPanel } from './blocks/create-source.tsx'
-import { type IconImage, IconSetSection } from './blocks/icon-set.tsx'
+import { defaultExport, ExportDialog, FloatingExport } from './blocks/export-dialog.tsx'
 import {
-  ChoiceRow,
-  DownloadActions,
-  Inspector,
-  InspectorHint,
-  InspectorSection,
-} from './blocks/inspector.tsx'
+  boardOf,
+  type IconImage,
+  noPreview,
+  PreviewBoard,
+  type PreviewProps,
+  PreviewStrip,
+} from './blocks/icon-previews.tsx'
+import { ExportSection } from './blocks/icon-set.tsx'
+import { ChoiceRow, Inspector } from './blocks/inspector.tsx'
 import { SidePanel } from './blocks/layers-panel.tsx'
 import { type BarLink, BarLinks, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
 import { StudioCanvas } from './blocks/studio-canvas.tsx'
 import { createCopy as copy, offCopy, uploadProblems } from './content/create.ts'
+import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import {
   type CreateStatus,
@@ -44,7 +48,6 @@ import { buildIconSet } from './data/icon-set.ts'
 import type { StudioSession } from './data/mode.ts'
 import { type Fetcher, svgDataUri } from './data/probe.ts'
 import { createSettle, SettleContext } from './data/settled-icons.tsx'
-import { DEFAULT_RASTER_SIZE, RASTER_SIZES, type RasterSize } from './lib/bundle.ts'
 import { rotateSvg } from './lib/compose-svg.ts'
 import {
   defaultProject,
@@ -77,6 +80,7 @@ export interface CreateStudioProps {
   links: readonly BarLink[]
   modeSwitch: ReactNode
   catalogsOffer?: ReactNode
+  sponsor?: ReactNode
   onBack: () => void
   session?: StudioSession
 }
@@ -165,6 +169,7 @@ function Editor({
   links,
   modeSwitch,
   catalogsOffer,
+  sponsor,
   status,
   onRetry,
   onTurnedOff,
@@ -179,13 +184,15 @@ function Editor({
   const { icon, upload } = project
   const icons = useIconSource(project, { origin, fetch })
   const site = isSiteIcon(icon)
+  const canvas = useCanvasView({ selected: ARTBOARD, centered: true })
   const [section, setSection] = useState<Section>(site ? 'edit' : 'source')
   const [pickedTab, setTab] = useState<'sets' | 'upload' | null>(null)
   const [scheme, setScheme] = useState<Scheme>('light')
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<UploadProblem | null>(null)
   const [original, setOriginal] = useState<{ upload: object; url: string } | null>(null)
-  const [size, setSize] = useState<RasterSize>(512)
+  const [exporting, setExporting] = useState(false)
+  const [choice, setChoice] = useState(defaultExport)
   const webp = useWebpSupport()
   const nameId = useId()
   const settle = useMemo(() => createSettle({ fetch }), [fetch])
@@ -281,7 +288,13 @@ function Editor({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const pinned = project.plate && project.dark ? pinTheme(look.variant, scheme) : look.variant
+  const previews: PreviewProps = {
+    preview: source ? preview : noPreview,
+    variant: look.variant,
+    palette: look.palette,
+    colors: look.colors,
+    name: title,
+  }
   const on = (value: Section, shown: string) => (section === value ? shown : 'hidden')
 
   return (
@@ -321,7 +334,7 @@ function Editor({
           <BarLinks links={links} />
         </StudioBar>
         <h1 className="sr-only">{copy.title}</h1>
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col max-lg:pb-19 lg:flex-row">
           <div className={cn('lg:contents', on('source', 'contents'))}>
             <SidePanel
               aria-label={copy.panel}
@@ -401,10 +414,16 @@ function Editor({
                   )}
                 </>
               )}
+              {sponsor && (
+                <div data-slot="panel-footer" className="mt-auto shrink-0">
+                  {sponsor}
+                </div>
+              )}
             </SidePanel>
           </div>
           <StudioCanvas>
             <CreateCanvas
+              canvas={canvas}
               preview={preview}
               variant={look.variant}
               scheme={scheme}
@@ -426,7 +445,11 @@ function Editor({
               }
               onUndo={undo}
               onRedo={redo}
-            />
+              strip={<PreviewStrip {...previews} />}
+            >
+              <PreviewBoard stacked {...previews} />
+            </CreateCanvas>
+            <FloatingExport disabled={!source} onClick={() => setExporting(true)} />
           </StudioCanvas>
           <div className="order-1 border-t border-border bg-bg-subtle px-3.5 pt-3 lg:hidden">
             <ChoiceRow
@@ -439,6 +462,11 @@ function Editor({
               value={section}
               onValueChange={setSection}
             />
+            {picture.failed && !exporting && section !== 'export' && (
+              <p role="alert" className="pt-2 text-2xs text-danger">
+                {copy.downloadFailed}
+              </p>
+            )}
           </div>
           <div className={cn('lg:contents', section === 'source' ? 'hidden' : 'contents')}>
             <Inspector className="order-2 lg:order-none">
@@ -461,7 +489,7 @@ function Editor({
                 />
               </div>
               <div className={cn('lg:contents', on('export', 'contents'))}>
-                <IconSetSection
+                <ExportSection
                   preview={preview}
                   domain={domain}
                   variant={look.variant}
@@ -473,10 +501,9 @@ function Editor({
                   error={zip.failed ? copy.downloadFailed : undefined}
                   title={title}
                   file={file}
-                  initialSet={session?.set}
-                  onSetChange={(set) => {
-                    if (session) session.set = set
-                  }}
+                  pictureError={picture.failed && !exporting ? copy.downloadFailed : undefined}
+                  onOpenSet={(set) => canvas.bring(boardOf(set))}
+                  onPicture={() => setExporting(true)}
                   lostHint={copy.lost}
                   onDownload={(input) =>
                     void zip.downloadZip(setRoot(file, input.set), () =>
@@ -487,35 +514,37 @@ function Editor({
                     )
                   }
                 />
-                <InspectorSection title={copy.picture}>
-                  <DownloadActions
-                    sizes={RASTER_SIZES}
-                    size={size}
-                    onSizeChange={(next) =>
-                      setSize(RASTER_SIZES.find((s) => s === next) ?? DEFAULT_RASTER_SIZE)
-                    }
-                    webp={webp}
-                    busy={picture.busy || !source}
-                    error={picture.failed ? copy.downloadFailed : undefined}
-                    onDownload={(format) =>
-                      void picture.download(
-                        {
-                          domain,
-                          variant: format === 'svg' ? look.variant : pinned,
-                          palette: look.palette,
-                          colors: look.colors,
-                          file,
-                        },
-                        format,
-                        size,
-                      )
-                    }
-                  />
-                </InspectorSection>
               </div>
             </Inspector>
           </div>
         </div>
+        {exporting && (
+          <ExportDialog
+            file={file}
+            variant={look.variant}
+            preview={preview}
+            choice={choice}
+            onChoice={setChoice}
+            webp={webp}
+            ready={source !== null}
+            busy={picture.busy}
+            failed={picture.failed}
+            onDownload={({ formats, sizes }) =>
+              void picture.download(
+                {
+                  domain,
+                  variant: look.variant,
+                  palette: look.palette,
+                  colors: look.colors,
+                  file,
+                },
+                formats,
+                sizes,
+              )
+            }
+            onClose={() => setExporting(false)}
+          />
+        )}
       </div>
     </SettleContext.Provider>
   )

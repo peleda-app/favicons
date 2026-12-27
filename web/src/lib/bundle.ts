@@ -57,14 +57,58 @@ export function rasterVariants(tile: StudioVariant): StudioVariant[] {
   return [v]
 }
 
+function pinOf(tile: StudioVariant): 'light' | 'dark' | undefined {
+  return tile.shape === 'none' && tile.theme !== 'auto' ? tile.theme : undefined
+}
+
+export function exportFiles(
+  file: string,
+  variant: StudioVariant,
+  formats: readonly BundleFormat[],
+  sizes: readonly RasterSize[],
+): BundleFile[] {
+  const tile = canonicalVariant(variant)
+  const drawn = rasterVariants(tile)
+  const pictures: StudioVariant[] = drawn.length
+    ? drawn
+    : [
+        { ...tile, theme: 'light' },
+        { ...tile, theme: 'dark' },
+      ]
+  return formats.flatMap((format): BundleFile[] =>
+    format === 'svg'
+      ? [{ path: fileName(file, tile, 'svg'), tile, format }]
+      : sizes.flatMap((size) =>
+          pictures.map((picture) => ({
+            path: fileName(file, picture, format, size),
+            tile: picture,
+            format,
+            size,
+            pin: pinOf(picture),
+          })),
+        ),
+  )
+}
+
+export function exportName(
+  file: string,
+  variant: StudioVariant,
+  files: readonly BundleFile[],
+): string {
+  const [only] = files
+  if (files.length === 1 && only) return only.path
+  return fileName(file, canonicalVariant(variant), 'svg').replace(/svg$/, 'zip')
+}
+
 export function bundleFiles(
   domain: string,
   rasters: readonly RasterFormat[],
   sizes: readonly RasterSize[] = RASTER_SIZES,
+  svg = true,
 ): BundleFile[] {
   const root = bundleRoot(domain)
   const tiles = gridVariants()
-  const svgs = tiles.map((tile): BundleFile => ({
+  const svgs = (svg ? tiles : []).map((tile): BundleFile => ({
     path: `${root}/svg/${fileName(domain, tile, 'svg')}`,
     tile,
     format: 'svg',
@@ -73,7 +117,7 @@ export function bundleFiles(
   const raster = rasters.flatMap((format) =>
     sizes.flatMap((size) =>
       variants.map((tile): BundleFile => {
-        const pin = tile.shape === 'none' && tile.theme !== 'auto' ? tile.theme : undefined
+        const pin = pinOf(tile)
         return {
           path: `${root}/${format}/${size}/${fileName(domain, tile, format)}`,
           tile,
@@ -160,7 +204,7 @@ export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInp
   )
   const scheme = (key: 'plate' | 'text' | 'mono' | 'monoPlate', label: string) =>
     `| ${label} | ${color(palette?.light[key])} | ${color(palette?.dark[key])} |`
-  const sample = svgFiles.find(
+  const vector = svgFiles.find(
     (file) =>
       file.tile.style === 'color' &&
       file.tile.shape === 'superellipse' &&
@@ -174,16 +218,21 @@ export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInp
       file.tile.shape === 'superellipse' &&
       file.tile.theme === 'light',
   )
+  const sample = vector ?? sampleRaster ?? files[0]
   const live = studioUrl(origin, domain, { style: 'color', shape: 'superellipse', theme: 'auto' })
   return [
     `# ${name} icons`,
     '',
     `Every variant of the ${name} icon from the favicons.page Studio, rendered on ${date}.`,
     '',
-    '- `svg/` holds the vector files. Auto files switch between their light and dark colours with `prefers-color-scheme`.',
+    ...(svgFiles.length
+      ? [
+          '- `svg/` holds the vector files. Auto files switch between their light and dark colours with `prefers-color-scheme`.',
+        ]
+      : []),
     ...(rasters.length && sizes.length
       ? [
-          `- ${rasters.map((f) => `\`${f}/\``).join(' and ')} hold rasters rendered directly from each vector at ${formatList(sizes.map(String))} px, one folder per size${sampleRaster ? ` (for example \`${relative(root, sampleRaster.path)}\`)` : ''}. Auto variants are SVG-only; rasters use explicit light and dark themes.`,
+          `- ${rasters.map((f) => `\`${f}/\``).join(' and ')} hold rasters rendered directly from each vector at ${formatList(sizes.map(String))} px, one folder per size${sampleRaster ? ` (for example \`${relative(root, sampleRaster.path)}\`)` : ''}. Rasters use explicit light and dark themes.`,
         ]
       : []),
     '- Licence and attribution are in `LICENSE.md`.',
@@ -212,7 +261,7 @@ export function bundleReadme({ origin, domain, palette, files, date }: ReadmeInp
     '## Usage',
     '',
     '```html',
-    `<img src="${sample ? relative(root, sample.path) : 'svg/icon.svg'}" width="40" height="40" alt="${iconName(domain).replace(/[&"<]/g, '')}">`,
+    `<img src="${sample ? relative(root, sample.path) : 'icon.svg'}" width="40" height="40" alt="${iconName(domain).replace(/[&"<]/g, '')}">`,
     '```',
     '',
     `To load the icon live instead of shipping the file, use <${live}> or the snippets in the Studio; the CSS snippets name this icon \`.${iconClass(domain)}\`.`,

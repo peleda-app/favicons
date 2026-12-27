@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { readJson } from './stats.ts'
+import { readJson } from './counts.ts'
 
 describe('readJson', () => {
   test('asks without credentials or referrer and returns the body', async () => {

@@ -46,8 +46,6 @@ export const createCopy = {
   safeZone: 'Safe zone',
   undo: 'Undo',
   redo: 'Redo',
-  tabsCard: 'Browser tab',
-  sizesCard: 'Small sizes',
   theme: 'Theme',
   themeSame: 'Dark uses the same colors until you change it.',
   themeReset: 'Same as light',
@@ -75,7 +73,6 @@ export const createCopy = {
   shape: 'Shape',
   noPlate:
     'The icon fills the whole picture. Phones and macOS still get the last background you picked.',
-  picture: 'Single picture',
   lost: 'Hard to see on some backgrounds. Pick a background.',
   downloadFailed: 'The download failed. Try again.',
 } as const

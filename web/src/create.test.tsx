@@ -299,20 +299,43 @@ describe('switching', () => {
   })
 })
 
+describe('the sponsor link', () => {
+  const last = () => document.querySelector('[data-slot="side-panel"]')?.lastElementChild
+  const ends = () => {
+    expect(last()?.getAttribute('data-slot')).toBe('panel-footer')
+    expect(last()?.textContent).toBe('You run the server.I run on energy drinks.')
+    expect(last()?.querySelector('a')?.getAttribute('href')).toContain(
+      'utm_source=favicons-self-hosted',
+    )
+  }
+
+  test('ends the left panel below the icon sets and the upload', async () => {
+    await open('#/create')
+    ends()
+    await click(copy.upload)
+    ends()
+  })
+
+  test('stays when the server has no icon sets', async () => {
+    about = () => Response.json({ enabled: false, max_bytes: 1 })
+    await open('#/create/github.com')
+    expect(document.querySelector('[data-slot="sets-off"]')).not.toBeNull()
+    ends()
+  })
+})
+
 describe('an icon of a website', () => {
   const off = () => Response.json({ enabled: false, max_bytes: 1 })
   const card = () => document.querySelector('[data-slot="site-card"]')
 
   test('opens from the panel with its look and set, and Back returns to it', async () => {
     await open('#/mono/github.com/circle')
-    await click('Desktop')
     await click('Open in editor')
     expect(view.location.hash).toStartWith(
       '#/create/github.com?name=Github&style=mono&shape=circle',
     )
     expect(card()?.textContent).toContain('From github.com')
     expect(artboard()).toContain('#111111')
-    expect(button('Desktop').getAttribute('aria-checked')).toBe('true')
     expect(button('Edit').getAttribute('aria-checked')).toBe('true')
     await click('Website icons')
     expect(view.location.hash).toBe('#/mono/github.com/circle')
@@ -418,6 +441,22 @@ describe('an icon of a website', () => {
     await click('Open in editor')
     expect(view.location.hash).toContain('name=Acme')
     expect(view.location.hash).toContain('rotate=30')
+  })
+
+  test('exports the icon on the canvas from its own dialog', async () => {
+    await open('#/create/github.com')
+    await click('Single pictureSVG, PNG or WebP')
+    const dialog = document.querySelector('dialog')!
+    expect(dialog.open).toBe(true)
+    expect(dialog.textContent).toContain('Export icon')
+    expect(dialog.querySelector('[data-export]')).toBeNull()
+    expect(dialog.textContent).not.toContain('All icons')
+    await click('Cancel')
+    expect(document.querySelector('dialog')).toBeNull()
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-slot="floating-export"]')!.click(),
+    )
+    expect(document.querySelector('dialog')?.open).toBe(true)
   })
 
   test('undo by keyboard waits until the dialog is closed', async () => {
@@ -589,6 +628,83 @@ describe('the editor', () => {
     expect(document.body.textContent).toContain(copy.themeSame)
   })
 
+  test('has the same previews on the canvas as the websites, with the name', async () => {
+    await open('#/create')
+    const captions = () =>
+      [...document.querySelectorAll('[data-slot="previews"] figcaption')].map((c) => c.textContent)
+    const here = captions()
+    expect(here).toHaveLength(8)
+    const next = document.querySelector('[data-slot="previews"]')!.nextElementSibling!
+    expect(next.querySelector('[data-slot="artboard"]')).not.toBeNull()
+    await type(copy.name, 'Orbit')
+    expect(document.querySelector('[data-slot="previews"]')!.textContent).toContain('Orbit')
+    const strip = document.querySelector('[data-slot="preview-strip"]')!
+    expect(strip.textContent).toContain('Orbit')
+    expect(strip.nextElementSibling!.querySelector('[data-slot="artboard"]')).not.toBeNull()
+    expect(document.querySelector('aside figure')).toBeNull()
+    await click('Website icons')
+    expect(captions()).toEqual([...here.slice(3), ...here.slice(0, 3)])
+  })
+
+  test('the canvas opens centred and goes to the previews when a set is picked', async () => {
+    const real = globalThis.ResizeObserver
+    const seen: (() => void)[] = []
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        seen.push(callback)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    const box = (selector: string, sizes: Record<string, number>) =>
+      Object.defineProperties(
+        document.querySelector(selector)!,
+        Object.fromEntries(Object.entries(sizes).map(([key, value]) => [key, { value }])),
+      )
+    const at = () =>
+      document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
+    try {
+      await open('#/create')
+      box('[data-slot="pan-zoom-surface"]', { clientWidth: 1300, clientHeight: 900 })
+      box('[data-slot="pan-zoom-content"]', { offsetWidth: 768, offsetHeight: 740 })
+      box('[data-slot="preview-devices"]', {
+        offsetLeft: 8,
+        offsetTop: 8,
+        offsetWidth: 752,
+        offsetHeight: 340,
+      })
+      box('[data-tile="artboard"]', {
+        offsetLeft: 224,
+        offsetTop: 372,
+        offsetWidth: 320,
+        offsetHeight: 320,
+      })
+      await act(async () => seen.forEach((resize) => resize()))
+      const start = at()
+      const [x, y, scale] = start.match(/[\d.]+/g)!.map(Number)
+      expect(x! + 384 * scale!).toBeCloseTo(650)
+      expect(y! + 532 * scale!).toBeCloseTo(450)
+      await act(async () => {
+        const event = new view.WheelEvent('wheel', { deltaX: 0, deltaY: 300, cancelable: true })
+        document
+          .querySelector('[data-slot="pan-zoom-surface"]')!
+          .dispatchEvent(event as unknown as globalThis.Event)
+      })
+      expect(at()).not.toBe(start)
+      const away = at()
+      await click('Download mobile icons (.zip)')
+      await act(async () => void (await Bun.sleep(500)))
+      expect(at()).not.toBe(away)
+      const [, top, zoom] = at()
+        .match(/[\d.]+/g)!
+        .map(Number)
+      expect(top! + 8 * zoom!).toBeCloseTo(64)
+    } finally {
+      globalThis.ResizeObserver = real
+    }
+  })
+
   test('the name goes into the manifest', async () => {
     await open('#/create')
     await type(copy.name, 'Orbit')
@@ -718,6 +834,18 @@ describe('the editor', () => {
     await drop('logo.svg')
     collect()
     expect([...clashes]).toEqual([])
+  })
+})
+
+describe('the safe zone', () => {
+  test('is on at first and can be hidden', async () => {
+    await open('#/create')
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    const zones = () => all('[data-slot="artboard"] [data-slot="safe-zone"]')
+    expect(zones().length).toBeGreaterThan(0)
+    for (const zone of zones()) expect(zone.querySelectorAll('path').length).toBeGreaterThan(0)
+    await click(copy.safeZone)
+    expect(zones()).toHaveLength(0)
   })
 })
 

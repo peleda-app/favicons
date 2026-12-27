@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { DownloadActions, ExportPanel, ResponseDetails } from './inspector.tsx'
+import { ExportPanel, ResponseDetails } from './inspector.tsx'
 
 const noop = () => undefined
 
@@ -112,61 +112,6 @@ describe('ExportPanel', () => {
     const failed = render(<ExportPanel {...props} error="Failed" />)
     expect(failed).toContain('role="alert"')
     expect(failed).not.toContain('Fetching')
-  })
-})
-
-describe('DownloadActions', () => {
-  test('WebP and the archive appear only when offered', () => {
-    const plain = render(<DownloadActions onDownload={noop} />)
-    expect(plain).not.toContain('WebP')
-    expect(plain).not.toContain('.zip')
-    const full = render(
-      <DownloadActions webp onDownload={noop} onDownloadAll={noop} zipHint="Every variant" />,
-    )
-    expect(full).toContain('>WebP<')
-    expect(full).toContain('Download all (.zip)')
-    expect(full).toContain('Every variant')
-  })
-
-  test('shows raster size picker and disables raster controls with a hint for auto tiles', () => {
-    const html = render(
-      <DownloadActions
-        webp
-        sizes={[16, 32, 512]}
-        size={32}
-        onSizeChange={noop}
-        rasterDisabled
-        rasterHint="Pick Light or Dark for PNG or WebP."
-        onDownload={noop}
-      />,
-    )
-    expect(html).toContain('aria-label="Raster size"')
-    expect(html).toContain('32 px')
-    expect(html).toContain('Pick Light or Dark for PNG or WebP.')
-    const svgButton = /<button(?:(?!<button).)*?Download SVG/.exec(html)?.[0] ?? ''
-    expect(svgButton).not.toBe('')
-    expect(svgButton).not.toMatch(/ disabled[ >]/)
-    const pngButton = /<button(?:(?!<button).)*?PNG/.exec(html)?.[0] ?? ''
-    expect(pngButton).toMatch(/ disabled[ >]/)
-    const webpButton = /<button(?:(?!<button).)*?WebP/.exec(html)?.[0] ?? ''
-    expect(webpButton).toMatch(/ disabled[ >]/)
-    const sizeButton = /<select[^>]*aria-label="Raster size"[^>]*>/.exec(html)?.[0] ?? ''
-    expect(sizeButton).toMatch(/ disabled[ >]/)
-  })
-
-  test('everything is disabled while a download runs', () => {
-    const html = render(
-      <DownloadActions
-        busy
-        webp
-        sizes={[16, 512]}
-        size={512}
-        onSizeChange={noop}
-        onDownload={noop}
-        onDownloadAll={noop}
-      />,
-    )
-    expect(html.match(/ disabled[ >]/g)?.length).toBeGreaterThanOrEqual(4)
   })
 })
 

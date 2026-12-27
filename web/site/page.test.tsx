@@ -12,6 +12,11 @@ import { PROJECTS_URL } from './projects.ts'
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>'
 const view = installWindow('https://favicons.page/')
+globalThis.matchMedia ??= (() => ({
+  matches: true,
+  addEventListener() {},
+  removeEventListener() {},
+})) as unknown as typeof matchMedia
 const html = renderToString(<SitePage />)
 const random = spyOn(Math, 'random')
 let requests: string[] = []
@@ -24,7 +29,6 @@ const project = (name: string) => ({
   url: `https://${name}.example/`,
   icon: { light: `${name}/icon.svg`, dark: `${name}/icon.svg` },
   accent: { light: '#188649', dark: '#3ddc84' },
-  glow: [],
   numbers: { stars: 5 },
 })
 let projects = async () =>
@@ -141,6 +145,8 @@ describe('favicons.page edition', () => {
   test('counts served icons above the sponsor link', async () => {
     await start()
     expect(text('[data-slot="served-banner"]')).toContain('1,007')
+    const counter = document.querySelector('[data-slot="served-banner"]')?.parentElement
+    expect(counter?.className).toContain('max-lg:hidden')
     const footer = document.querySelector('[data-slot="panel-scroll"] > [data-slot="panel-footer"]')
     expect(footer?.parentElement?.lastElementChild).toBe(footer)
     expect(footer?.lastElementChild?.getAttribute('data-slot')).toBe('sponsor-link')
@@ -149,6 +155,17 @@ describe('favicons.page edition', () => {
     )
     expect(text('[data-slot="sponsor-link"]')).toBe(
       'The server runs on €0.40 a month.I run on energy drinks.',
+    )
+  })
+
+  test('has the same sponsor link in "Create icon", without the count', async () => {
+    view.location.hash = '#/create/github.com'
+    await start()
+    const footer = document.querySelector('[data-slot="side-panel"] > [data-slot="panel-footer"]')
+    expect(footer?.children).toHaveLength(1)
+    expect(footer?.textContent).toBe('The server runs on €0.40 a month.I run on energy drinks.')
+    expect(footer?.querySelector('a')?.getAttribute('href')).toStartWith(
+      'https://stats.favicons.page/favicons/go/sponsor?utm_source=favicons-page',
     )
   })
 
@@ -170,19 +187,20 @@ describe('favicons.page edition', () => {
     }
   })
 
-  test('shows other projects at the end of the inspector', async () => {
-    const last = () => document.querySelector('[data-slot="inspector"]')?.lastElementChild
-    expect(last()?.querySelector('[data-slot="project-skeleton"]')).not.toBeNull()
+  test('shows other projects only in the corner of the canvas, which phones do not have', async () => {
+    const corner = () => document.querySelector('[data-slot="previews"] + [data-slot="board-end"]')
+    expect(corner()?.querySelector('[data-slot="project-skeleton"]')).not.toBeNull()
     await start()
-    expect(last()?.getAttribute('data-slot')).toBe('more-projects')
-    expect(last()?.className).toContain('lg:sticky')
-    expect(last()?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
+    expect(corner()?.firstElementChild?.getAttribute('data-slot')).toBe('more-projects')
+    expect(corner()?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
+    expect(document.querySelectorAll('[data-slot="more-projects"]')).toHaveLength(1)
+    expect(corner()?.closest('.hidden')?.className).toMatch(/(^| )lg:(flex|block|contents)( |$)/)
   })
 
   test('shuffles the projects every time the page is opened', async () => {
     const order = () =>
-      [...document.querySelectorAll('[data-slot="project-card"]')].map((card) =>
-        card.querySelector('img')?.src.split('/').at(-2),
+      [...document.querySelectorAll('[data-slot="board-end"] [data-slot="project-card"]')].map(
+        (card) => card.querySelector('img')?.src.split('/').at(-2),
       )
     await start()
     expect(order()).toEqual(['holtdroid', 'birdcount'])
@@ -216,7 +234,9 @@ describe('favicons.page edition', () => {
     expect(requests.filter((url) => url === STATS_URL)).toHaveLength(1)
     expect(requests.filter((url) => url === PROJECTS_URL)).toHaveLength(1)
     const pictures = [
-      ...document.querySelectorAll<HTMLImageElement>('[data-slot="project-card"] img'),
+      ...document.querySelectorAll<HTMLImageElement>(
+        '[data-slot="board-end"] [data-slot="project-card"] img',
+      ),
     ]
     expect(pictures.map((img) => img.getAttribute('src'))).toEqual([
       'https://stats.favicons.page/holtdroid/icon.svg',

@@ -1,6 +1,7 @@
 import { DownloadIcon } from 'lucide-react'
-import type { ComponentProps, PointerEvent, ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 
+import { canvasCopy } from '../content/studio.ts'
 import { Button, cn } from '../ui/kit.tsx'
 import { checkerboard } from './studio-canvas.tsx'
 
@@ -20,12 +21,23 @@ export function VariantBoard({ className, ...props }: ComponentProps<'div'>) {
 export type VariantGroupProps = Omit<ComponentProps<'section'>, 'title'> & {
   title: ReactNode
   columns: number
+  actions?: ReactNode
 }
 
-export function VariantGroup({ title, columns, children, className, ...props }: VariantGroupProps) {
+export function VariantGroup({
+  title,
+  columns,
+  actions,
+  children,
+  className,
+  ...props
+}: VariantGroupProps) {
   return (
     <section data-slot="variant-group" className={cn('flex flex-col gap-4', className)} {...props}>
-      <h2 className="min-w-0 truncate text-sm font-medium text-fg">{title}</h2>
+      <div className="flex min-h-6 items-center gap-2">
+        <h2 className="min-w-0 truncate text-sm font-medium text-fg">{title}</h2>
+        {actions && <span className="ms-auto flex shrink-0 gap-1">{actions}</span>}
+      </div>
       <div
         className="grid items-start gap-x-10 gap-y-12"
         style={{ gridTemplateColumns: `repeat(${columns}, 14rem)` }}
@@ -125,75 +137,20 @@ export function DetailCard({
   )
 }
 
-export type TileActionsProps = Omit<ComponentProps<'div'>, 'children'> & {
-  onDownload: (format: 'svg' | 'png' | 'webp') => void
-  svgLabel: string
-  pngLabel?: string
-  webpLabel?: string
-  raster?: boolean
-  webp?: boolean
-  busy?: boolean
-}
-
-export function TileActions({
-  onDownload,
-  svgLabel,
-  pngLabel = 'Download PNG',
-  webpLabel = 'Download WebP',
-  raster = true,
-  webp = false,
-  busy = false,
-  className,
-  onPointerDown,
-  ...props
-}: TileActionsProps) {
-  const stop = (event: PointerEvent<HTMLDivElement>) => {
-    event.stopPropagation()
-    onPointerDown?.(event)
-  }
+export function TileExport({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <div
-      data-slot="tile-actions"
-      className={cn(
-        'relative z-10 ms-auto flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-fast-02 ease-productive group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100',
-        className,
-      )}
-      onPointerDown={stop}
-      {...props}
-    >
+    <span className="relative z-10 ms-auto flex shrink-0 opacity-0 transition-opacity duration-fast-02 ease-productive group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:hidden">
       <Button
+        data-slot="tile-export"
         size="xs"
         variant="ghost"
-        aria-label={svgLabel}
-        disabled={busy}
-        onClick={() => onDownload('svg')}
+        aria-label={label}
+        onClick={onClick}
       >
         <DownloadIcon aria-hidden="true" />
-        SVG
+        {canvasCopy.export}
       </Button>
-      {raster && (
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-label={pngLabel}
-          disabled={busy}
-          onClick={() => onDownload('png')}
-        >
-          PNG
-        </Button>
-      )}
-      {raster && webp && (
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-label={webpLabel}
-          disabled={busy}
-          onClick={() => onDownload('webp')}
-        >
-          WebP
-        </Button>
-      )}
-    </div>
+    </span>
   )
 }
 

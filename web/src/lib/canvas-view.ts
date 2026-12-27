@@ -66,7 +66,9 @@ export function elasticZoomAt(view: CanvasView, factor: number, at: Point): Canv
 }
 
 export function zoomStep(view: CanvasView, direction: 1 | -1, viewport: Size): CanvasView {
-  const factor = direction > 0 ? ZOOM_STEP : 1 / ZOOM_STEP
+  const step = direction > 0 ? ZOOM_STEP : 1 / ZOOM_STEP
+  const next = view.scale * step
+  const factor = (view.scale - 1) * (next - 1) < -EPS ? 1 / view.scale : step
   return zoomAt(view, factor, { x: viewport.width / 2, y: viewport.height / 2 })
 }
 
@@ -121,6 +123,59 @@ export function fitView(content: Size, viewport: Size, padding: number | Padding
     y: pad.top + Math.max(0, (viewport.height - pad.top - pad.bottom - scaledHeight) / 2),
     scale,
   }
+}
+
+export function centerView(
+  content: Size,
+  rect: Rect,
+  viewport: Size,
+  padding: Padding,
+): CanvasView {
+  if (content.width <= 0 || content.height <= 0) return identityView
+  const middle = { x: viewport.width / 2, y: viewport.height / 2 }
+  const at = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  const scale = clampScale(
+    Math.min(
+      1,
+      (middle.x - padding.left) / at.x,
+      (middle.x - padding.right) / (content.width - at.x),
+      (middle.y - padding.top) / at.y,
+      (middle.y - padding.bottom) / (content.height - at.y),
+    ),
+  )
+  return {
+    x: middle.x - at.x * scale,
+    y: Math.max(padding.top, middle.y - at.y * scale),
+    scale,
+  }
+}
+
+function axisInto(pos: number, size: number, limit: number, start: number, end: number): number {
+  if (size > limit) return start - pos
+  if (size > limit - start - end) {
+    return pos >= 0 && pos + size <= limit ? 0 : (limit - size) / 2 - pos
+  }
+  return pos < start ? start - pos : Math.min(0, limit - end - pos - size)
+}
+
+export function bringView(
+  view: CanvasView,
+  rect: Rect,
+  viewport: Size,
+  padding: Padding,
+): CanvasView | null {
+  if (viewport.width <= 0 || viewport.height <= 0) return null
+  const fits = Math.min(
+    (viewport.width - padding.left - padding.right) / rect.width,
+    (viewport.height - padding.top - padding.bottom) / rect.height,
+  )
+  const scale = Math.min(view.scale, clampScale(fits))
+  const middle = { x: viewport.width / 2, y: viewport.height / 2 }
+  const zoomed = scale < view.scale ? zoomAt(view, scale / view.scale, middle) : view
+  const s = screenRect(zoomed, rect)
+  const dx = axisInto(s.x, s.width, viewport.width, padding.left, padding.right)
+  const dy = axisInto(s.y, s.height, viewport.height, padding.top, padding.bottom)
+  return zoomed === view && Math.abs(dx) < 1 && Math.abs(dy) < 1 ? null : panBy(zoomed, dx, dy)
 }
 
 export function screenRect(view: CanvasView, rect: Rect): Rect {

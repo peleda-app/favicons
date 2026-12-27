@@ -19,7 +19,7 @@ export const setCopy: Readonly<
 > = {
   website: {
     label: 'Website',
-    summary: '7 files',
+    summary: 'Browsers and home screens',
     hint: 'Phones cut the corners themselves, so their icons always fill the square.',
     download: 'Download website icons (.zip)',
     ready: 'Your website icons are ready',
@@ -38,7 +38,7 @@ export const setCopy: Readonly<
   mobile: {
     label: 'Mobile',
     summary: 'iOS, Android',
-    hint: 'Phones cut the corners themselves, so the shape above is not used here.',
+    hint: 'Phones cut the corners themselves, so the shape you picked is not used here.',
     download: 'Download mobile icons (.zip)',
     ready: 'Your mobile icons are ready',
     setup: 'Your mobile icons',
@@ -68,7 +68,11 @@ export const setCopy: Readonly<
 
 export const iconSetCopy = {
   title: 'Icon set',
+  exportTitle: 'Export',
+  picture: 'Single picture',
+  pictureFormats: 'SVG, PNG or WebP',
   edit: 'Open in editor',
+  button: (label: string) => `${label} icons`,
   websiteHint: 'Set the name and the folder, then download.',
   folderHint: 'Set the folder, then download.',
   setupHint: 'What is in the archive and where it goes.',
@@ -97,12 +101,14 @@ export const iconSetCopy = {
   },
   lostMono: 'Hard to see on a dark background. Pick a plate.',
   traced: 'This icon was traced from a small picture. Check how it looks at 1024 px.',
-  lightTab: 'Light tab',
-  darkTab: 'Dark tab',
+  tabs: 'Browser tabs',
   iphone: 'iPhone',
   iphoneDark: 'iPhone, dark',
   android: 'Android',
-  androidThemed: 'Android, themed',
+  androidThemed: 'Android, tint',
+  previews: 'Previews',
+  desktopBoard: 'Desktop',
+  devicesBoard: 'Phones and browser',
   macos: 'macOS',
   windows: 'Windows',
   linux: 'Linux',

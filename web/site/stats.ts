@@ -1,24 +1,9 @@
 import { useEffect, useState } from 'react'
 
 import type { Fetcher } from '../src/data/probe.ts'
-import { parseStats, type PublishedStats, STATS_URL } from './counts.ts'
+import { parseStats, type PublishedStats, readJson, STATS_URL } from './counts.ts'
 
 export const STATS_INTERVAL = 10 * 60_000
-
-export async function readJson(
-  fetcher: Fetcher,
-  url: string,
-  signal: AbortSignal,
-): Promise<unknown> {
-  const response = await fetcher(url, {
-    signal,
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    headers: { accept: 'application/json' },
-  })
-  if (!response.ok) throw new Error(`status ${response.status}`)
-  return response.json()
-}
 
 export function useStats(fetcher?: Fetcher): PublishedStats | null | undefined {
   const [stats, setStats] = useState<PublishedStats | null | undefined>(undefined)

@@ -38,10 +38,6 @@ export function frameTheme(selected: PlateTheme, frame: 'light' | 'dark'): 'ligh
   return selected === 'auto' ? frame : selected
 }
 
-export function hasRaster(variant: StudioVariant): boolean {
-  return variant.shape === 'none' || variant.theme !== 'auto'
-}
-
 export function fileName(
   domain: string,
   variant: StudioVariant,

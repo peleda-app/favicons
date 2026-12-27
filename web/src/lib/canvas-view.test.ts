@@ -8,6 +8,8 @@ import {
   elasticPinchView,
   elasticScale,
   elasticZoomAt,
+  bringView,
+  centerView,
   fitView,
   focusView,
   interpolateView,
@@ -144,6 +146,34 @@ describe('fit', () => {
       y: 48,
       scale: MIN_SCALE,
     })
+  })
+
+  test('the zoom buttons stop at 100% on the way', () => {
+    const at = (scale: number) => ({ x: 0, y: 0, scale })
+    expect(zoomStep(at(0.95), 1, viewport).scale).toBeCloseTo(1)
+    expect(zoomStep(at(1.2), -1, viewport).scale).toBeCloseTo(1)
+    expect(zoomStep(at(1), 1, viewport).scale).toBeCloseTo(1.35)
+    expect(zoomStep(at(1), -1, viewport).scale).toBeCloseTo(1 / 1.35)
+    expect(zoomStep(at(0.7), 1, viewport).scale).toBeCloseTo(0.945)
+  })
+
+  test('bringing a rectangle moves no more than it has to', () => {
+    const pad = { top: 60, right: 30, bottom: 50, left: 30 }
+    const at = { x: 0, y: 0, scale: 1 }
+    const rect = (x: number, y: number, width = 200) => ({ x, y, width, height: 100 })
+    expect(bringView(at, rect(100, 100), viewport, pad)).toBeNull()
+    expect(bringView(at, rect(700, 100), viewport, pad)).toEqual({ x: -130, y: 0, scale: 1 })
+    expect(bringView(at, rect(100, 0), viewport, pad)).toEqual({ x: 0, y: 60, scale: 1 })
+    expect(bringView(at, rect(900, 100, 3000), viewport, pad)?.x).toBeCloseTo(30 - 900 * 0.7)
+    const wide = bringView({ ...at, scale: 4 }, rect(900, 100, 752), viewport, pad)!
+    const shown = screenRect(wide, rect(900, 100, 752))
+    expect(wide.scale).toBeCloseTo(740 / 752)
+    expect(shown.x).toBeCloseTo(30)
+    expect(shown.y).toBeGreaterThanOrEqual(60)
+    const tight = { x: 10, y: 0, scale: 0.7 }
+    expect(bringView(tight, rect(0, 100, 1100), viewport, pad)).toBeNull()
+    expect(bringView({ ...tight, x: 90 }, rect(0, 100, 1100), viewport, pad)?.x).toBeCloseTo(15)
+    expect(bringView(at, rect(700, 100), { width: 0, height: 0 }, pad)).toBeNull()
   })
 
   test('empty content and a collapsed viewport stay finite', () => {
@@ -368,5 +398,36 @@ describe('elastic zoom and settle', () => {
     expect(pushed.x).toBeGreaterThan(-600)
     const pulledBack = elasticPanBy(outside, 40, 0, tiles, viewport)
     expect(pulledBack.x).toBe(-460)
+  })
+})
+
+describe('centerView', () => {
+  const padding = { top: 64, right: 32, bottom: 48, left: 32 }
+  const content = { width: 768, height: 750 }
+  const icon = { x: 224, y: 420, width: 320, height: 320 }
+  const middleOf = (view: { x: number; y: number; scale: number }) => {
+    const at = screenRect(view, icon)
+    return { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+  }
+
+  test('puts the tile in the middle with everything above it in view', () => {
+    const size = { width: 1000, height: 1100 }
+    const view = centerView(content, icon, size, padding)
+    expect(middleOf(view).x).toBeCloseTo(500)
+    expect(middleOf(view).y).toBeCloseTo(550)
+    expect(view.y).toBeGreaterThanOrEqual(padding.top - 0.01)
+    expect(view.scale).toBeLessThan(1)
+  })
+
+  test('a low window keeps the top in view and lets the tile sit lower', () => {
+    const view = centerView(content, icon, { width: 1000, height: 700 }, padding)
+    expect(view).toMatchObject({ y: padding.top, scale: MIN_SCALE })
+    expect(middleOf(view).x).toBeCloseTo(500)
+    expect(middleOf(view).y).toBeGreaterThan(350)
+  })
+
+  test('never enlarges, and an empty board stays put', () => {
+    expect(centerView(content, icon, { width: 4000, height: 4000 }, padding).scale).toBe(1)
+    expect(centerView({ width: 0, height: 0 }, icon, viewport, padding).scale).toBe(1)
   })
 })

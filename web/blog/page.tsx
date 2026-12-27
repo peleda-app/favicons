@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 
 import type { Doc } from '../docs/markdown.ts'
-import { BarLinks, StudioBar, StudioBrand } from '../src/blocks/studio-bar.tsx'
-import { docsUrl, repoLink } from '../src/content/studio.ts'
+import { SiteBar } from '../docs/site-bar.tsx'
+import { EnergyCan } from '../src/blocks/sponsor-link.tsx'
+import { sponsorLink } from '../src/content/studio.ts'
 import { cn, focusRing } from '../src/ui/kit.tsx'
 import { BANNER, licenseUrl, type Post, readableDate, related, THUMBNAIL } from './posts.ts'
 
@@ -15,17 +16,7 @@ function Shell({ base, children }: { base: string; children: ReactNode }) {
       >
         Skip to content
       </a>
-      <StudioBar className="sticky top-0 z-10">
-        <StudioBrand homeHref="/" />
-        <BarLinks
-          className="md:ms-auto"
-          links={[
-            { href: new URL(docsUrl).pathname, label: 'Docs' },
-            { href: base, label: 'Blog', current: true },
-            { href: repoLink('favicons-docs'), label: 'GitHub' },
-          ]}
-        />
-      </StudioBar>
+      <SiteBar current="blog" />
       {children}
     </div>
   )
@@ -58,6 +49,31 @@ function Card({ base, post, level }: { base: string; post: Post; level: 'h2' | '
         </span>
       </a>
     </li>
+  )
+}
+
+function SupportNote() {
+  return (
+    <aside
+      data-slot="support-note"
+      aria-label="Support the project"
+      className="mt-9 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-border bg-bg-subtle p-4"
+    >
+      <EnergyCan className="size-8 shrink-0 text-amber-soft-fg" />
+      <p className="min-w-48 flex-1 text-sm text-fg-muted">
+        <span className="block font-semibold text-fg">Did this article help?</span>
+        favicons.page is free and open source. An energy drink keeps it going.
+      </p>
+      <a
+        href={sponsorLink('favicons-docs')}
+        className={cn(
+          'inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-xs font-semibold text-amber-soft-fg ring-1 ring-amber-soft-fg/40 transition-colors duration-fast-02 ease-productive ring-inset hover:bg-amber-soft-fg/10',
+          focusRing,
+        )}
+      >
+        Buy me one
+      </a>
+    </aside>
   )
 }
 
@@ -146,6 +162,7 @@ export function BlogPost({
             </a>
             : name favicons.page and link here.
           </p>
+          <SupportNote />
           <section aria-labelledby="related" className="mt-7 border-t border-border pt-7">
             <h2 id="related" className="pb-3 text-lg font-semibold">
               Read next

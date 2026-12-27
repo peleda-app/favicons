@@ -7,11 +7,11 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 
 "Create icon" in the header of the Studio makes an icon for your own site or app. Try it on [favicons.page](https://favicons.page/#/create), or [turn it on](../self-hosting/configuration.md#creating-icons) on your server, where it is off by default.
 
-![The icon editor: icons on the left, the picture with previews in the middle, colours and download on the right](../brand/create-icon.png)
+![The icon editor: icons on the left, the picture under its previews in the middle, colours and download on the right](../brand/create-icon.png)
 
 1. **Pick an icon** from a set, such as Phosphor, Lucide or Fluent Emoji, or upload your own.
 2. **Change it**: colour, size, place, angle, a plain or gradient background and its shape. Dark can have colours of its own.
-3. **Download** an icon set for a website, for iOS and Android, or for macOS, Windows and Linux. The button opens a window that shows the files and where they go, with the code to paste where there is any. Start the download there.
+3. **Download** an icon set for a website, for iOS and Android, or for macOS, Windows and Linux. Each has a row under "Export", which opens a window that shows the files and where they go, with the code to paste where there is any. Start the download there.
 
 ## What you download
 
@@ -21,9 +21,9 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 | Mobile | An Xcode icon set with light, dark and tinted looks, Android adaptive and themed icons, the picture for Google Play |
 | Desktop | `icon.icns`, `icon.ico` and PNG from 16 to 512 px, with the settings for Tauri and Electron |
 
-Single pictures are there too, as SVG, PNG or WebP.
+"Single picture" is the last row under "Export": SVG, PNG or WebP in the sizes you pick.
 
-"Safe zone" shows the circle that Android never cuts. Keep the important parts inside it.
+"Safe zone" shows the circle that Android never cuts. It is on when you open the page. Keep the important parts inside it.
 
 ## The icon of your website
 

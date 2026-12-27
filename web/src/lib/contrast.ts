@@ -24,10 +24,13 @@ function channel(v: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 }
 
+export function luminanceOf([r, g, b]: Rgb): number {
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
 export function luminance(color: string): number | null {
   const rgb = parseHex(color)
-  if (!rgb) return null
-  return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2])
+  return rgb && luminanceOf(rgb)
 }
 
 export function contrastRatio(a: string, b: string): number | null {

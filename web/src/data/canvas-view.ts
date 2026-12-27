@@ -1,10 +1,11 @@
 import { type FocusEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import {
+  bringView,
+  centerView,
   type CanvasView,
   elasticPanBy,
   fitView,
-  focusView,
   identityView,
   interpolateView,
   type Padding,
@@ -18,6 +19,8 @@ import {
 
 export interface UseCanvasViewOptions {
   readonly selected: string
+  readonly inset?: number
+  readonly centered?: boolean
 }
 
 export interface CanvasViewState {
@@ -31,7 +34,7 @@ export interface CanvasViewState {
   readonly zoomIn: () => void
   readonly zoomOut: () => void
   readonly fit: () => void
-  readonly show: (selector: string) => void
+  readonly bring: (selector: string) => void
   readonly onFocusCapture: (event: FocusEvent<HTMLElement>) => void
 }
 
@@ -54,7 +57,11 @@ function reducedMotion(): boolean {
 const PAN_MS = 400
 const FIT_PADDING: Padding = { top: 64, right: 32, bottom: 48, left: 32 }
 
-export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewState {
+export function useCanvasView({
+  selected,
+  inset = 0,
+  centered = false,
+}: UseCanvasViewOptions): CanvasViewState {
   const [view, setViewState] = useState<CanvasView>(identityView)
   const [ready, setReady] = useState(false)
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
@@ -105,26 +112,31 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     [surface],
   )
 
-  const fitted = useCallback((): CanvasView | null => {
-    if (!surface || !content) return null
-    return fitView(
-      { width: content.offsetWidth, height: content.offsetHeight },
-      viewport(),
-      FIT_PADDING,
-    )
-  }, [surface, content, viewport])
-
-  const reveal = useCallback(
-    (node: Element | null, base: CanvasView): CanvasView | null => {
-      if (!content || !(node instanceof HTMLElement)) return null
-      return revealView(base, offsetRect(node, content), viewport())
-    },
-    [content, viewport],
-  )
-
   const tileNode = useCallback(
     (key: string) => content?.querySelector(`[data-tile="${CSS.escape(key)}"]`) ?? null,
     [content],
+  )
+
+  const fitted = useCallback((): CanvasView | null => {
+    if (!surface || !content) return null
+    const size = { width: content.offsetWidth, height: content.offsetHeight }
+    const padding = { ...FIT_PADDING, bottom: FIT_PADDING.bottom + inset }
+    const node = centered ? tileNode(selectedRef.current) : null
+    return node instanceof HTMLElement
+      ? centerView(size, offsetRect(node, content), viewport(), padding)
+      : fitView(size, viewport(), padding)
+  }, [surface, content, viewport, inset, centered, tileNode])
+
+  const reveal = useCallback(
+    (node: Element | null, base: CanvasView): CanvasView | null => {
+      const size = viewport()
+      if (!content || !(node instanceof HTMLElement) || !size.width || !size.height) return null
+      return revealView(base, offsetRect(node, content), {
+        ...size,
+        height: size.height - inset,
+      })
+    },
+    [content, viewport, inset],
   )
 
   const tileRects = useCallback((): Rect[] => {
@@ -210,13 +222,15 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     animateTo(settleView(base, tileRects(), viewport()) ?? base)
   }, [fitted, tileRects, viewport, animateTo])
 
-  const show = useCallback(
+  const bring = useCallback(
     (selector: string) => {
       const node = content?.querySelector(selector)
       if (!content || !(node instanceof HTMLElement)) return
+      const base = target.current ?? current.current
+      const next = bringView(base, offsetRect(node, content), viewport(), FIT_PADDING)
+      if (!next) return
       touched.current = true
-      const scale = Math.max(1, (target.current ?? current.current).scale)
-      animateTo(focusView(offsetRect(node, content), viewport(), scale))
+      animateTo(next)
     },
     [content, viewport, animateTo],
   )
@@ -225,7 +239,10 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     (event: FocusEvent<HTMLElement>) => {
       event.currentTarget.scrollTo(0, 0)
       if (!event.target.matches(':focus-visible')) return
-      const next = reveal(event.target.closest('[data-tile]'), target.current ?? current.current)
+      const next = reveal(
+        event.target.closest('[data-tile]') ?? event.target,
+        target.current ?? current.current,
+      )
       if (next) {
         touched.current = true
         animateTo(next)
@@ -245,7 +262,7 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     zoomIn,
     zoomOut,
     fit,
-    show,
+    bring,
     onFocusCapture,
   }
 }

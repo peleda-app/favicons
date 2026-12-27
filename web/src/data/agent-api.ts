@@ -23,7 +23,6 @@ import { normalizeTarget, parseDomain } from '../lib/domain.ts'
 import {
   type CssMode,
   cssModes,
-  iconName,
   snippetFiles,
   snippetSvgUrls,
   type SnippetTarget,
@@ -46,7 +45,7 @@ import {
 } from './create.ts'
 import { rasterBytes, save, variantSvg } from './download.ts'
 import { buildIconSet, type Draw, iconSetEntries } from './icon-set.ts'
-import { FLUSH, type StudioSession } from './mode.ts'
+import { FLUSH, nameFor, type StudioSession } from './mode.ts'
 import { type Fetcher, fetchIcon, sleep } from './probe.ts'
 import { defaultProbeQuery, parseProbeQuery, type ProbeQuery, writeProbeQuery } from './query.ts'
 
@@ -221,8 +220,7 @@ export function createAgentApi({ origin, fetch, session, draw: paint }: AgentApi
     if (inEditor()) await settle(() => editing() !== null && session.change !== null)
   }
 
-  const nameOf = (domain: string) =>
-    (session.named?.domain === domain && session.named.name.trim()) || iconName(domain)
+  const nameOf = (domain: string) => nameFor(session.named, domain)
 
   const variantOf = ({ style, shape, theme }: ProbeQuery) =>
     canonicalVariant({ style, shape, theme })

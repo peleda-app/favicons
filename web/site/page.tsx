@@ -25,7 +25,7 @@ const servedIcons = servedDomains.map((domain) => iconUrl(siteOrigin, { domain }
 function Served({ count }: { count: number | null | undefined }) {
   if (count === null) return null
   return (
-    <div className="border-t border-border bg-bg-subtle/70">
+    <div className="border-t border-border bg-bg-subtle/70 max-lg:hidden">
       <ServedBanner
         count={count}
         label={servedCopy.label}
@@ -54,6 +54,13 @@ export function SitePage({ fetch }: { fetch?: Fetcher }) {
     ],
     [stars],
   )
+  const sponsor = (
+    <SponsorLink
+      href={sponsorLink('favicons-page')}
+      fact={sponsorFact}
+      action={sponsorCopy.action}
+    />
+  )
   return (
     <Studio
       origin={siteOrigin}
@@ -61,15 +68,12 @@ export function SitePage({ fetch }: { fetch?: Fetcher }) {
       homeHref="/"
       links={links}
       marquee={marqueeDomains}
-      inspectorFooter={<MoreProjects projects={projects} />}
+      boardEnd={<MoreProjects projects={projects} />}
+      sponsor={sponsor}
       footer={
         <>
           <Served count={served} />
-          <SponsorLink
-            href={sponsorLink('favicons-page')}
-            fact={sponsorFact}
-            action={sponsorCopy.action}
-          />
+          {sponsor}
         </>
       }
     />

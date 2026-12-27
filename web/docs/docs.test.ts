@@ -190,6 +190,16 @@ test('the build has everything the server needs', async () => {
     const notFound = await Bun.file(join(out, '404.html')).text()
     expect(notFound).not.toContain('canonical')
     expect(notFound).not.toContain('ld+json')
+    expect(home).toMatch(/<a data-slot="studio-return" href="\/"/)
+    expect(home.match(/data-slot="star-count" data-loading="true"/g)).toHaveLength(1)
+    const sponsors = home.match(/<a data-slot="sponsor-link"[^>]*>/g) ?? []
+    expect(sponsors).toHaveLength(2)
+    expect(sponsors[1]).toContain('lg:hidden')
+    for (const link of sponsors) {
+      expect(link).toContain(
+        'href="https://stats.favicons.page/favicons/go/sponsor?utm_source=favicons-docs&amp;',
+      )
+    }
     const guide = await Bun.file(join(out, 'guide/get-favicon.html')).text()
     const url = 'https://favicons.page/docs/guide/get-favicon'
     expect(guide).toContain(`<meta property="og:url" content="${url}">`)

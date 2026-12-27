@@ -111,7 +111,7 @@ describe('icons of websites', () => {
       generated: null,
       palette: { light: { mono: '#111111' } },
     })
-    expect(document.querySelector('[data-slot="export-link"]')?.textContent).toBe(
+    expect(document.querySelector('[data-action="link"]')?.getAttribute('title')).toBe(
       `${ORIGIN}/mono/github.com/circle/dark`,
     )
     expect(await run((f) => f.open({ shape: 'square' }))).toMatchObject({

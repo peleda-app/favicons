@@ -1,3 +1,5 @@
+import { showStars } from './stars.ts'
+
 for (const block of document.querySelectorAll<HTMLElement>('.code')) {
   const button = document.createElement('button')
   button.type = 'button'
@@ -19,3 +21,6 @@ for (const block of document.querySelectorAll<HTMLElement>('.code')) {
 document
   .querySelector<HTMLElement>('aside.docs-side [aria-current]')
   ?.scrollIntoView({ block: 'nearest' })
+
+const badge = document.querySelector<HTMLElement>('[data-slot="star-count"]')
+if (badge) void showStars(badge, fetch)

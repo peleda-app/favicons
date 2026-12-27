@@ -25,15 +25,14 @@ describe('parseProjects', () => {
         url: 'https://holtdroid.dev/',
         icon: 'https://stats.favicons.page/holtdroid/icon-dark.svg',
         accent: '#3ddc84',
-        glow: ['#14b8a6', '#a3e635'],
         stars: 5,
       },
     ])
   })
 
-  test('an icon, stars and a glow are optional', () => {
+  test('an icon and stars are optional', () => {
     const { icon: _icon, numbers: _numbers, ...rest } = good
-    expect(parse({ ...rest, glow: [] })).toMatchObject([{ icon: null, stars: 0, glow: [] }])
+    expect(parse(rest)).toMatchObject([{ icon: null, stars: 0 }])
     expect(parse({ ...good, numbers: {} })).toMatchObject([{ stars: 0 }])
     expect(parse({ ...good, numbers: { stars: -4 } })).toMatchObject([{ stars: 0 }])
   })
@@ -62,8 +61,6 @@ describe('parseProjects', () => {
     ['short colour', { accent: { light: '#188649', dark: '#fff' } }],
     ['css in a colour', { accent: { light: '#188649', dark: '#3ddc84;x:url(//a)' } }],
     ['no accent', { accent: undefined }],
-    ['bad glow', { glow: ['#14b8a6', 'url(//a)'] }],
-    ['long glow', { glow: ['#111111', '#222222', '#333333', '#444444'] }],
     ['icon of another host', { icon: { light: 'a.svg', dark: 'https://evil.example/a.svg' } }],
     ['icon without a scheme', { icon: { light: 'a.svg', dark: '//evil.example/a.svg' } }],
     ['data icon', { icon: { light: 'a.svg', dark: 'data:image/svg+xml,x' } }],

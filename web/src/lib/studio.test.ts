@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   apiVariant,
-  hasRaster,
   isComposed,
   fileName,
   frameTheme,
@@ -89,17 +88,6 @@ describe('fileName', () => {
     expect(
       fileName('github.com', { style: 'color', shape: 'rounded', theme: 'light' }, 'webp', 180),
     ).toBe('github.com-color-rounded-light-180.webp')
-  })
-})
-
-describe('hasRaster', () => {
-  test('plated auto tiles have no raster, pinned and bare tiles do', () => {
-    expect(hasRaster({ style: 'color', shape: 'superellipse', theme: 'auto' })).toBe(false)
-    expect(hasRaster({ style: 'mono', shape: 'circle', theme: 'auto' })).toBe(false)
-    expect(hasRaster({ style: 'color', shape: 'rounded', theme: 'light' })).toBe(true)
-    expect(hasRaster({ style: 'mono', shape: 'rounded', theme: 'dark' })).toBe(true)
-    expect(hasRaster({ style: 'color', shape: 'none', theme: 'auto' })).toBe(true)
-    expect(hasRaster({ style: 'mono', shape: 'none', theme: 'auto' })).toBe(true)
   })
 })
 

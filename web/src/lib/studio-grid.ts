@@ -17,9 +17,9 @@ export interface VariantGroup {
 export const canvasShapes: readonly StudioShape[] = [
   'superellipse',
   'circle',
-  'none',
   'rounded',
   'square',
+  'none',
 ]
 
 export function shapeThemes(shape: StudioShape): readonly PlateTheme[] {

@@ -19,13 +19,13 @@ import { type StudioVariant, studioShapes } from './studio.ts'
 const origin = 'https://favicons.page'
 
 describe('combination list', () => {
-  test('three columns: superellipse, circle and no plate above rounded and square', () => {
+  test('superellipse and circle above rounded and square, no plate at the end', () => {
     expect(variantGroups().map((group) => group.shape)).toEqual([
       'superellipse',
       'circle',
-      'none',
       'rounded',
       'square',
+      'none',
     ])
     expect(new Set(canvasShapes)).toEqual(new Set(studioShapes))
   })

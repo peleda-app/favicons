@@ -2,34 +2,39 @@ import { Redo2Icon, Undo2Icon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
 import { createCopy as copy } from '../content/create.ts'
-import { iconSetCopy } from '../content/icon-set.ts'
+import type { CanvasViewState } from '../data/canvas-view.ts'
+import { useZoneLines } from '../data/safe-zone.ts'
 import type { Scheme } from '../lib/custom-colors.ts'
-import { macVariant, phoneVariant } from '../lib/icon-set.ts'
+import { ZONE_SIZE, ZONE_STROKE, type ZoneLine } from '../lib/safe-zone.ts'
 import type { Ground } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
 import { Button, cn, IconButton, Spinner } from '../ui/kit.tsx'
-import { Glyph, HomeScreen, type IconImage, iosMask, Neighbour, Scene, Tab } from './icon-set.tsx'
+import { BoardCanvas } from './board-canvas.tsx'
+import { type DrawIcon, Glyph } from './icon-previews.tsx'
 import { checkerboard } from './studio-canvas.tsx'
 
-function SafeZone() {
+function SafeZone({ lines }: { lines: readonly ZoneLine[] }) {
   return (
     <svg
-      viewBox="0 0 100 100"
+      viewBox={`0 0 ${ZONE_SIZE} ${ZONE_SIZE}`}
       fill="none"
-      stroke="#ffffff"
-      strokeWidth="1"
-      strokeDasharray="4 3"
-      vectorEffect="non-scaling-stroke"
-      className="pointer-events-none absolute inset-0 size-full mix-blend-difference"
+      strokeWidth={ZONE_STROKE}
+      aria-hidden="true"
+      data-slot="safe-zone"
+      className="pointer-events-none absolute inset-0 size-full"
     >
-      <circle cx="50" cy="50" r="40" vectorEffect="non-scaling-stroke" />
-      <path d="M50 0v100M0 50h100" opacity=".45" vectorEffect="non-scaling-stroke" />
+      {lines.map(({ ink, path }) => (
+        <path key={ink} d={path} stroke={ink} />
+      ))}
     </svg>
   )
 }
 
+export const ARTBOARD = 'artboard'
+
 export interface CreateCanvasProps {
-  preview: (variant: StudioVariant, ground: Ground) => IconImage
+  canvas: CanvasViewState
+  preview: DrawIcon
   variant: StudioVariant
   scheme: Scheme
   name: string
@@ -37,9 +42,12 @@ export interface CreateCanvasProps {
   problem?: ReactNode
   onUndo: (() => void) | null
   onRedo: (() => void) | null
+  strip: ReactNode
+  children: ReactNode
 }
 
 export function CreateCanvas({
+  canvas,
   preview,
   variant,
   scheme,
@@ -48,16 +56,41 @@ export function CreateCanvas({
   problem,
   onUndo,
   onRedo,
+  strip,
+  children,
 }: CreateCanvasProps) {
-  const [zone, setZone] = useState(false)
+  const [zone, setZone] = useState(true)
+  const marked = zone && !loading && !problem
+  const lines = useZoneLines(preview(variant, scheme), marked)
   const icon = (wanted: StudioVariant, ground: Ground, className: string) => (
     <Glyph {...preview(wanted, ground)} className={className} />
   )
-  const phone = icon(phoneVariant(variant), 'light', 'size-full')
   const bare = variant.shape === 'none'
+  const artboard = (
+    <span
+      data-slot="artboard"
+      {...(loading || problem ? {} : { role: 'img', 'aria-label': name })}
+      aria-busy={loading || undefined}
+      className={cn(
+        'relative inline-flex size-44 shrink-0 items-center justify-center lg:size-80',
+        bare && cn('rounded-md', checkerboard),
+      )}
+    >
+      {loading ? (
+        <Spinner size="lg" label={copy.loading} className="text-fg-subtle" />
+      ) : problem ? (
+        <span className="flex flex-col items-center gap-2 text-center text-xs text-fg-muted">
+          {problem}
+        </span>
+      ) : (
+        icon(variant, scheme, 'size-full')
+      )}
+      {marked && <SafeZone lines={lines} />}
+    </span>
+  )
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="flex justify-center gap-1.5 p-3">
+    <>
+      <div className="pointer-events-none z-10 flex shrink-0 justify-center gap-1.5 p-3 *:pointer-events-auto lg:absolute lg:inset-x-0 lg:top-0">
         <Button
           size="sm"
           variant={zone ? 'secondary' : 'ghost'}
@@ -73,61 +106,18 @@ export function CreateCanvas({
           <Redo2Icon aria-hidden="true" />
         </IconButton>
       </div>
-      <div className="flex flex-1 items-center justify-center px-4 pt-2 pb-8">
-        <span
-          data-slot="artboard"
-          {...(loading || problem ? {} : { role: 'img', 'aria-label': name })}
-          aria-busy={loading || undefined}
-          className={cn(
-            'relative inline-flex size-44 items-center justify-center lg:size-64',
-            bare && cn('rounded-md', checkerboard),
-          )}
-        >
-          {loading ? (
-            <Spinner size="lg" label={copy.loading} className="text-fg-subtle" />
-          ) : problem ? (
-            <span className="flex flex-col items-center gap-2 text-center text-xs text-fg-muted">
-              {problem}
-            </span>
-          ) : (
-            icon(variant, scheme, 'size-full')
-          )}
-          {zone && !problem && <SafeZone />}
-        </span>
+      {strip}
+      <div className="flex flex-1 items-center justify-center px-4 pt-6 pb-8 lg:hidden">
+        {artboard}
       </div>
-      <div className="mx-auto hidden w-full max-w-160 grid-cols-4 gap-2 p-3 lg:grid">
-        <Tab name={name}>{icon(variant, 'light', 'size-4')}</Tab>
-        <Tab dark name={name}>
-          {icon(variant, 'dark', 'size-4')}
-        </Tab>
-        <Scene
-          wide
-          caption={copy.sizesCard}
-          className="h-14 items-center justify-center gap-6 bg-bg-soft"
-        >
-          {icon(variant, 'dark', 'size-12')}
-          {icon(variant, 'dark', 'size-8')}
-          {icon(variant, 'dark', 'size-6')}
-          {icon(variant, 'dark', 'size-4')}
-        </Scene>
-        <HomeScreen caption={iconSetCopy.iphone} className="bg-[#4d5279]" name={name}>
-          <span className={iosMask}>{phone}</span>
-        </HomeScreen>
-        <HomeScreen caption={iconSetCopy.android} className="bg-[#2f5254]" name={name}>
-          <span className="size-12.5 overflow-hidden rounded-full">{phone}</span>
-        </HomeScreen>
-        <Scene
-          wide
-          caption={iconSetCopy.macos}
-          className="h-23 items-end justify-center bg-[#52598a] pb-3"
-        >
-          <span className="flex gap-3 rounded-xl bg-[#ffffff38] p-2">
-            <Neighbour className="size-10 rounded-md bg-[#ffffff40]" />
-            {icon(macVariant(variant), 'light', 'size-10')}
-            <Neighbour className="size-10 rounded-md bg-[#ffffff40]" />
-          </span>
-        </Scene>
-      </div>
-    </div>
+      <BoardCanvas canvas={canvas}>
+        <div className="flex flex-col items-center gap-10 p-2">
+          {children}
+          <div data-tile={ARTBOARD} className="flex">
+            {artboard}
+          </div>
+        </div>
+      </BoardCanvas>
+    </>
   )
 }

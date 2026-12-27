@@ -84,6 +84,8 @@ describe('cards', () => {
     const [caption, tile] = block()!.querySelector('a')!.children
     expect(caption!.textContent).toBe('A1.2k stars on GitHub')
     expect(tile!.textContent).toBe('About a')
+    expect(tile!.getAttribute('style')).toBe('--project: #3ddc84;')
+    expect(tile!.className).toContain('var(--project)')
   })
 
   test('a skeleton while loading, nothing when the list is empty', async () => {

@@ -4,6 +4,7 @@ import {
   type CanvasView,
   elasticPanBy,
   fitView,
+  focusView,
   identityView,
   interpolateView,
   type Padding,
@@ -30,6 +31,7 @@ export interface CanvasViewState {
   readonly zoomIn: () => void
   readonly zoomOut: () => void
   readonly fit: () => void
+  readonly show: (selector: string) => void
   readonly onFocusCapture: (event: FocusEvent<HTMLElement>) => void
 }
 
@@ -208,6 +210,17 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     animateTo(settleView(base, tileRects(), viewport()) ?? base)
   }, [fitted, tileRects, viewport, animateTo])
 
+  const show = useCallback(
+    (selector: string) => {
+      const node = content?.querySelector(selector)
+      if (!content || !(node instanceof HTMLElement)) return
+      touched.current = true
+      const scale = Math.max(1, (target.current ?? current.current).scale)
+      animateTo(focusView(offsetRect(node, content), viewport(), scale))
+    },
+    [content, viewport, animateTo],
+  )
+
   const onFocusCapture = useCallback(
     (event: FocusEvent<HTMLElement>) => {
       event.currentTarget.scrollTo(0, 0)
@@ -232,6 +245,7 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     zoomIn,
     zoomOut,
     fit,
+    show,
     onFocusCapture,
   }
 }

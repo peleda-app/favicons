@@ -11,7 +11,7 @@ export const setCopy: Readonly<
       hint: string
       download: string
       ready: string
-      guide: string
+      setup: string
       use: string
       contents: Rows
     }
@@ -23,7 +23,7 @@ export const setCopy: Readonly<
     hint: 'Phones cut the corners themselves, so their icons always fill the square.',
     download: 'Download website icons (.zip)',
     ready: 'Your website icons are ready',
-    guide: 'How to use the website icons',
+    setup: 'Your website icons',
     use: 'Add the code',
     contents: [
       ['favicon.ico', '16, 32, 48 px'],
@@ -41,7 +41,7 @@ export const setCopy: Readonly<
     hint: 'Phones cut the corners themselves, so the shape above is not used here.',
     download: 'Download mobile icons (.zip)',
     ready: 'Your mobile icons are ready',
-    guide: 'How to use the mobile icons',
+    setup: 'Your mobile icons',
     use: 'Put them into your app',
     contents: [
       ['ios/AppIcon.appiconset', 'light, dark, tinted'],
@@ -55,7 +55,7 @@ export const setCopy: Readonly<
     hint: 'macOS always gets its own shape. Windows and Linux get the one you picked.',
     download: 'Download desktop icons (.zip)',
     ready: 'Your desktop icons are ready',
-    guide: 'How to use the desktop icons',
+    setup: 'Your desktop icons',
     use: 'Tell your app about them',
     contents: [
       ['icons/icon.icns', 'macOS, 32 to 1024 px'],
@@ -69,8 +69,12 @@ export const setCopy: Readonly<
 export const iconSetCopy = {
   title: 'Icon set',
   edit: 'Open in editor',
-  setup: 'Setup guide',
-  guideHint: 'What is in the archive and where it goes.',
+  websiteHint: 'Set the name and the folder, then download.',
+  folderHint: 'Set the folder, then download.',
+  setupHint: 'What is in the archive and where it goes.',
+  download: 'Download (.zip)',
+  cancel: 'Cancel',
+  waiting: 'Finishing the previous download…',
   making: (file: string) => `Making ${file}…`,
   started: (file: string) => `The download of ${file} has started.`,
   unpack: 'Unpack the files',

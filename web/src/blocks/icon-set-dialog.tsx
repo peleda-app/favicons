@@ -49,14 +49,30 @@ function Step({
 
 function Code({ file, language, code }: { file: string; language: 'html' | 'json'; code: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-h-6 min-w-0 items-center gap-2">
         <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-2xs text-fg-subtle">
           {file}
         </span>
         <CopyButton text={code} label={`${copy.copy} ${file}`} copiedLabel={copy.copied} />
       </div>
-      <CodeView code={code} language={language} label={file} />
+      <CodeView code={code} language={language} label={file} className="flex-1" />
+    </div>
+  )
+}
+
+function Views({ shown, views }: { shown: string; views: Readonly<Record<string, ReactNode>> }) {
+  return (
+    <div className="grid min-w-0">
+      {Object.entries(views).map(([key, view]) => (
+        <div
+          key={key}
+          inert={key !== shown}
+          className="flex min-w-0 flex-col gap-3 [grid-area:1/1] inert:[visibility:hidden]"
+        >
+          {view}
+        </div>
+      ))}
     </div>
   )
 }
@@ -74,12 +90,23 @@ function WebsiteCode({ input }: { input: IconSetInput }) {
         value={file}
         onValueChange={setFile}
       />
-      <InspectorHint>{file === 'head' ? copy.headHint : copy.manifestHint}</InspectorHint>
-      {file === 'head' ? (
-        <Code file="index.html" language="html" code={headHtml(input)} />
-      ) : (
-        <Code file="site.webmanifest" language="json" code={webManifest(input)} />
-      )}
+      <Views
+        shown={file}
+        views={{
+          head: (
+            <>
+              <InspectorHint>{copy.headHint}</InspectorHint>
+              <Code file="index.html" language="html" code={headHtml(input)} />
+            </>
+          ),
+          manifest: (
+            <>
+              <InspectorHint>{copy.manifestHint}</InspectorHint>
+              <Code file="site.webmanifest" language="json" code={webManifest(input)} />
+            </>
+          ),
+        }}
+      />
     </>
   )
 }
@@ -107,8 +134,22 @@ function DesktopCode() {
         value={tool}
         onValueChange={setTool}
       />
-      <InspectorHint>{desktopToolCopy[tool].hint}</InspectorHint>
-      <Code file={desktopToolCopy[tool].file} language="json" code={desktopConfig[tool]} />
+      <Views
+        shown={tool}
+        views={Object.fromEntries(
+          desktopTools.map((value) => [
+            value,
+            <>
+              <InspectorHint>{desktopToolCopy[value].hint}</InspectorHint>
+              <Code
+                file={desktopToolCopy[value].file}
+                language="json"
+                code={desktopConfig[value]}
+              />
+            </>,
+          ]),
+        )}
+      />
       <Places rows={desktopSteps} />
     </>
   )
@@ -123,6 +164,7 @@ export interface IconSetDialogProps {
   archive: string
   downloaded: IconSetInput | null
   busy: boolean
+  other: boolean
   error?: string
   typedName?: string
   onName?: (name: string) => void
@@ -137,6 +179,7 @@ export function IconSetDialog({
   archive,
   downloaded,
   busy,
+  other,
   error,
   typedName,
   onName,
@@ -172,13 +215,13 @@ export function IconSetDialog({
             tabIndex={-1}
             className="text-md font-semibold text-fg outline-none"
           >
-            {done ? text.ready : text.guide}
+            {done ? text.ready : text.setup}
           </h2>
           <div id={`${id}-status`} role="status" className="text-xs text-fg-subtle">
             {busy ? (
               <span className="flex items-center gap-1.5">
                 <Spinner size="sm" hidden />
-                {copy.making(archive)}
+                {other ? copy.waiting : copy.making(archive)}
               </span>
             ) : done ? (
               <span className="flex min-w-0 items-center gap-1.5">
@@ -189,7 +232,8 @@ export function IconSetDialog({
                 <span className="min-w-0 truncate">{copy.started(archive)}</span>
               </span>
             ) : (
-              !error && copy.guideHint
+              !error &&
+              (set !== 'website' ? copy.setupHint : onName ? copy.websiteHint : copy.folderHint)
             )}
           </div>
           {error && (
@@ -259,16 +303,19 @@ export function IconSetDialog({
         </p>
       )}
       <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
+        <Button variant={done && !changed ? 'primary' : 'secondary'} onClick={onClose}>
+          {downloaded ? copy.done : copy.cancel}
+        </Button>
         <Button
           variant={done && !changed ? 'secondary' : 'primary'}
           loading={busy}
-          onClick={onDownload}
+          onClick={() => {
+            title.current?.focus()
+            onDownload()
+          }}
         >
           <DownloadIcon aria-hidden="true" />
-          {error ? copy.retry : downloaded ? copy.again : text.download}
-        </Button>
-        <Button variant={done && !changed ? 'primary' : 'secondary'} onClick={onClose}>
-          {copy.done}
+          {error ? copy.retry : downloaded ? copy.again : copy.download}
         </Button>
       </footer>
     </Dialog>

@@ -13,6 +13,7 @@ import {
   Select,
   Spinner,
 } from '../ui/kit.tsx'
+import { useCopy } from '../ui/use-copy.ts'
 import { CodeView } from './code-view.tsx'
 
 export function Inspector({ className, ...props }: ComponentProps<'aside'>) {
@@ -135,26 +136,81 @@ interface PaletteEntry {
 
 export type PaletteListProps = Omit<ComponentProps<'ul'>, 'children'> & {
   entries: readonly PaletteEntry[]
+  copyLabel: string
+  copiedLabel: string
   emptyLabel?: string
 }
 
-export function PaletteList({ entries, emptyLabel = '—', className, ...props }: PaletteListProps) {
+function PaletteColor({
+  color,
+  label,
+  copyLabel,
+  copiedLabel,
+}: { color: string; label: string } & Pick<PaletteListProps, 'copyLabel' | 'copiedLabel'>) {
+  const { copied, copy } = useCopy()
   return (
-    <ul data-slot="palette-list" className={cn('flex flex-col gap-2', className)} {...props}>
-      {entries.map((entry) => (
-        <li key={entry.label} className="flex min-w-0 items-center gap-2 text-xs">
-          <span
-            aria-hidden="true"
-            className="size-4 shrink-0 rounded-xs border border-border-strong bg-bg-soft"
-            style={entry.color ? { backgroundColor: entry.color } : undefined}
-          />
-          <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-fg">
-            {entry.color ?? emptyLabel}
-          </span>
-          <span className="min-w-0 shrink truncate text-fg-subtle">{entry.label}</span>
+    <>
+      <button
+        type="button"
+        aria-label={`${copyLabel} ${color}, ${label}`}
+        title={copyLabel}
+        onClick={() => void copy(color)}
+        className="-mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-2 rounded-xs px-1 text-start outline-none hover:bg-bg-hover focus-visible:ring-3 focus-visible:ring-focus"
+      >
+        <span
+          aria-hidden="true"
+          className="size-4 shrink-0 rounded-xs border border-border-strong"
+          style={{ backgroundColor: color }}
+        />
+        <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-fg">
+          {color}
+        </span>
+        <span className="min-w-0 shrink truncate text-fg-subtle">
+          {copied ? copiedLabel : label}
+        </span>
+      </button>
+      <span role="status" className="sr-only">
+        {copied ? copiedLabel : ''}
+      </span>
+    </>
+  )
+}
+
+export function PaletteList({
+  entries,
+  copyLabel,
+  copiedLabel,
+  emptyLabel = '—',
+  className,
+  ...props
+}: PaletteListProps) {
+  return (
+    <ul data-slot="palette-list" className={cn('flex flex-col gap-1.5', className)} {...props}>
+      {entries.map(({ color, label }) => (
+        <li key={label} className="text-xs">
+          {color ? (
+            <PaletteColor {...{ color, label, copyLabel, copiedLabel }} />
+          ) : (
+            <Pair label={label}>{emptyLabel}</Pair>
+          )}
         </li>
       ))}
     </ul>
+  )
+}
+
+function Pair({
+  label,
+  className = 'text-fg',
+  children,
+}: ComponentProps<'span'> & { label: string }) {
+  return (
+    <span className="flex min-w-0 items-baseline justify-between gap-2">
+      <span className="shrink-0 text-fg-subtle">{label}</span>
+      <span dir="ltr" className={cn('min-w-0 truncate font-mono', className)}>
+        {children}
+      </span>
+    </span>
   )
 }
 
@@ -166,17 +222,10 @@ export type ContrastLineProps = Omit<ComponentProps<'p'>, 'children'> & {
 
 export function ContrastLine({ label, ratio, level, className, ...props }: ContrastLineProps) {
   return (
-    <p data-slot="contrast-line" className={cn('text-xs text-fg-subtle', className)} {...props}>
-      {label} ·{' '}
-      <span
-        dir="ltr"
-        className={cn(
-          'font-mono tabular-nums',
-          level === 'fail' ? 'text-danger' : 'text-green-soft-fg',
-        )}
-      >
+    <p data-slot="contrast-line" className={cn('text-xs', className)} {...props}>
+      <Pair label={label} className={level === 'fail' ? 'text-danger' : 'text-green-soft-fg'}>
         {formatRatio(ratio)} {level === 'fail' ? '✕' : level}
-      </span>
+      </Pair>
     </p>
   )
 }
@@ -188,21 +237,17 @@ export interface ResponseRow {
 
 export type ResponseDetailsProps = Omit<ComponentProps<'div'>, 'children'> & {
   status?: number
-  timing?: string
   rows: readonly ResponseRow[]
   busy?: boolean
   busyLabel?: string
-  error?: string
   emptyLabel?: string
 }
 
 export function ResponseDetails({
   status,
-  timing,
   rows,
   busy = false,
   busyLabel = 'Loading',
-  error,
   emptyLabel = '—',
   className,
   ...props
@@ -211,37 +256,24 @@ export function ResponseDetails({
     <div
       data-slot="response-details"
       aria-busy={busy || undefined}
-      aria-live="polite"
-      className={cn('flex flex-col gap-1.5 font-mono text-2xs', className)}
+      className={cn('flex flex-1 flex-col justify-between gap-1 font-mono text-2xs', className)}
       {...props}
     >
-      {error ? (
-        <p role="alert" className="font-sans text-xs text-danger">
-          {error}
-        </p>
-      ) : busy ? (
-        <p className="flex items-center gap-2 font-sans text-xs text-fg-subtle">
+      {busy ? (
+        <p className="flex items-center gap-2 font-sans text-fg-subtle">
           <Spinner size="sm" label={busyLabel} />
           <span>{busyLabel}</span>
         </p>
       ) : (
-        <p dir="ltr">
-          <span className={status && status < 300 ? 'text-green-soft-fg' : 'text-fg'}>
-            {status ?? emptyLabel}
-          </span>
-          {timing && <span className="text-fg-subtle"> · {timing}</span>}
-        </p>
+        <Pair label="status" className={status && status < 300 ? 'text-green-soft-fg' : undefined}>
+          {status ?? emptyLabel}
+        </Pair>
       )}
-      <dl className="flex flex-col gap-1">
-        {rows.map((row) => (
-          <div key={row.label} className="flex min-w-0 gap-2">
-            <dt className="shrink-0 text-fg-subtle">{row.label}</dt>
-            <dd dir="ltr" className="min-w-0 truncate text-fg">
-              {row.value ?? emptyLabel}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {rows.map((row) => (
+        <Pair key={row.label} label={row.label}>
+          {row.value ?? emptyLabel}
+        </Pair>
+      ))}
     </div>
   )
 }
@@ -522,36 +554,55 @@ export function DownloadActions({
   )
 }
 
+const detailsRow =
+  'min-h-10 w-full cursor-pointer list-none items-center gap-2 px-3.5 text-start text-xs font-semibold text-fg outline-none select-none focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset'
+
 export function InspectorDetails({
   title,
   status,
+  onShow,
   children,
   className,
 }: {
   title: string
   status?: string
+  onShow: () => void
   children: ReactNode
   className?: string
 }) {
+  const row = (icon: string) => (
+    <>
+      <ChevronRightIcon
+        aria-hidden="true"
+        className={cn('size-3.5 shrink-0 text-fg-subtle', icon)}
+      />
+      <span className="flex-1">{title}</span>
+      {status && (
+        <span dir="ltr" className="truncate font-mono text-2xs font-normal text-fg-subtle">
+          {status}
+        </span>
+      )}
+    </>
+  )
   return (
-    <details
+    <div
       data-slot="inspector-details"
-      className={cn('group border-b border-border last:border-b-0', className)}
+      className={cn('border-b border-border last:border-b-0', className)}
     >
-      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3.5 text-xs font-semibold text-fg outline-none select-none focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-fg-subtle group-open:rotate-90"
-        />
-        <span className="flex-1">{title}</span>
-        {status && (
-          <span dir="ltr" className="truncate font-mono text-2xs font-normal text-fg-subtle">
-            {status}
-          </span>
-        )}
-      </summary>
-      <div className="flex flex-col gap-4 px-3.5 pb-3.5">{children}</div>
-    </details>
+      <button
+        type="button"
+        onClick={onShow}
+        className={cn('hidden hover:bg-bg-hover lg:flex', detailsRow)}
+      >
+        {row('rotate-180')}
+      </button>
+      <details className="group lg:hidden">
+        <summary className={cn('flex [&::-webkit-details-marker]:hidden', detailsRow)}>
+          {row('group-open:rotate-90')}
+        </summary>
+        <div className="flex flex-col gap-4 px-3.5 pb-3.5">{children}</div>
+      </details>
+    </div>
   )
 }
 

@@ -407,11 +407,11 @@ describe('an icon of a website', () => {
     expect(artboard()).toContain('rotate(30)')
   })
 
-  test('a name typed in the guide is kept, and so is the edited icon', async () => {
+  test('a name typed in the dialog is kept, and so is the edited icon', async () => {
     await open('#/mono/github.com/circle')
-    await click('Setup guide')
+    await click('Download website icons (.zip)')
     await type('Site name', 'Acme')
-    await click('Done')
+    await click('Cancel')
     await click('Open in editor')
     await type(copy.rotate, '30')
     await click('Website icons')
@@ -420,10 +420,10 @@ describe('an icon of a website', () => {
     expect(view.location.hash).toContain('rotate=30')
   })
 
-  test('undo by keyboard waits until the guide is closed', async () => {
+  test('undo by keyboard waits until the dialog is closed', async () => {
     await open('#/create/github.com')
     await type(copy.rotate, '30')
-    await click('Setup guide')
+    await click('Download website icons (.zip)')
     const undo = () =>
       act(async () => {
         const event = new view.Event('keydown', { bubbles: true })
@@ -432,7 +432,7 @@ describe('an icon of a website', () => {
       })
     await undo()
     expect(artboard()).toContain('rotate(30)')
-    await click('Done')
+    await click('Cancel')
     await undo()
     expect(artboard()).not.toContain('rotate(30)')
   })
@@ -592,10 +592,10 @@ describe('the editor', () => {
   test('the name goes into the manifest', async () => {
     await open('#/create')
     await type(copy.name, 'Orbit')
-    await click('Setup guide')
+    await click('Download website icons (.zip)')
     expect(all('label').some((l) => l.textContent === 'Site name')).toBe(false)
     await click('site.webmanifest')
-    const code = document.querySelector('dialog [data-slot="code-view"]')
+    const code = document.querySelector('dialog [aria-label="site.webmanifest"]')
     expect(code?.textContent).toContain('"name": "Orbit"')
   })
 

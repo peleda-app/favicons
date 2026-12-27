@@ -18,7 +18,7 @@ import {
   pickedVariant,
   setRoot,
 } from '../lib/icon-set.ts'
-import type { Ground } from '../lib/studio-grid.ts'
+import { type Ground, tileKey } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
 import { Button, cn } from '../ui/kit.tsx'
 import { IconSetDialog } from './icon-set-dialog.tsx'
@@ -198,7 +198,6 @@ export function IconSetSection({
   const text = setCopy[set]
   const download = () => {
     setDownloaded(input)
-    setDialog(true)
     onDownload(input)
   }
   const rename = (value: string) => {
@@ -207,6 +206,10 @@ export function IconSetSection({
     onNameChange?.(next)
   }
   const lost = lostOn(set, variant, palette)
+  const sameIcon =
+    downloaded?.set === set &&
+    downloaded.domain === domain &&
+    tileKey(downloaded.variant) === tileKey(variant)
 
   const icon = (wanted: StudioVariant, ground: Ground, className: string) => (
     <Glyph {...(ready ? preview(wanted, ground) : {})} className={className} />
@@ -323,24 +326,14 @@ export function IconSetSection({
         size="sm"
         variant="primary"
         className="w-full"
-        loading={busy}
-        disabled={!ready}
-        onClick={download}
-      >
-        <DownloadIcon aria-hidden="true" />
-        {text.download}
-      </Button>
-      <Button
-        size="xs"
-        variant="ghost"
-        className="self-center"
         disabled={!ready}
         onClick={() => {
-          if (!busy) setDownloaded(null)
+          if (!busy || !sameIcon) setDownloaded(null)
           setDialog(true)
         }}
       >
-        {copy.setup}
+        <DownloadIcon aria-hidden="true" />
+        {text.download}
       </Button>
       {error && !dialog && (
         <p role="alert" className="text-2xs text-danger">
@@ -355,6 +348,7 @@ export function IconSetSection({
             archive={`${setRoot(file ?? domain, set)}.zip`}
             downloaded={downloaded}
             busy={busy}
+            other={busy && !downloaded}
             error={downloaded ? error : undefined}
             typedName={typed}
             onName={title === undefined ? rename : undefined}

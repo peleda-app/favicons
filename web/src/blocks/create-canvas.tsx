@@ -5,7 +5,7 @@ import { createCopy as copy } from '../content/create.ts'
 import type { CanvasViewState } from '../data/canvas-view.ts'
 import { useZoneLines } from '../data/safe-zone.ts'
 import type { Scheme } from '../lib/custom-colors.ts'
-import { ZONE_SIZE, type ZoneLine } from '../lib/safe-zone.ts'
+import { ZONE_SIZE, ZONE_STROKE, type ZoneLine } from '../lib/safe-zone.ts'
 import type { Ground } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
 import { Button, cn, IconButton, Spinner } from '../ui/kit.tsx'
@@ -18,12 +18,13 @@ function SafeZone({ lines }: { lines: readonly ZoneLine[] }) {
     <svg
       viewBox={`0 0 ${ZONE_SIZE} ${ZONE_SIZE}`}
       fill="none"
+      strokeWidth={ZONE_STROKE}
       aria-hidden="true"
       data-slot="safe-zone"
       className="pointer-events-none absolute inset-0 size-full"
     >
-      {lines.map(({ ink, width, path }) => (
-        <path key={`${ink}-${width}`} d={path} stroke={ink} strokeWidth={width} />
+      {lines.map(({ ink, path }) => (
+        <path key={ink} d={path} stroke={ink} />
       ))}
     </svg>
   )

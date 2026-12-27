@@ -1,6 +1,7 @@
 import { luminanceOf } from './contrast.ts'
 
 export const ZONE_SIZE = 320
+export const ZONE_STROKE = 2
 export const ZONE_GROUND = '#121212'
 
 type Point = readonly [number, number]
@@ -8,13 +9,14 @@ type Dash = readonly Point[]
 
 export interface ZoneLine {
   readonly ink: '#ffffff' | '#000000'
-  readonly width: number
   readonly path: string
 }
 
 const CENTRE = ZONE_SIZE / 2
 const RADIUS = ZONE_SIZE * 0.4
-const CIRCLE_DASHES = 56
+const PITCH = RADIUS / 10
+const REACH = PITCH / 4
+const CIRCLE_DASHES = 64
 const STEPS = 8
 const READABLE = 3
 
@@ -22,19 +24,21 @@ function dash(from: number, to: number, at: (value: number) => Point): Dash {
   return Array.from({ length: STEPS + 1 }, (_, i) => at(from + ((to - from) * i) / STEPS))
 }
 
-const circle: readonly Dash[] = Array.from({ length: CIRCLE_DASHES }, (_, i) =>
-  dash(i - 0.3, i + 0.3, (value) => {
-    const angle = (value / CIRCLE_DASHES) * 2 * Math.PI
-    return [CENTRE + RADIUS * Math.cos(angle), CENTRE + RADIUS * Math.sin(angle)]
-  }),
-)
+const circle: readonly Dash[] = Array.from({ length: CIRCLE_DASHES }, (_, i) => {
+  const middle = (i / CIRCLE_DASHES) * 2 * Math.PI
+  return dash(middle - REACH / RADIUS, middle + REACH / RADIUS, (angle) => [
+    CENTRE + RADIUS * Math.cos(angle),
+    CENTRE + RADIUS * Math.sin(angle),
+  ])
+})
 
-const cross: readonly Dash[] = Array.from({ length: 27 }, (_, i) => CENTRE + (i - 13) * 12).flatMap(
-  (middle) => [
-    dash(middle - 3, middle + 3, (value) => [value, CENTRE]),
-    dash(middle - 3, middle + 3, (value) => [CENTRE, value]),
-  ],
-)
+const cross: readonly Dash[] = Array.from(
+  { length: 25 },
+  (_, i) => CENTRE + (i - 12) * PITCH,
+).flatMap((middle) => [
+  dash(middle - REACH, middle + REACH, (value) => [value, CENTRE]),
+  dash(middle - REACH, middle + REACH, (value) => [CENTRE, value]),
+])
 
 function inked(points: Dash, light: (point: Point) => number): [ZoneLine['ink'], Dash][] {
   const below = points.map(light)
@@ -56,17 +60,12 @@ export function zoneLines(pixels: ArrayLike<number>, size: number): ZoneLine[] {
     return luminanceOf([pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0])
   }
   const round = (value: number) => Number(value.toFixed(2))
-  return [
-    { dashes: circle, width: 2.5 },
-    { dashes: cross, width: 1.5 },
-  ].flatMap(({ dashes, width }) => {
-    const parts = dashes.flatMap((points) => inked(points, light))
-    return (['#ffffff', '#000000'] as const).flatMap((ink) => {
-      const path = parts
-        .filter(([wanted]) => wanted === ink)
-        .map(([, points]) => `M${points.map((point) => point.map(round).join(' ')).join('L')}`)
-        .join('')
-      return path ? [{ ink, width, path }] : []
-    })
+  const parts = [...circle, ...cross].flatMap((points) => inked(points, light))
+  return (['#ffffff', '#000000'] as const).flatMap((ink) => {
+    const path = parts
+      .filter(([wanted]) => wanted === ink)
+      .map(([, points]) => `M${points.map((point) => point.map(round).join(' ')).join('L')}`)
+      .join('')
+    return path ? [{ ink, path }] : []
   })
 }

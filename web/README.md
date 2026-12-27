@@ -61,7 +61,7 @@ The Studio canvas shows every variant of the current icon at once on desktop (`>
 
 The Studio state lives in the URL fragment as the icon's API path, unencoded: `#/color/discord.com/superellipse/dark`, `#/mono/github.com/rounded`, `#/mono/selfhst/jellyfin`, `#/color/github.com` for a bare icon. The default state leaves the fragment empty. Parsing is in `src/data/query.ts`.
 
-The right panel follows the way people work: Look (shape, style, theme), Icon set, Export, Download, and the palette with the server's answer in Details, closed until somebody asks. Colours are changed only in the editor.
+The right panel follows the way people work: Look (shape, style, theme), Icon set, Export and Download. The palette and the server's answer are on the canvas in the empty cell under "No plate", at the size of two tiles; a click on a colour copies it. The Details row at the bottom of the panel shows the status and moves the canvas there. Below `lg` there is no board, so the same row opens them in the panel. Colours are changed only in the editor.
 
 ## Downloads
 
@@ -75,7 +75,7 @@ WebP is encoded at quality 1, which Chromium and Firefox treat as lossless. Meas
 
 The "Icon set" section makes a ready set of files from the selected variant, in the browser: for a website, for iOS and Android, and for macOS, Windows and Linux. The list of files is `src/lib/icon-set.ts`, the ICO, ICNS and opaque PNG writers are `src/lib/image-files.ts`, and `src/data/icon-set.ts` draws the pictures and packs them.
 
-- The download button starts the download at once and opens `src/blocks/icon-set-dialog.tsx`: the files, the name and folder for a website, and the code to paste. The code follows the fields, the archive does not, so after a change the dialog asks for another download. "Setup guide" opens the same dialog without one.
+- The download button opens `src/blocks/icon-set-dialog.tsx`: the files, the name and folder for a website, and the code to paste. The download starts from there. The code follows the fields, the archive does not, so after a change the dialog asks for another download. All files with code lie in one grid cell and the others are hidden, so the dialog keeps its height when they are switched.
 - "Open in editor" hands the icon with its look, name and chosen set to "Create icon".
 - Phones and macOS cut or draw the shape themselves, so iOS, `apple-touch-icon.png`, the maskable icon and Google Play get the square plate, and macOS the superellipse at 824 of 1024 px. The picked shape goes to the browser tab, Windows, Linux and Android before 8.
 - An Android launcher never cuts the inner 66 dp of 108. The glyph is 43% wide, so its corners stay inside that circle; an icon with a background of its own covers the visible 72 dp instead. A gradient plate is a picture there, and runs over the visible part only. The maskable icon follows the same rule with its 80% circle.

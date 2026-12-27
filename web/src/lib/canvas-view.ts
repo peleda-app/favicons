@@ -148,12 +148,19 @@ export function revealView(
   viewport: Size,
   margin = 24,
 ): CanvasView | null {
-  if (isVisible(view, rect, viewport, margin)) return null
+  return isVisible(view, rect, viewport, margin)
+    ? null
+    : focusView(rect, viewport, view.scale, margin)
+}
+
+export function focusView(rect: Rect, viewport: Size, scaleWanted = 1, margin = 24): CanvasView {
   const room = {
     width: Math.max(1, viewport.width - margin * 2),
     height: Math.max(1, viewport.height - margin * 2),
   }
-  const scale = clampScale(Math.min(view.scale, room.width / rect.width, room.height / rect.height))
+  const scale = clampScale(
+    Math.min(scaleWanted, room.width / rect.width, room.height / rect.height),
+  )
   return {
     x: viewport.width / 2 - (rect.x + rect.width / 2) * scale,
     y: viewport.height / 2 - (rect.y + rect.height / 2) * scale,

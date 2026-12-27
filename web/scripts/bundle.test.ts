@@ -30,6 +30,12 @@ describe('styles', () => {
     expect(css).toContain('@property --tw-ring-shadow')
   })
 
+  test('a hidden file of the download dialog keeps its place but is not drawn', async () => {
+    const { css } = await bundle('src')
+    expect(css).toMatch(/visibility:hidden/)
+    expect(css).toMatch(/\[inert\]/)
+  })
+
   test('only the fallback block is cut', () => {
     expect(
       withoutLegacyProperties('a{b:c}@layer properties{@supports (x:y){*{--z:0}}}d{e:f}'),

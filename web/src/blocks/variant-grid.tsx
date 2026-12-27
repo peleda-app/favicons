@@ -104,6 +104,27 @@ export function VariantTile({
   )
 }
 
+export function DetailCard({
+  title,
+  className,
+  children,
+  ...props
+}: ComponentProps<'div'> & { title: string }) {
+  return (
+    <div data-slot="detail-card" className="flex min-w-0 flex-col gap-1.5" {...props}>
+      <h3 className="flex min-h-6 items-center text-2xs text-fg-subtle">{title}</h3>
+      <div
+        className={cn(
+          'flex min-h-50 cursor-default flex-col justify-between gap-1 rounded-xs bg-bg-subtle px-3 py-2.5 ring-1 ring-border',
+          className,
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
 export type TileActionsProps = Omit<ComponentProps<'div'>, 'children'> & {
   onDownload: (format: 'svg' | 'png' | 'webp') => void
   svgLabel: string

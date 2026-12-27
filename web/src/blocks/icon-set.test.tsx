@@ -73,31 +73,57 @@ describe('icon set', () => {
     expect(document.querySelector('dialog')).toBeNull()
   })
 
-  test('the button downloads at once and opens the guide', async () => {
+  test('the button opens the dialog, and the download waits for the settings', async () => {
     await draw()
     await press('Download website icons (.zip)')
-    expect(downloads).toMatchObject([{ set: 'website', name: 'Github', folder: '/' }])
+    expect(downloads).toEqual([])
     expect(document.querySelector('dialog')?.open).toBe(true)
-    expect(page()).toContain('Your website icons are ready')
-    expect(page()).toContain('github-com-website.zip')
+    expect(page()).toContain('Your website icons')
+    expect(page()).not.toContain('are ready')
     expect(page()).toContain('href="/favicon.ico"')
     expect(page()).toContain('icon-maskable-512.png')
+    await type('Site name', 'My site')
+    await type('Folder', 'static')
+    await press('Download (.zip)')
+    expect(downloads).toMatchObject([{ set: 'website', name: 'My site', folder: 'static' }])
+    expect(page()).toContain('Your website icons are ready')
+    expect(page()).toContain('github-com-website.zip')
     await press('Done')
     expect(document.querySelector('dialog')).toBeNull()
   })
 
-  test('the guide opens without a download', async () => {
+  test('cancel closes it without a download', async () => {
     await draw()
-    await press('Setup guide')
+    await press('Download website icons (.zip)')
+    await press('Cancel')
+    expect(document.querySelector('dialog')).toBeNull()
     expect(downloads).toEqual([])
-    expect(page()).toContain('How to use the website icons')
-    expect(page()).not.toContain('has started')
+  })
+
+  test('both files keep their place, so switching does not change the height', async () => {
+    await draw()
+    await press('Download website icons (.zip)')
+    const views = () =>
+      [...document.querySelectorAll('dialog [data-slot="code-view"]')].map((view) => [
+        view.getAttribute('aria-label'),
+        view.closest('[inert]') === null,
+      ])
+    expect(views()).toEqual([
+      ['index.html', true],
+      ['site.webmanifest', false],
+    ])
+    await press('site.webmanifest')
+    expect(views()).toEqual([
+      ['index.html', false],
+      ['site.webmanifest', true],
+    ])
   })
 
   test('a new name or folder changes the code and asks for another download', async () => {
     const changed = 'The name or the folder has changed'
     await draw()
     await press('Download website icons (.zip)')
+    await press('Download (.zip)')
     expect(page()).not.toContain(changed)
     await type('Site name', 'My site')
     await type('Folder', 'static')
@@ -113,6 +139,7 @@ describe('icon set', () => {
   test('says that it is busy, and a failure can be tried again', async () => {
     await draw()
     await press('Download website icons (.zip)')
+    await press('Download (.zip)')
     await draw({ busy: true })
     expect(page()).toContain('Making github-com-website.zip')
     expect(page()).not.toContain('are ready')
@@ -125,25 +152,59 @@ describe('icon set', () => {
 
   test('is outside the panel, so a hidden panel cannot hide it', async () => {
     await draw()
-    await press('Setup guide')
+    await press('Download website icons (.zip)')
     expect(document.querySelector('dialog')?.parentElement).toBe(document.body)
   })
 
-  test('the guide opened during a download still tells how it ended', async () => {
+  test('the dialog opened again during a download still tells how it ended', async () => {
     await draw()
     await press('Download website icons (.zip)')
+    await press('Download (.zip)')
     await press('Done')
     await draw({ busy: true })
-    await press('Setup guide')
+    await press('Download website icons (.zip)')
     await draw({ error: 'The download failed.' })
     expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe(
       'The download failed.',
     )
   })
 
+  test('a running download of another set is not taken for this one', async () => {
+    await draw()
+    await press('Mobile')
+    await press('Download mobile icons (.zip)')
+    await press('Download (.zip)')
+    await draw({ busy: true })
+    await press('Done')
+    await press('Desktop')
+    await press('Download desktop icons (.zip)')
+    expect(page()).toContain('Finishing the previous download')
+    expect(page()).not.toContain('desktop.zip')
+    await draw({ busy: false })
+    expect(page()).not.toContain('are ready')
+    await press('Download (.zip)')
+    expect(downloads.map(({ set }) => set)).toEqual(['mobile', 'desktop'])
+    expect(page()).toContain('github-com-desktop.zip')
+  })
+
+  test('the start of a download keeps the focus in the dialog', async () => {
+    await draw()
+    await press('Download website icons (.zip)')
+    document.querySelector<HTMLElement>('dialog input')!.focus()
+    await press('Download (.zip)')
+    expect(document.activeElement?.tagName).toBe('H2')
+  })
+
+  test('asks for the name only where it can be set', async () => {
+    await draw({ title: 'Orbit' })
+    await press('Download website icons (.zip)')
+    expect(page()).toContain('Set the folder, then download.')
+    expect(page()).not.toContain('Site name')
+  })
+
   test('a file dropped on it does not replace the page, a dropped text is kept', async () => {
     await draw()
-    await press('Setup guide')
+    await press('Download website icons (.zip)')
     const prevented = (types: string[]) => {
       const event = new Event('drop', { bubbles: true, cancelable: true })
       Object.defineProperty(event, 'dataTransfer', { value: { types } })
@@ -156,7 +217,7 @@ describe('icon set', () => {
 
   test('selecting text does not close it, a click beside it does', async () => {
     await draw()
-    await press('Setup guide')
+    await press('Download website icons (.zip)')
     const dialog = document.querySelector('dialog')!
     const drag = (from: Element) =>
       act(async () => {
@@ -171,7 +232,7 @@ describe('icon set', () => {
 
   test('another icon brings its own name back, the folder stays', async () => {
     await draw()
-    await press('Setup guide')
+    await press('Download website icons (.zip)')
     await type('Site name', '')
     await type('Folder', '/static')
     await press('site.webmanifest')
@@ -187,6 +248,7 @@ describe('icon set', () => {
     await press('Mobile')
     expect(pictures()).toContain('/mono/github.com/square/dark')
     await press('Download mobile icons (.zip)')
+    await press('Download (.zip)')
     expect(downloads[0]?.set).toBe('mobile')
     expect(page()).toContain('Assets.xcassets')
     expect(document.querySelector('[data-slot="code-view"]')).toBeNull()
@@ -196,7 +258,7 @@ describe('icon set', () => {
     await draw()
     await press('Desktop')
     expect(pictures()).toContain('/color/github.com/superellipse/light')
-    await press('Setup guide')
+    await press('Download desktop icons (.zip)')
     expect(page()).toContain('tauri.conf.json')
     await press('Electron')
     expect(page()).toContain('build/icons/icon.icns')

@@ -36,6 +36,7 @@ import {
   SchemeSwap,
   TileActions,
   type TileSurface,
+  DetailCard,
   VariantBoard,
   VariantGroup,
   VariantTile,
@@ -304,12 +305,52 @@ function SiteStudio({
   const monoRatio =
     scheme?.mono && scheme.monoPlate ? contrastRatio(scheme.mono, scheme.monoPlate) : null
   const meta = shown?.meta
-  const timing =
-    meta?.serverMs !== undefined
-      ? `server ${formatMs(meta.serverMs)}`
-      : shown
-        ? formatMs(shown.ms)
-        : undefined
+  const serverTime = meta?.serverMs === undefined ? undefined : formatMs(meta.serverMs)
+  const roundTrip = shown ? formatMs(shown.ms) : undefined
+  const paletteDetails = (
+    <>
+      <PaletteList
+        copyLabel={inspectorCopy.copy}
+        copiedLabel={inspectorCopy.copied}
+        entries={[
+          { color: palette?.light.plate, label: 'light plate' },
+          { color: palette?.dark.plate, label: 'dark plate' },
+          { color: palette?.accent, label: 'accent' },
+          { color: palette?.light.text, label: 'light text' },
+          { color: palette?.dark.text, label: 'dark text' },
+        ]}
+      />
+      <div className="flex flex-col gap-1.5 not-empty:border-t not-empty:border-border not-empty:pt-2">
+        {textRatio !== null && (
+          <ContrastLine
+            label={inspectorCopy.textOnPlate}
+            ratio={textRatio}
+            level={wcagLevel(textRatio)}
+          />
+        )}
+        {monoRatio !== null && (
+          <ContrastLine
+            label={inspectorCopy.monoOnPlate}
+            ratio={monoRatio}
+            level={wcagLevel(monoRatio)}
+          />
+        )}
+      </div>
+    </>
+  )
+  const responseDetails = (
+    <ResponseDetails
+      status={shown?.status}
+      busy={busy}
+      busyLabel={probe.phase === 'queued' ? inspectorCopy.queued : inspectorCopy.loading}
+      rows={[
+        serverTime
+          ? { label: 'server', value: serverTime }
+          : { label: 'round trip', value: roundTrip },
+        ...responseRows(meta, palette),
+      ]}
+    />
+  )
   const snippetRequest = {
     origin,
     domain: query.domain,
@@ -480,6 +521,14 @@ function SiteStudio({
                     )}
                   </VariantGroup>
                 ))}
+                <VariantGroup data-slot="details-group" title={inspectorCopy.details} columns={1}>
+                  <DetailCard title={inspectorCopy.palette} data-tile="details-palette">
+                    {paletteDetails}
+                  </DetailCard>
+                  <DetailCard title={inspectorCopy.response} data-tile="details-response">
+                    {responseDetails}
+                  </DetailCard>
+                </VariantGroup>
               </VariantBoard>
             </PanZoomSurface>
             <ZoomControls
@@ -643,45 +692,14 @@ function SiteStudio({
             </InspectorSection>
             <InspectorDetails
               title={inspectorCopy.details}
-              status={[shown?.status, timing].filter(Boolean).join(' · ')}
+              status={[shown?.status, serverTime ? `server ${serverTime}` : roundTrip]
+                .filter(Boolean)
+                .join(' · ')}
+              onShow={() => canvas.show('[data-slot="details-group"]')}
               className={inspectorFooter ? 'border-b-0' : undefined}
             >
-              <DetailsPart title={inspectorCopy.palette}>
-                <PaletteList
-                  entries={[
-                    { color: palette?.light.plate, label: 'light plate' },
-                    { color: palette?.dark.plate, label: 'dark plate' },
-                    { color: palette?.accent, label: 'accent' },
-                    { color: palette?.light.text, label: 'light text' },
-                    { color: palette?.dark.text, label: 'dark text' },
-                  ]}
-                />
-                {textRatio !== null && (
-                  <ContrastLine
-                    label={inspectorCopy.textOnPlate}
-                    ratio={textRatio}
-                    level={wcagLevel(textRatio)}
-                  />
-                )}
-                {monoRatio !== null && (
-                  <ContrastLine
-                    label={inspectorCopy.monoOnPlate}
-                    ratio={monoRatio}
-                    level={wcagLevel(monoRatio)}
-                  />
-                )}
-              </DetailsPart>
-              <DetailsPart title={inspectorCopy.response}>
-                <ResponseDetails
-                  status={shown?.status}
-                  timing={timing}
-                  busy={busy}
-                  busyLabel={
-                    probe.phase === 'queued' ? inspectorCopy.queued : inspectorCopy.loading
-                  }
-                  rows={responseRows(meta, palette)}
-                />
-              </DetailsPart>
+              <DetailsPart title={inspectorCopy.palette}>{paletteDetails}</DetailsPart>
+              <DetailsPart title={inspectorCopy.response}>{responseDetails}</DetailsPart>
             </InspectorDetails>
             {inspectorFooter}
           </Inspector>

@@ -156,7 +156,7 @@ describe('Studio', () => {
     expect(offline()).toBe(true)
   })
 
-  test('the panel has no colour fields, and the palette waits in the details', async () => {
+  test('the panel has no colour fields, and the details are on the canvas', async () => {
     view.location.hash = '#/mono/github.com/rounded?mono-light=ff0000'
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     expect(view.location.hash).toBe('#/mono/github.com/rounded')
@@ -165,13 +165,46 @@ describe('Studio', () => {
       (h) => h.textContent,
     )
     expect(titles).toEqual(['Look', 'Icon set', 'Export', 'Download'])
-    const details = document.querySelector<HTMLDetailsElement>('[data-slot="inspector-details"]')!
-    expect(details.open).toBe(false)
-    expect(details.querySelector('summary')?.textContent).toContain('200')
-    expect(details.textContent).toContain('#5865f2')
+    const group = document.querySelector('[data-slot="details-group"]')!
+    expect(group.closest('[data-slot="pan-zoom-surface"]')).not.toBeNull()
+    expect(group.textContent).toContain('#5865f2')
+    expect(group.textContent).toContain('status200')
+    const row = document.querySelector('[data-slot="inspector-details"] > button')!
+    expect(row.textContent).toContain('200')
+    const small = document.querySelector<HTMLDetailsElement>(
+      '[data-slot="inspector-details"] details',
+    )!
+    expect(small.open).toBe(false)
+    expect(small.textContent).toContain('#5865f2')
   })
 
-  test('a server that does not answer is reported outside the closed details', async () => {
+  test('the details row moves the canvas to the details', async () => {
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const content = () =>
+      document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
+    const surface = document.querySelector('[data-slot="pan-zoom-surface"]')!
+    Object.defineProperties(surface, { clientWidth: { value: 800 }, clientHeight: { value: 600 } })
+    const before = content()
+    await click(document.querySelector<HTMLElement>('[data-slot="inspector-details"] > button')!)
+    await act(async () => void (await Bun.sleep(500)))
+    expect(content()).not.toBe(before)
+  })
+
+  test('a click on a colour copies it', async () => {
+    let text = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value: string) => void (text = value) },
+    })
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const color = document.querySelector<HTMLElement>('[data-slot="details-group"] li button')!
+    const value = /#[0-9a-f]{6}/.exec(color.textContent ?? '')?.[0]
+    await click(color)
+    expect(text).toBe(value ?? 'a colour')
+    expect(color.textContent).toContain('Copied')
+  })
+
+  test('a server that does not answer is reported in the panel', async () => {
     answer = (path) => (path === '/catalogs.json' ? serve(path) : new Response('', { status: 404 }))
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
     const alert = document.querySelector('[data-slot="inspector-section"] [role="alert"]')
@@ -381,9 +414,9 @@ describe('Studio', () => {
     collect()
     await pick('CSS')
     collect()
-    await click(button('Setup guide'))
+    await click(button('Download website icons (.zip)'))
     collect()
-    await click(button('Done'))
+    await click(button('Cancel'))
     for (const name of ['Circle', 'Light', 'Mono', 'No plate']) {
       await click(radio(name))
       collect()

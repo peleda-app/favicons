@@ -9,6 +9,7 @@ import {
   elasticScale,
   elasticZoomAt,
   fitView,
+  focusView,
   interpolateView,
   isVisible,
   MAX_SCALE,
@@ -204,6 +205,13 @@ describe('reveal', () => {
     const view = { x: -900, y: -600, scale: 1 }
     expect(isVisible(view, tile, viewport, 24)).toBe(true)
     expect(revealView(view, tile, viewport)).toBeNull()
+  })
+
+  test('focus centres a rect at a readable size, even one that is visible', () => {
+    const rect = { x: 1000, y: 500, width: 200, height: 400 }
+    expect(focusView(rect, viewport)).toEqual({ x: 400 - 1100, y: 300 - 700, scale: 1 })
+    expect(focusView({ ...rect, height: 690 }, viewport).scale).toBeCloseTo(0.8)
+    expect(isVisible(focusView(rect, viewport, 1.2), rect, viewport)).toBe(true)
   })
 
   test('an off-screen tile is centred at the current scale', () => {

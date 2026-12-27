@@ -4,6 +4,14 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-27
+
+### Changed
+
+- The palette and the server's answer are on the canvas, under "No plate", instead of the right panel. "Details" in the panel moves the canvas there, and a click on a colour copies it.
+- The button of an icon set opens a window with its settings, files and code first, and the download starts from there. "Setup guide" is gone, because it opened the same window.
+- The window keeps its height when you switch between `index.html` and `site.webmanifest`.
+
 ## [2.6.0] - 2026-12-27
 
 ### Added

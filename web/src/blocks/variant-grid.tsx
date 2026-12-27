@@ -128,10 +128,7 @@ export function DetailCard({
 
 export function TileExport({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <span
-      className="relative z-10 ms-auto flex shrink-0 opacity-0 transition-opacity duration-fast-02 ease-productive group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100"
-      onPointerDown={(event) => event.stopPropagation()}
-    >
+    <span className="relative z-10 ms-auto flex shrink-0 opacity-0 transition-opacity duration-fast-02 ease-productive group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:hidden">
       <Button
         data-slot="tile-export"
         size="xs"

@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BoardCanvas } from './blocks/board-canvas.tsx'
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
-import { defaultExport, ExportDialog } from './blocks/export-dialog.tsx'
+import { defaultExport, ExportDialog, FloatingExport } from './blocks/export-dialog.tsx'
 import {
   boardOf,
   type IconImage,
@@ -441,7 +441,7 @@ function SiteStudio({
           />
           <BarLinks links={links} />
         </StudioBar>
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col max-lg:pb-19 lg:flex-row">
           <SidePanel
             aria-label={layersCopy.panel}
             className="order-3 h-112 border-t lg:order-none lg:h-auto lg:border-t-0"
@@ -521,6 +521,7 @@ function SiteStudio({
                 </VariantGroup>
               </VariantBoard>
             </BoardCanvas>
+            <FloatingExport disabled={!current} onClick={() => setExporting(variant)} />
           </StudioCanvas>
           <Inspector
             aria-label={layersCopy.inspector}

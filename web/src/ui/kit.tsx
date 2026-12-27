@@ -65,6 +65,7 @@ const buttonSizes = {
   md: 'min-h-7.5 gap-1.5 rounded-control px-3 py-1 text-sm [&_svg]:size-4',
   'icon-xs': 'size-6 rounded-sm p-0 [&_svg]:size-3',
   'icon-sm': 'size-6.5 rounded-sm p-0 [&_svg]:size-3.5',
+  float: 'min-h-11 gap-2 rounded-full px-5 py-2 text-sm [&_svg]:size-4',
 } as const
 
 export type ButtonProps = ComponentProps<'button'> & {

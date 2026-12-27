@@ -14,7 +14,7 @@ import { ARTBOARD, CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
 import { CreateOff } from './blocks/create-off.tsx'
 import { Library, librarySetsOf, SiteCard, UploadPanel } from './blocks/create-source.tsx'
-import { defaultExport, ExportDialog } from './blocks/export-dialog.tsx'
+import { defaultExport, ExportDialog, FloatingExport } from './blocks/export-dialog.tsx'
 import {
   boardOf,
   type IconImage,
@@ -334,7 +334,7 @@ function Editor({
           <BarLinks links={links} />
         </StudioBar>
         <h1 className="sr-only">{copy.title}</h1>
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col max-lg:pb-19 lg:flex-row">
           <div className={cn('lg:contents', on('source', 'contents'))}>
             <SidePanel
               aria-label={copy.panel}
@@ -444,6 +444,7 @@ function Editor({
             >
               <PreviewBoard stacked {...previews} />
             </CreateCanvas>
+            <FloatingExport disabled={!source} onClick={() => setExporting(true)} />
           </StudioCanvas>
           <div className="order-1 border-t border-border bg-bg-subtle px-3.5 pt-3 lg:hidden">
             <ChoiceRow
@@ -456,6 +457,11 @@ function Editor({
               value={section}
               onValueChange={setSection}
             />
+            {picture.failed && !exporting && section !== 'export' && (
+              <p role="alert" className="pt-2 text-2xs text-danger">
+                {copy.downloadFailed}
+              </p>
+            )}
           </div>
           <div className={cn('lg:contents', section === 'source' ? 'hidden' : 'contents')}>
             <Inspector className="order-2 lg:order-none">
@@ -533,6 +539,7 @@ function Editor({
             choice={choice}
             onChoice={setChoice}
             webp={webp}
+            ready={source !== null}
             busy={picture.busy}
             failed={picture.failed}
             onDownload={({ formats, sizes }) =>

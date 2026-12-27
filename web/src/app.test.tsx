@@ -170,6 +170,12 @@ describe('Studio', () => {
     await click(button('Cancel'))
     await click(button('Export SVG, PNG or WebP'))
     expect(pressed()).toEqual(['color-rounded-auto'])
+    await click(button('Cancel'))
+    const floating = document.querySelector<HTMLElement>('[data-slot="floating-export"]')!
+    expect(floating.className).toContain('lg:[@media(hover:hover)]:hidden')
+    await click(document.querySelector<HTMLElement>('[data-tile="mono-square-light"] button')!)
+    await click(floating)
+    expect(pressed()).toEqual(['mono-square-light'])
   })
 
   test('the panel has no colour fields, and the details are on the canvas', async () => {

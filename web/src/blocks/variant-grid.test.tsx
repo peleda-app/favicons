@@ -81,7 +81,7 @@ describe('TileExport', () => {
     expect(html).toContain('aria-label="Export: Mono · Circle · Dark"')
     expect(html).toContain('relative z-10 ms-auto')
     expect(html).toContain('group-focus-within/tile:opacity-100')
-    expect(html).toContain('[@media(hover:none)]:opacity-100')
+    expect(html).toContain('[@media(hover:none)]:hidden')
     expect(html.indexOf('tile-export')).toBeLessThan(html.indexOf('data-scheme'))
   })
 })

@@ -166,6 +166,49 @@ describe('export dialog', () => {
     expect(document.body.textContent).not.toContain('has started')
   })
 
+  test('a change during a download does not hide how it ended', async () => {
+    await draw()
+    await press(copy.download)
+    await draw({ busy: true })
+    await press('PNG')
+    expect(document.body.textContent).toContain(copy.making('discord.com-mono-circle.svg'))
+    await draw({ failed: true })
+    expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe(copy.failed)
+    await press('PNG')
+    expect(document.querySelector('dialog [role="alert"]')).toBeNull()
+  })
+
+  test('opened during a download, it still reports a failure', async () => {
+    await draw({ busy: true })
+    await draw({ failed: true })
+    expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe(copy.failed)
+  })
+
+  test('a picture format without a size is not dropped in silence', async () => {
+    await draw()
+    await press('PNG')
+    await press('512')
+    expect(footer()).toBe(copy.nothing)
+    expect(named(copy.download).disabled).toBe(true)
+    expect(document.body.textContent).not.toContain(copy.twice)
+  })
+
+  test('waits for the icon', async () => {
+    await draw({ ready: false })
+    expect(named(copy.download).disabled).toBe(true)
+  })
+
+  test('an icon without a plate is drawn for the dark window', async () => {
+    const grounds: string[] = []
+    await draw({
+      preview: (tile, ground) => {
+        if (tile.shape === 'none') grounds.push(ground)
+        return {}
+      },
+    })
+    expect(new Set(grounds)).toEqual(new Set(['dark']))
+  })
+
   test('with a single icon there is nothing to choose from', async () => {
     await draw({ tiles: undefined, labelOf: undefined })
     expect(document.body.textContent).toContain(copy.titleOne)

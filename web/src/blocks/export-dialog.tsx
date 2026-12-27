@@ -2,7 +2,7 @@ import { CircleCheckIcon, DownloadIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { exportCopy as copy } from '../content/studio.ts'
+import { canvasCopy, exportCopy as copy } from '../content/studio.ts'
 import {
   type BundleFormat,
   bundleFiles,
@@ -96,12 +96,31 @@ function Part({
 
 function Thumb({ tile, preview }: { tile: StudioVariant; preview: DrawIcon }) {
   const surface = tileSurface(tile)
-  if (surface !== 'checker') return <Glyph {...preview(tile, surface)} className="size-3/5" />
+  if (surface !== 'checker' || tile.shape === 'none') {
+    const ground = surface === 'checker' ? 'dark' : surface
+    return <Glyph {...preview(tile, ground)} className="size-3/5" />
+  }
   return (
     <SchemeSwap
       light={<Glyph {...preview(tile, 'light')} className="size-3/5" />}
       dark={<Glyph {...preview(tile, 'dark')} className="size-3/5" />}
     />
+  )
+}
+
+export function FloatingExport({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return (
+    <Button
+      data-slot="floating-export"
+      variant="primary"
+      size="float"
+      disabled={disabled}
+      onClick={onClick}
+      className="fixed end-4 bottom-4 z-20 shadow-overlay lg:absolute lg:bottom-17 lg:[@media(hover:hover)]:hidden"
+    >
+      <DownloadIcon aria-hidden="true" />
+      {canvasCopy.export}
+    </Button>
   )
 }
 
@@ -114,6 +133,7 @@ export interface ExportDialogProps {
   choice: ExportChoice
   onChoice: (choice: ExportChoice) => void
   webp: boolean
+  ready?: boolean
   busy: boolean
   failed: boolean
   onDownload: (request: ExportRequest) => void
@@ -129,6 +149,7 @@ export function ExportDialog({
   choice,
   onChoice,
   webp,
+  ready = true,
   busy,
   failed,
   onDownload,
@@ -139,24 +160,33 @@ export function ExportDialog({
   const [tile, setTile] = useState(variant)
   const [all, setAll] = useState(false)
   const [started, setStarted] = useState<string | null>(null)
+  const [joined, setJoined] = useState(busy)
+  const reset = () => {
+    if (busy) return
+    setStarted(null)
+    setJoined(false)
+  }
   useEffect(() => title.current?.focus(), [])
 
   const offered = formats.filter((format) => format !== 'webp' || webp)
   const picked = offered.filter((format) => choice.formats.includes(format))
   const rasters = picked.filter((format) => format !== 'svg')
   const wholeRange = choice.sizes.length === RASTER_SIZES.length
-  const files = all
-    ? bundleFiles(file, rasters, choice.sizes, picked.includes('svg'))
-    : exportFiles(file, tile, picked, choice.sizes)
+  const sized = rasters.length === 0 || choice.sizes.length > 0
+  const files = !sized
+    ? []
+    : all
+      ? bundleFiles(file, rasters, choice.sizes, picked.includes('svg'))
+      : exportFiles(file, tile, picked, choice.sizes)
   const name = all ? `${bundleRoot(file)}.zip` : exportName(file, tile, files)
-  const twice = !all && rasters.length > 0 && rasterVariants(tile).length !== 1
-  const error = started !== null && !busy && failed
+  const twice = !all && sized && rasters.length > 0 && rasterVariants(tile).length !== 1
+  const error = !busy && failed && (started !== null || joined)
   const change = (next: Partial<ExportChoice>) => {
-    setStarted(null)
+    reset()
     onChoice({ ...choice, ...next })
   }
   const select = (next: StudioVariant) => {
-    setStarted(null)
+    reset()
     setAll(false)
     setTile(next)
   }
@@ -226,7 +256,7 @@ export function ExportDialog({
               ]}
               value={all ? 'all' : 'one'}
               onValueChange={(value) => {
-                setStarted(null)
+                reset()
                 setAll(value === 'all')
               }}
             />
@@ -328,10 +358,11 @@ export function ExportDialog({
         <Button
           variant="primary"
           loading={busy}
-          disabled={files.length === 0}
+          disabled={!ready || files.length === 0}
           onClick={() => {
             title.current?.focus()
             setStarted(name)
+            setJoined(false)
             onDownload({ variant: all ? null : tile, formats: picked, sizes: choice.sizes })
           }}
         >

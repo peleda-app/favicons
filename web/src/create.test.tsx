@@ -430,6 +430,10 @@ describe('an icon of a website', () => {
     expect(dialog.textContent).not.toContain('All icons')
     await click('Cancel')
     expect(document.querySelector('dialog')).toBeNull()
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-slot="floating-export"]')!.click(),
+    )
+    expect(document.querySelector('dialog')?.open).toBe(true)
   })
 
   test('undo by keyboard waits until the dialog is closed', async () => {

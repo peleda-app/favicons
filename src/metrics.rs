@@ -358,6 +358,7 @@ impl Stats {
             ("favicons_fetch_too_new_total", g(&self.fetch_too_new)),
             ("favicons_fetch_blocked_total", g(&self.fetch_blocked)),
             ("favicons_decode_errors_total", g(&self.decode_errors)),
+            ("favicons_sites_retries_total", sites.retries()),
         ];
         for (name, v) in counters {
             let _ = writeln!(s, "# TYPE {name} counter\n{name} {v}");

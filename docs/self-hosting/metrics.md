@@ -29,6 +29,7 @@ description: The health check and every Prometheus metric with its labels.
 | `favicons_create_total{result}` | counter |
 | `favicons_sites{state}` | gauge |
 | `favicons_sites_fetched_total{result}` | counter |
+| `favicons_sites_retries_total` | counter |
 | `favicons_page_views_total{referrer}` | counter |
 | `favicons_page_campaigns_total{source,campaign}` | counter |
 | `favicons_blog_views_total{article,referrer}` | counter |
@@ -90,7 +91,7 @@ These count the fetches that requests cause. Prerendered catalogs, overrides rea
 
 ## Listed sites
 
-`favicons_sites` counts the sites of [`sites.lists`](./sites.md) by `state`: `ready` has an icon, `missing` was checked and has none or is blocked, `waiting` was not checked yet since the start. `favicons_sites_fetched_total` counts their background fetches with the same `result` as above. They are left out of every other fetch metric except `favicons_fetch_running` and `favicons_decode_errors_total`.
+`favicons_sites` counts the sites of [`sites.lists`](./sites.md) by `state`: `ready` has an icon, `missing` was checked and has none or is blocked, `waiting` was never fetched, or the server has not read it from the cache since the start. `favicons_sites_fetched_total` counts their background fetches with the same `result` as above. `favicons_sites_retries_total` counts those among them for a site that failed or had no icon the last time; when `failed` grows together with it, old failures are repeated and the network is probably fine. Background fetches are left out of every other fetch metric except `favicons_fetch_running` and `favicons_decode_errors_total`.
 
 ## Uploads
 

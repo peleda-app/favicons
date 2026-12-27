@@ -7,7 +7,7 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 
 "Create icon" in the header of the Studio makes an icon for your own site or app. Try it on [favicons.page](https://favicons.page/#/create), or [turn it on](../self-hosting/configuration.md#creating-icons) on your server, where it is off by default.
 
-![The icon editor: icons on the left, the picture with previews in the middle, colours and download on the right](../brand/create-icon.png)
+![The icon editor: icons on the left, the picture under its previews in the middle, colours and download on the right](../brand/create-icon.png)
 
 1. **Pick an icon** from a set, such as Phosphor, Lucide or Fluent Emoji, or upload your own.
 2. **Change it**: colour, size, place, angle, a plain or gradient background and its shape. Dark can have colours of its own.

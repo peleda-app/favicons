@@ -69,6 +69,7 @@ describe('icon set', () => {
       '/color/github.com/rounded/dark',
       '/color/github.com/square/light',
       '/color/github.com/square/light',
+      ...Array(4).fill('/color/github.com/rounded/dark'),
     ])
     expect(document.querySelector('dialog')).toBeNull()
   })

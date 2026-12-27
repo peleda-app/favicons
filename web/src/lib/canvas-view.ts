@@ -66,7 +66,9 @@ export function elasticZoomAt(view: CanvasView, factor: number, at: Point): Canv
 }
 
 export function zoomStep(view: CanvasView, direction: 1 | -1, viewport: Size): CanvasView {
-  const factor = direction > 0 ? ZOOM_STEP : 1 / ZOOM_STEP
+  const step = direction > 0 ? ZOOM_STEP : 1 / ZOOM_STEP
+  const next = view.scale * step
+  const factor = (view.scale - 1) * (next - 1) < -EPS ? 1 / view.scale : step
   return zoomAt(view, factor, { x: viewport.width / 2, y: viewport.height / 2 })
 }
 
@@ -121,6 +123,35 @@ export function fitView(content: Size, viewport: Size, padding: number | Padding
     y: pad.top + Math.max(0, (viewport.height - pad.top - pad.bottom - scaledHeight) / 2),
     scale,
   }
+}
+
+export function fitFrame(
+  frame: Rect,
+  height: number,
+  viewport: Size,
+  padding: number | Padding = 48,
+  around = 160,
+): CanvasView {
+  const view = fitView({ width: frame.width + around * 2, height }, viewport, padding)
+  return { ...view, x: viewport.width / 2 - (frame.x + frame.width / 2) * view.scale }
+}
+
+function axisInto(pos: number, size: number, limit: number, start: number, end: number): number {
+  if (pos < start || size > limit - start - end) return start - pos
+  return Math.min(0, limit - end - pos - size)
+}
+
+export function bringView(
+  view: CanvasView,
+  rect: Rect,
+  viewport: Size,
+  padding: Padding,
+): CanvasView | null {
+  if (viewport.width <= 0 || viewport.height <= 0) return null
+  const s = screenRect(view, rect)
+  const dx = axisInto(s.x, s.width, viewport.width, padding.left, padding.right)
+  const dy = axisInto(s.y, s.height, viewport.height, padding.top, padding.bottom)
+  return Math.abs(dx) < 1 && Math.abs(dy) < 1 ? null : panBy(view, dx, dy)
 }
 
 export function screenRect(view: CanvasView, rect: Rect): Rect {

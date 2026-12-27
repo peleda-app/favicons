@@ -1,8 +1,10 @@
 import { type FocusEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import {
+  bringView,
   type CanvasView,
   elasticPanBy,
+  fitFrame,
   fitView,
   focusView,
   identityView,
@@ -18,6 +20,7 @@ import {
 
 export interface UseCanvasViewOptions {
   readonly selected: string
+  readonly frame?: string
 }
 
 export interface CanvasViewState {
@@ -32,6 +35,7 @@ export interface CanvasViewState {
   readonly zoomOut: () => void
   readonly fit: () => void
   readonly show: (selector: string) => void
+  readonly bring: (selector: string) => void
   readonly onFocusCapture: (event: FocusEvent<HTMLElement>) => void
 }
 
@@ -54,7 +58,7 @@ function reducedMotion(): boolean {
 const PAN_MS = 400
 const FIT_PADDING: Padding = { top: 64, right: 32, bottom: 48, left: 32 }
 
-export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewState {
+export function useCanvasView({ selected, frame: framed }: UseCanvasViewOptions): CanvasViewState {
   const [view, setViewState] = useState<CanvasView>(identityView)
   const [ready, setReady] = useState(false)
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
@@ -107,17 +111,22 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
 
   const fitted = useCallback((): CanvasView | null => {
     if (!surface || !content) return null
+    const node = framed && content.querySelector(framed)
+    if (node instanceof HTMLElement) {
+      return fitFrame(offsetRect(node, content), content.offsetHeight, viewport(), FIT_PADDING)
+    }
     return fitView(
       { width: content.offsetWidth, height: content.offsetHeight },
       viewport(),
       FIT_PADDING,
     )
-  }, [surface, content, viewport])
+  }, [surface, content, viewport, framed])
 
   const reveal = useCallback(
     (node: Element | null, base: CanvasView): CanvasView | null => {
-      if (!content || !(node instanceof HTMLElement)) return null
-      return revealView(base, offsetRect(node, content), viewport())
+      const size = viewport()
+      if (!content || !(node instanceof HTMLElement) || !size.width || !size.height) return null
+      return revealView(base, offsetRect(node, content), size)
     },
     [content, viewport],
   )
@@ -221,6 +230,19 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     [content, viewport, animateTo],
   )
 
+  const bring = useCallback(
+    (selector: string) => {
+      const node = content?.querySelector(selector)
+      if (!content || !(node instanceof HTMLElement)) return
+      const base = target.current ?? current.current
+      const next = bringView(base, offsetRect(node, content), viewport(), FIT_PADDING)
+      if (!next) return
+      touched.current = true
+      animateTo(next)
+    },
+    [content, viewport, animateTo],
+  )
+
   const onFocusCapture = useCallback(
     (event: FocusEvent<HTMLElement>) => {
       event.currentTarget.scrollTo(0, 0)
@@ -246,6 +268,7 @@ export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewSta
     zoomOut,
     fit,
     show,
+    bring,
     onFocusCapture,
   }
 }

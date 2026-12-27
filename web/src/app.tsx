@@ -1,8 +1,10 @@
 import { ShieldCheckIcon, ZapIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
+import { BoardCanvas } from './blocks/board-canvas.tsx'
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
-import { type IconImage, IconSetSection } from './blocks/icon-set.tsx'
+import { boardOf, type IconImage, noPreview, PreviewBoards } from './blocks/icon-previews.tsx'
+import { IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
   ContrastLine,
@@ -26,7 +28,6 @@ import {
   PanelSection,
   SidePanel,
 } from './blocks/layers-panel.tsx'
-import { PanZoomSurface, ZoomControls } from './blocks/pan-zoom.tsx'
 import { SponsorLink } from './blocks/sponsor-link.tsx'
 import { type BarLink, BarLinks, QueryField, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
 import { CanvasHeading, IconPreview, StudioCanvas } from './blocks/studio-canvas.tsx'
@@ -68,7 +69,7 @@ import { openInEditor } from './data/create.ts'
 import { useDownload, useWebpSupport } from './data/download.ts'
 import { buildIconSet } from './data/icon-set.ts'
 import { useMarquee } from './data/marquee.ts'
-import { type StudioSession, useMode } from './data/mode.ts'
+import { nameFor, type StudioSession, useMode } from './data/mode.ts'
 import { useOnboarding } from './data/onboarding.ts'
 import { type Fetcher, useProbe } from './data/probe.ts'
 import { useProbeQuery } from './data/query.ts'
@@ -76,7 +77,6 @@ import { createSettle, SettleContext } from './data/settled-icons.tsx'
 import { useSvgTexts } from './data/svg-texts.ts'
 import { useZoomEggs } from './data/zoom-eggs.ts'
 import { DEFAULT_RASTER_SIZE, RASTER_SIZES, type RasterSize } from './lib/bundle.ts'
-import { MAX_SCALE, MIN_SCALE } from './lib/canvas-view.ts'
 import { contrastRatio, wcagLevel } from './lib/contrast.ts'
 import { projectFromSite } from './lib/create.ts'
 import { displayName, normalizeTarget, parseDomain } from './lib/domain.ts'
@@ -255,6 +255,7 @@ function SiteStudio({
   const settle = useMemo(() => createSettle({ fetch }), [fetch])
   const [target, setTarget] = useState<SnippetTarget>('html')
   const [wantedSource, setSource] = useState<SnippetSource>('hosted')
+  const [named, setNamed] = useState(session.named)
   const [cssMode, setCssMode] = useState<CssMode>('icon')
   const [rasterSize, setRasterSize] = useState<RasterSize>(DEFAULT_RASTER_SIZE)
   const webp = useWebpSupport()
@@ -375,6 +376,52 @@ function SiteStudio({
       ? inspectorCopy.rasterMonoHint
       : undefined
 
+  const variantGroup = (group: (typeof groups)[number]) => (
+    <VariantGroup key={group.shape} title={shapeLabels[group.shape]} columns={group.themes.length}>
+      {group.rows.flatMap((row) =>
+        row.tiles.map((tile) => {
+          const key = tileKey(tile)
+          return (
+            <VariantTile
+              key={key}
+              data-tile={key}
+              aria-label={tileLabel(tile)}
+              title={tileTitle(tile)}
+              surface={tileSurface(tile)}
+              caption={tileCaption(tile)}
+              note={
+                eggs[key] && (
+                  <TileNote egg={eggs[key]} surface={tileSurface(tile)} scale={canvas.view.scale} />
+                )
+              }
+              selected={key === selectedKey}
+              onClick={() => update(selectionPatch(tile))}
+              actions={
+                <TileActions
+                  svgLabel={`${canvasCopy.downloadSvg}: ${tileLabel(tile)}`}
+                  pngLabel={`${canvasCopy.downloadPng} (${rasterSize} px): ${tileLabel(tile)}`}
+                  webpLabel={`${canvasCopy.downloadWebp} (${rasterSize} px): ${tileLabel(tile)}`}
+                  raster={hasRaster(tile)}
+                  webp={webp}
+                  busy={downloader.busy}
+                  onDownload={(format) =>
+                    void downloader.download(
+                      { domain: query.domain, variant: tile, palette },
+                      format,
+                      rasterSize,
+                    )
+                  }
+                />
+              }
+            >
+              {tilePreview(tile)}
+            </VariantTile>
+          )
+        }),
+      )}
+    </VariantGroup>
+  )
+
   return (
     <SettleContext.Provider value={settle}>
       <div className="relative isolate flex min-h-dvh flex-col bg-bg font-sans text-base text-fg lg:h-dvh lg:overflow-hidden">
@@ -456,71 +503,16 @@ function SiteStudio({
             >
               {tilePreview(variant)}
             </IconPreview>
-            <PanZoomSurface
-              ref={canvas.surfaceRef}
-              contentRef={canvas.contentRef}
-              view={canvas.view}
-              ready={canvas.ready}
-              onViewChange={canvas.setView}
-              dampPan={canvas.dampPan}
-              onSettle={canvas.settle}
-              onFocusCapture={canvas.onFocusCapture}
-              className="hidden lg:block"
-            >
+            <BoardCanvas canvas={canvas}>
               <VariantBoard role="group" aria-label={`${canvasCopy.board}: ${name}`}>
-                {groups.map((group) => (
-                  <VariantGroup
-                    key={group.shape}
-                    title={shapeLabels[group.shape]}
-                    columns={group.themes.length}
-                  >
-                    {group.rows.flatMap((row) =>
-                      row.tiles.map((tile) => {
-                        const key = tileKey(tile)
-                        return (
-                          <VariantTile
-                            key={key}
-                            data-tile={key}
-                            aria-label={tileLabel(tile)}
-                            title={tileTitle(tile)}
-                            surface={tileSurface(tile)}
-                            caption={tileCaption(tile)}
-                            note={
-                              eggs[key] && (
-                                <TileNote
-                                  egg={eggs[key]}
-                                  surface={tileSurface(tile)}
-                                  scale={canvas.view.scale}
-                                />
-                              )
-                            }
-                            selected={key === selectedKey}
-                            onClick={() => update(selectionPatch(tile))}
-                            actions={
-                              <TileActions
-                                svgLabel={`${canvasCopy.downloadSvg}: ${tileLabel(tile)}`}
-                                pngLabel={`${canvasCopy.downloadPng} (${rasterSize} px): ${tileLabel(tile)}`}
-                                webpLabel={`${canvasCopy.downloadWebp} (${rasterSize} px): ${tileLabel(tile)}`}
-                                raster={hasRaster(tile)}
-                                webp={webp}
-                                busy={downloader.busy}
-                                onDownload={(format) =>
-                                  void downloader.download(
-                                    { domain: query.domain, variant: tile, palette },
-                                    format,
-                                    rasterSize,
-                                  )
-                                }
-                              />
-                            }
-                          >
-                            {tilePreview(tile)}
-                          </VariantTile>
-                        )
-                      }),
-                    )}
-                  </VariantGroup>
-                ))}
+                <PreviewBoards
+                  preview={ready?.domain === query.domain ? preview : noPreview}
+                  variant={variant}
+                  palette={palette}
+                  colors={null}
+                  name={nameFor(named, query.domain)}
+                />
+                {groups.map(variantGroup)}
                 <VariantGroup data-slot="details-group" title={inspectorCopy.details} columns={1}>
                   <DetailCard title={inspectorCopy.palette} data-tile="details-palette">
                     {paletteDetails}
@@ -530,19 +522,7 @@ function SiteStudio({
                   </DetailCard>
                 </VariantGroup>
               </VariantBoard>
-            </PanZoomSurface>
-            <ZoomControls
-              className="hidden lg:flex"
-              scale={canvas.view.scale}
-              onZoomIn={canvas.zoomIn}
-              onZoomOut={canvas.zoomOut}
-              onFit={canvas.fit}
-              zoomInLabel={canvasCopy.zoomIn}
-              zoomOutLabel={canvasCopy.zoomOut}
-              fitLabel={canvasCopy.fit}
-              canZoomIn={canvas.view.scale < MAX_SCALE}
-              canZoomOut={canvas.view.scale > MIN_SCALE}
-            />
+            </BoardCanvas>
           </StudioCanvas>
           <Inspector
             aria-label={layersCopy.inspector}
@@ -598,9 +578,12 @@ function SiteStudio({
               busy={setDownloader.busy}
               error={setDownloader.failed ? iconSetCopy.failed : undefined}
               initialSet={session.set}
-              onSetChange={(set) => (session.set = set)}
+              onSetChange={(set) => {
+                session.set = set
+                canvas.bring(boardOf(set))
+              }}
               initialName={session.named}
-              onNameChange={(named) => (session.named = named)}
+              onNameChange={(named) => setNamed((session.named = named))}
               onEdit={(name) => {
                 openInEditor(
                   session,

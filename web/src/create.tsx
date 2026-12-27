@@ -9,11 +9,12 @@ import {
   useState,
 } from 'react'
 
-import { CreateCanvas } from './blocks/create-canvas.tsx'
+import { ARTBOARD, CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
 import { CreateOff } from './blocks/create-off.tsx'
 import { Library, librarySetsOf, SiteCard, UploadPanel } from './blocks/create-source.tsx'
-import { type IconImage, IconSetSection } from './blocks/icon-set.tsx'
+import { boardOf, type IconImage, noPreview, PreviewBoards } from './blocks/icon-previews.tsx'
+import { IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
   DownloadActions,
@@ -25,6 +26,7 @@ import { SidePanel } from './blocks/layers-panel.tsx'
 import { type BarLink, BarLinks, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
 import { StudioCanvas } from './blocks/studio-canvas.tsx'
 import { createCopy as copy, offCopy, uploadProblems } from './content/create.ts'
+import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import {
   type CreateStatus,
@@ -179,6 +181,7 @@ function Editor({
   const { icon, upload } = project
   const icons = useIconSource(project, { origin, fetch })
   const site = isSiteIcon(icon)
+  const canvas = useCanvasView({ selected: ARTBOARD, frame: boardOf('desktop') })
   const [section, setSection] = useState<Section>(site ? 'edit' : 'source')
   const [pickedTab, setTab] = useState<'sets' | 'upload' | null>(null)
   const [scheme, setScheme] = useState<Scheme>('light')
@@ -405,6 +408,7 @@ function Editor({
           </div>
           <StudioCanvas>
             <CreateCanvas
+              canvas={canvas}
               preview={preview}
               variant={look.variant}
               scheme={scheme}
@@ -426,7 +430,15 @@ function Editor({
               }
               onUndo={undo}
               onRedo={redo}
-            />
+            >
+              <PreviewBoards
+                preview={source ? preview : noPreview}
+                variant={look.variant}
+                palette={look.palette}
+                colors={look.colors}
+                name={title}
+              />
+            </CreateCanvas>
           </StudioCanvas>
           <div className="order-1 border-t border-border bg-bg-subtle px-3.5 pt-3 lg:hidden">
             <ChoiceRow
@@ -476,6 +488,7 @@ function Editor({
                   initialSet={session?.set}
                   onSetChange={(set) => {
                     if (session) session.set = set
+                    canvas.bring(boardOf(set))
                   }}
                   lostHint={copy.lost}
                   onDownload={(input) =>

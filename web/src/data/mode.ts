@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Mode } from '../content/create.ts'
 import { isCreateHash } from '../lib/create.ts'
+import { iconName } from '../lib/export-snippets.ts'
 import type { IconSet } from '../lib/icon-set.ts'
 import type { EditorMemory, ProjectState } from './create.ts'
 
@@ -10,6 +11,10 @@ export const FLUSH = 'favicons:flush'
 export interface SiteName {
   readonly domain: string
   readonly name: string
+}
+
+export function nameFor(named: SiteName | null, domain: string): string {
+  return (named?.domain === domain && named.name.trim()) || iconName(domain)
 }
 
 export interface StudioSession {

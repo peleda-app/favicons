@@ -25,5 +25,5 @@ console.log(
   `studio: ${kb(html.length)} html (js ${kb(js.length)}, css ${kb(css.length)}), ${kb(gzip.length)} gzip, ${kb(small.length)} brotli`,
 )
 
-const LIMIT = 79 * 1024
+const LIMIT = 80 * 1024
 if (small.length > LIMIT) throw new Error(`the page is over ${kb(LIMIT)} of brotli`)

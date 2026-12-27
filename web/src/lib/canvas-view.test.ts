@@ -8,6 +8,8 @@ import {
   elasticPinchView,
   elasticScale,
   elasticZoomAt,
+  bringView,
+  fitFrame,
   fitView,
   focusView,
   interpolateView,
@@ -144,6 +146,35 @@ describe('fit', () => {
       y: 48,
       scale: MIN_SCALE,
     })
+  })
+
+  test('a frame is centred with room for its neighbours', () => {
+    const frame = { x: 900, y: 0, width: 700, height: 180 }
+    const view = fitFrame(frame, 580, { width: 1300, height: 900 }, 48)
+    expect(view.scale).toBe(1)
+    const rect = screenRect(view, frame)
+    expect(rect.x + rect.width / 2).toBeCloseTo(650)
+    expect(fitFrame(frame, 580, viewport, 48).scale).toBe(MIN_SCALE)
+  })
+
+  test('the zoom buttons stop at 100% on the way', () => {
+    const at = (scale: number) => ({ x: 0, y: 0, scale })
+    expect(zoomStep(at(0.95), 1, viewport).scale).toBeCloseTo(1)
+    expect(zoomStep(at(1.2), -1, viewport).scale).toBeCloseTo(1)
+    expect(zoomStep(at(1), 1, viewport).scale).toBeCloseTo(1.35)
+    expect(zoomStep(at(1), -1, viewport).scale).toBeCloseTo(1 / 1.35)
+    expect(zoomStep(at(0.7), 1, viewport).scale).toBeCloseTo(0.945)
+  })
+
+  test('bringing a rectangle moves no more than it has to', () => {
+    const pad = { top: 60, right: 30, bottom: 50, left: 30 }
+    const at = { x: 0, y: 0, scale: 1 }
+    const rect = (x: number, y: number, width = 200) => ({ x, y, width, height: 100 })
+    expect(bringView(at, rect(100, 100), viewport, pad)).toBeNull()
+    expect(bringView(at, rect(700, 100), viewport, pad)).toEqual({ x: -130, y: 0, scale: 1 })
+    expect(bringView(at, rect(100, 0), viewport, pad)).toEqual({ x: 0, y: 60, scale: 1 })
+    expect(bringView(at, rect(900, 100, 1000), viewport, pad)?.x).toBe(-870)
+    expect(bringView(at, rect(700, 100), { width: 0, height: 0 }, pad)).toBeNull()
   })
 
   test('empty content and a collapsed viewport stay finite', () => {

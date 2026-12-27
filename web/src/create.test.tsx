@@ -589,6 +589,69 @@ describe('the editor', () => {
     expect(document.body.textContent).toContain(copy.themeSame)
   })
 
+  test('has the same previews on the canvas as the websites, with the name', async () => {
+    await open('#/create')
+    const captions = () =>
+      [...document.querySelectorAll('[data-slot="variant-board"] figcaption')].map(
+        (c) => c.textContent,
+      )
+    const here = captions()
+    expect(here).toHaveLength(10)
+    const board = document.querySelector('[data-slot="variant-board"]')!
+    expect([...board.children].map((c) => c.querySelector('h2')?.textContent)).toEqual([
+      'Browser',
+      'Desktop',
+      'Phones',
+      undefined,
+    ])
+    expect(board.lastElementChild!.querySelector('[data-slot="artboard"]')).not.toBeNull()
+    await type(copy.name, 'Orbit')
+    expect(document.querySelector('[data-slot="preview-phones"]')!.textContent).toContain('Orbit')
+    await click('Website icons')
+    expect(captions()).toEqual(here)
+  })
+
+  test('the canvas opens on the desktop previews and goes to those of a picked set', async () => {
+    const real = globalThis.ResizeObserver
+    const seen: (() => void)[] = []
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        seen.push(callback)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    const box = (selector: string, sizes: Record<string, number>) =>
+      Object.defineProperties(
+        document.querySelector(selector)!,
+        Object.fromEntries(Object.entries(sizes).map(([key, value]) => [key, { value }])),
+      )
+    const at = () =>
+      document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
+    const group = { offsetTop: 8, offsetHeight: 180 }
+    try {
+      await open('#/create')
+      box('[data-slot="pan-zoom-surface"]', { clientWidth: 1300, clientHeight: 900 })
+      box('[data-slot="pan-zoom-content"]', { offsetWidth: 2700, offsetHeight: 580 })
+      box('[data-slot="preview-desktop"]', { ...group, offsetLeft: 840, offsetWidth: 752 })
+      box('[data-slot="preview-phones"]', { ...group, offsetLeft: 1672, offsetWidth: 1016 })
+      box('[data-tile="artboard"]', {
+        offsetLeft: 1056,
+        offsetTop: 252,
+        offsetWidth: 320,
+        offsetHeight: 320,
+      })
+      await act(async () => seen.forEach((resize) => resize()))
+      expect(at()).toStartWith('translate(-566px')
+      await click('Mobile')
+      await act(async () => void (await Bun.sleep(500)))
+      expect(at()).toStartWith('translate(-1420px')
+    } finally {
+      globalThis.ResizeObserver = real
+    }
+  })
+
   test('the name goes into the manifest', async () => {
     await open('#/create')
     await type(copy.name, 'Orbit')

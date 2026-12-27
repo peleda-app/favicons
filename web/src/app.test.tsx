@@ -190,6 +190,96 @@ describe('Studio', () => {
     expect(content()).not.toBe(before)
   })
 
+  test('the previews on the canvas show every platform and follow the tile', async () => {
+    view.location.hash = '#/color/github.com/rounded'
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const captions = (slot: string) =>
+      [...document.querySelectorAll(`[data-slot="${slot}"] figcaption`)].map((c) => c.textContent)
+    const tab = () =>
+      new URL(
+        document.querySelector<HTMLImageElement>(
+          '[data-slot="preview-browser"] [data-tile="preview-Light tab"] img',
+        )!.src,
+      ).pathname
+    expect(captions('preview-browser')).toEqual(['Light tab', 'Dark tab', 'Small sizes'])
+    expect(captions('preview-desktop')).toEqual(['macOS', 'Windows', 'Linux'])
+    expect(captions('preview-phones')).toEqual([
+      'iPhone',
+      'iPhone, dark',
+      'Android',
+      'Android, themed',
+    ])
+    const order = [...document.querySelector('[data-slot="variant-board"]')!.children].map(
+      (group) => group.querySelector('h2')!.textContent,
+    )
+    expect(order.slice(0, 4)).toEqual(['Browser', 'Desktop', 'Phones', shapeLabels.superellipse])
+    expect(tab()).toBe('/color/github.com/rounded/light')
+    await click(radio(shapeLabels.circle))
+    expect(tab()).toBe('/color/github.com/circle/light')
+  })
+
+  test('picking a set moves the canvas to its previews', async () => {
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const at = () =>
+      document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
+    const surface = document.querySelector('[data-slot="pan-zoom-surface"]')!
+    Object.defineProperties(surface, { clientWidth: { value: 800 }, clientHeight: { value: 600 } })
+    const phones = document.querySelector('[data-slot="preview-phones"]')!
+    Object.defineProperties(phones, {
+      offsetLeft: { value: 900 },
+      offsetTop: { value: 700 },
+      offsetWidth: { value: 488 },
+      offsetHeight: { value: 400 },
+    })
+    const before = at()
+    await click(button('Mobile'))
+    await act(async () => void (await Bun.sleep(500)))
+    expect(at()).not.toBe(before)
+  })
+
+  test('picking a set in a narrow window leaves the hidden canvas alone', async () => {
+    const real = globalThis.ResizeObserver
+    const seen: (() => void)[] = []
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        seen.push(callback)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    try {
+      await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+      const surface = document.querySelector<HTMLElement>('[data-slot="pan-zoom-surface"]')!
+      expect(surface.dataset.ready).toBeUndefined()
+      await click(button('Mobile'))
+      Object.defineProperties(surface, {
+        clientWidth: { value: 800 },
+        clientHeight: { value: 600 },
+      })
+      await act(async () => seen.forEach((resize) => resize()))
+      expect(surface.dataset.ready).toBe('true')
+    } finally {
+      globalThis.ResizeObserver = real
+    }
+  })
+
+  test('picking a tile while the canvas is hidden keeps its place', async () => {
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    const at = () =>
+      document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
+    const surface = document.querySelector('[data-slot="pan-zoom-surface"]')!
+    await act(async () => {
+      const event = new view.WheelEvent('wheel', { deltaX: 90, deltaY: 40, cancelable: true })
+      surface.dispatchEvent(event as unknown as globalThis.Event)
+    })
+    const moved = at()
+    expect(moved).toContain('-90px')
+    await click(radio(shapeLabels.circle))
+    await act(async () => void (await Bun.sleep(500)))
+    expect(at()).toBe(moved)
+  })
+
   test('a click on a colour copies it', async () => {
     let text = ''
     Object.defineProperty(navigator, 'clipboard', {

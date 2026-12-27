@@ -47,7 +47,6 @@ export const createCopy = {
   undo: 'Undo',
   redo: 'Redo',
   tabsCard: 'Browser tab',
-  sizesCard: 'Small sizes',
   theme: 'Theme',
   themeSame: 'Dark uses the same colors until you change it.',
   themeReset: 'Same as light',

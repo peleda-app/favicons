@@ -110,7 +110,7 @@ Every server comes with a page for people. It does two things.
 Every shape and theme side by side, a link, the code or a ready icon set to take away, and an editor to change it.
 Open [discord.com in the Studio](https://favicons.page/#/color/discord.com/superellipse), or put in another site:
 
-![The Studio with the icon of discord.com on every plate, in colour and mono, its icon set and the example sites](docs/brand/studio.png)
+![The Studio with the icon of discord.com on every plate, in colour and mono, its previews in browser tabs and in small sizes, and the example sites](docs/brand/studio.png)
 
 ### Create icons for your own sites and apps
 
@@ -121,7 +121,7 @@ see it in a browser tab, on a phone and in a dock, and download everything the p
 - **Mobile app:** an Xcode icon set with dark and tinted looks, Android adaptive and themed icons, the Google Play picture
 - **Desktop app:** `.icns`, `.ico` and PNG for macOS, Windows and Linux, with the settings for Tauri and Electron
 
-![The icon editor: a white rocket on a gradient, with previews of a browser tab, a phone and a dock](docs/brand/create-icon.png)
+![The icon editor: a white rocket on a gradient, with previews on macOS, Windows and Linux](docs/brand/create-icon.png)
 
 [Create an icon](https://favicons.page/#/create) or [read the guide](docs/guide/create-icon.md).
 On your own server this part is off until you set `FAVICONS_CREATE__ENABLED=true`.

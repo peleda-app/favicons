@@ -147,12 +147,6 @@ describe('fit', () => {
     })
   })
 
-  test('content a little wider than the padded viewport is centred, not cut', () => {
-    const view = fitView({ width: 1100, height: 100 }, viewport, 48)
-    expect(view.scale).toBe(MIN_SCALE)
-    expect(view.x).toBeCloseTo((800 - 770) / 2)
-  })
-
   test('the zoom buttons stop at 100% on the way', () => {
     const at = (scale: number) => ({ x: 0, y: 0, scale })
     expect(zoomStep(at(0.95), 1, viewport).scale).toBeCloseTo(1)
@@ -169,7 +163,15 @@ describe('fit', () => {
     expect(bringView(at, rect(100, 100), viewport, pad)).toBeNull()
     expect(bringView(at, rect(700, 100), viewport, pad)).toEqual({ x: -130, y: 0, scale: 1 })
     expect(bringView(at, rect(100, 0), viewport, pad)).toEqual({ x: 0, y: 60, scale: 1 })
-    expect(bringView(at, rect(900, 100, 1000), viewport, pad)?.x).toBe(-870)
+    expect(bringView(at, rect(900, 100, 3000), viewport, pad)?.x).toBeCloseTo(30 - 900 * 0.7)
+    const wide = bringView({ ...at, scale: 4 }, rect(900, 100, 752), viewport, pad)!
+    const shown = screenRect(wide, rect(900, 100, 752))
+    expect(wide.scale).toBeCloseTo(740 / 752)
+    expect(shown.x).toBeCloseTo(30)
+    expect(shown.y).toBeGreaterThanOrEqual(60)
+    const tight = { x: 10, y: 0, scale: 0.7 }
+    expect(bringView(tight, rect(0, 100, 1100), viewport, pad)).toBeNull()
+    expect(bringView({ ...tight, x: 90 }, rect(0, 100, 1100), viewport, pad)?.x).toBeCloseTo(15)
     expect(bringView(at, rect(700, 100), { width: 0, height: 0 }, pad)).toBeNull()
   })
 

@@ -594,7 +594,7 @@ describe('the editor', () => {
     const captions = () =>
       [...document.querySelectorAll('[data-slot="previews"] figcaption')].map((c) => c.textContent)
     const here = captions()
-    expect(here).toHaveLength(9)
+    expect(here).toHaveLength(8)
     const next = document.querySelector('[data-slot="previews"]')!.nextElementSibling!
     expect(next.querySelector('[data-slot="artboard"]')).not.toBeNull()
     await type(copy.name, 'Orbit')
@@ -624,16 +624,16 @@ describe('the editor', () => {
     try {
       await open('#/create')
       box('[data-slot="pan-zoom-surface"]', { clientWidth: 1300, clientHeight: 900 })
-      box('[data-slot="pan-zoom-content"]', { offsetWidth: 928, offsetHeight: 752 })
-      box('[data-slot="previews"]', {
+      box('[data-slot="pan-zoom-content"]', { offsetWidth: 768, offsetHeight: 740 })
+      box('[data-slot="preview-devices"]', {
         offsetLeft: 8,
         offsetTop: 8,
-        offsetWidth: 912,
-        offsetHeight: 352,
+        offsetWidth: 752,
+        offsetHeight: 340,
       })
       await act(async () => seen.forEach((resize) => resize()))
       const start = at()
-      expect(start).toStartWith('translate(186px')
+      expect(start).toStartWith('translate(266px')
       await act(async () => {
         const event = new view.WheelEvent('wheel', { deltaX: 0, deltaY: 300, cancelable: true })
         document

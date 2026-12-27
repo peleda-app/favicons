@@ -13,7 +13,7 @@ import { ARTBOARD, CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
 import { CreateOff } from './blocks/create-off.tsx'
 import { Library, librarySetsOf, SiteCard, UploadPanel } from './blocks/create-source.tsx'
-import { type IconImage, noPreview, PreviewBoard, PREVIEWS } from './blocks/icon-previews.tsx'
+import { boardOf, type IconImage, noPreview, PreviewBoard } from './blocks/icon-previews.tsx'
 import { IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
@@ -432,6 +432,7 @@ function Editor({
               onRedo={redo}
             >
               <PreviewBoard
+                stacked
                 preview={source ? preview : noPreview}
                 variant={look.variant}
                 palette={look.palette}
@@ -488,7 +489,7 @@ function Editor({
                   initialSet={session?.set}
                   onSetChange={(set) => {
                     if (session) session.set = set
-                    canvas.bring(PREVIEWS)
+                    canvas.bring(boardOf(set))
                   }}
                   lostHint={copy.lost}
                   onDownload={(input) =>

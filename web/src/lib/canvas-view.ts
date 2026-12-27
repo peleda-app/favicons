@@ -108,12 +108,6 @@ function resolvePadding(padding: number | Padding): Padding {
   return padding
 }
 
-function fitX(width: number, limit: number, pad: Padding): number {
-  const room = limit - pad.left - pad.right
-  if (width <= room) return pad.left + (room - width) / 2
-  return width <= limit ? (limit - width) / 2 : pad.left
-}
-
 export function fitView(content: Size, viewport: Size, padding: number | Padding = 48): CanvasView {
   if (content.width <= 0 || content.height <= 0) return identityView
   const pad = resolvePadding(padding)
@@ -125,15 +119,18 @@ export function fitView(content: Size, viewport: Size, padding: number | Padding
   const scaledWidth = content.width * scale
   const scaledHeight = content.height * scale
   return {
-    x: fitX(scaledWidth, viewport.width, pad),
+    x: pad.left + Math.max(0, (viewport.width - pad.left - pad.right - scaledWidth) / 2),
     y: pad.top + Math.max(0, (viewport.height - pad.top - pad.bottom - scaledHeight) / 2),
     scale,
   }
 }
 
 function axisInto(pos: number, size: number, limit: number, start: number, end: number): number {
-  if (pos < start || size > limit - start - end) return start - pos
-  return Math.min(0, limit - end - pos - size)
+  if (size > limit) return start - pos
+  if (size > limit - start - end) {
+    return pos >= 0 && pos + size <= limit ? 0 : (limit - size) / 2 - pos
+  }
+  return pos < start ? start - pos : Math.min(0, limit - end - pos - size)
 }
 
 export function bringView(
@@ -143,10 +140,17 @@ export function bringView(
   padding: Padding,
 ): CanvasView | null {
   if (viewport.width <= 0 || viewport.height <= 0) return null
-  const s = screenRect(view, rect)
+  const fits = Math.min(
+    (viewport.width - padding.left - padding.right) / rect.width,
+    (viewport.height - padding.top - padding.bottom) / rect.height,
+  )
+  const scale = Math.min(view.scale, clampScale(fits))
+  const middle = { x: viewport.width / 2, y: viewport.height / 2 }
+  const zoomed = scale < view.scale ? zoomAt(view, scale / view.scale, middle) : view
+  const s = screenRect(zoomed, rect)
   const dx = axisInto(s.x, s.width, viewport.width, padding.left, padding.right)
   const dy = axisInto(s.y, s.height, viewport.height, padding.top, padding.bottom)
-  return Math.abs(dx) < 1 && Math.abs(dy) < 1 ? null : panBy(view, dx, dy)
+  return zoomed === view && Math.abs(dx) < 1 && Math.abs(dy) < 1 ? null : panBy(zoomed, dx, dy)
 }
 
 export function screenRect(view: CanvasView, rect: Rect): Rect {

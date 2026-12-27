@@ -202,14 +202,14 @@ describe('Studio', () => {
       'macOS',
       'Windows',
       'Linux',
-      'Browser tabs',
       'iPhone',
       'iPhone, dark',
       'Android',
-      'Android, themed',
-      'Small sizes',
+      'Android, tint',
+      'Browser tabs',
     ])
     expect(document.querySelector('[data-slot="variant-board"]')!.firstElementChild).toBe(previews)
+    expect(previews.className).toContain('col-span-full')
     expect(tab()).toBe('/color/github.com/rounded/light')
     await click(radio(shapeLabels.circle))
     expect(tab()).toBe('/color/github.com/circle/light')
@@ -221,7 +221,7 @@ describe('Studio', () => {
       document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
     const surface = document.querySelector('[data-slot="pan-zoom-surface"]')!
     Object.defineProperties(surface, { clientWidth: { value: 800 }, clientHeight: { value: 600 } })
-    const previews = document.querySelector('[data-slot="previews"]')!
+    const previews = document.querySelector('[data-slot="preview-devices"]')!
     Object.defineProperties(previews, {
       offsetLeft: { value: 900 },
       offsetTop: { value: 700 },

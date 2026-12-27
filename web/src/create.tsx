@@ -1,4 +1,3 @@
-import { DownloadIcon } from 'lucide-react'
 import {
   type ReactNode,
   useCallback,
@@ -23,13 +22,12 @@ import {
   type PreviewProps,
   PreviewStrip,
 } from './blocks/icon-previews.tsx'
-import { IconSetSection } from './blocks/icon-set.tsx'
-import { ChoiceRow, Inspector, InspectorHint, InspectorSection } from './blocks/inspector.tsx'
+import { ExportSection } from './blocks/icon-set.tsx'
+import { ChoiceRow, Inspector } from './blocks/inspector.tsx'
 import { SidePanel } from './blocks/layers-panel.tsx'
 import { type BarLink, BarLinks, StudioBar, StudioBrand } from './blocks/studio-bar.tsx'
 import { StudioCanvas } from './blocks/studio-canvas.tsx'
 import { createCopy as copy, offCopy, uploadProblems } from './content/create.ts'
-import { inspectorCopy } from './content/studio.ts'
 import { useCanvasView } from './data/canvas-view.ts'
 import { useCatalogList } from './data/catalogs.ts'
 import {
@@ -491,7 +489,7 @@ function Editor({
                 />
               </div>
               <div className={cn('lg:contents', on('export', 'contents'))}>
-                <IconSetSection
+                <ExportSection
                   preview={preview}
                   domain={domain}
                   variant={look.variant}
@@ -503,11 +501,9 @@ function Editor({
                   error={zip.failed ? copy.downloadFailed : undefined}
                   title={title}
                   file={file}
-                  initialSet={session?.set}
-                  onSetChange={(set) => {
-                    if (session) session.set = set
-                    canvas.bring(boardOf(set))
-                  }}
+                  pictureError={picture.failed && !exporting ? copy.downloadFailed : undefined}
+                  onOpenSet={(set) => canvas.bring(boardOf(set))}
+                  onPicture={() => setExporting(true)}
                   lostHint={copy.lost}
                   onDownload={(input) =>
                     void zip.downloadZip(setRoot(file, input.set), () =>
@@ -518,22 +514,6 @@ function Editor({
                     )
                   }
                 />
-                <InspectorSection title={copy.picture}>
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    disabled={!source}
-                    onClick={() => setExporting(true)}
-                  >
-                    <DownloadIcon aria-hidden="true" />
-                    {inspectorCopy.exportFiles}
-                  </Button>
-                  {picture.failed && !exporting && (
-                    <p role="alert" className="text-2xs text-danger">
-                      {copy.downloadFailed}
-                    </p>
-                  )}
-                </InspectorSection>
               </div>
             </Inspector>
           </div>

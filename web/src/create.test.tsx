@@ -330,14 +330,12 @@ describe('an icon of a website', () => {
 
   test('opens from the panel with its look and set, and Back returns to it', async () => {
     await open('#/mono/github.com/circle')
-    await click('Desktop')
     await click('Open in editor')
     expect(view.location.hash).toStartWith(
       '#/create/github.com?name=Github&style=mono&shape=circle',
     )
     expect(card()?.textContent).toContain('From github.com')
     expect(artboard()).toContain('#111111')
-    expect(button('Desktop').getAttribute('aria-checked')).toBe('true')
     expect(button('Edit').getAttribute('aria-checked')).toBe('true')
     await click('Website icons')
     expect(view.location.hash).toBe('#/mono/github.com/circle')
@@ -447,7 +445,7 @@ describe('an icon of a website', () => {
 
   test('exports the icon on the canvas from its own dialog', async () => {
     await open('#/create/github.com')
-    await click('Export SVG, PNG or WebP')
+    await click('Single pictureSVG, PNG or WebP')
     const dialog = document.querySelector('dialog')!
     expect(dialog.open).toBe(true)
     expect(dialog.textContent).toContain('Export icon')
@@ -695,7 +693,7 @@ describe('the editor', () => {
       })
       expect(at()).not.toBe(start)
       const away = at()
-      await click('Mobile')
+      await click('Download mobile icons (.zip)')
       await act(async () => void (await Bun.sleep(500)))
       expect(at()).not.toBe(away)
       const [, top, zoom] = at()

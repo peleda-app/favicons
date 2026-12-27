@@ -7,7 +7,7 @@ import type { IconPalette } from '../lib/icon-meta.ts'
 import type { IconSetInput } from '../lib/icon-set.ts'
 import { previewUrl } from '../lib/studio-grid.ts'
 import { installWindow } from '../test-window.ts'
-import { IconSetSection, type IconSetSectionProps } from './icon-set.tsx'
+import { ExportSection, type ExportSectionProps } from './icon-set.tsx'
 
 installWindow('https://icons.example/')
 
@@ -18,11 +18,12 @@ const palette: IconPalette = {
 }
 let root: Root
 let downloads: IconSetInput[] = []
+let pictures = 0
 
-async function draw(change: Partial<IconSetSectionProps> = {}) {
+async function draw(change: Partial<ExportSectionProps> = {}) {
   await act(async () =>
     root.render(
-      <IconSetSection
+      <ExportSection
         preview={(variant, ground) => ({
           src: previewUrl('https://icons.example', 'github.com', variant, ground),
         })}
@@ -32,6 +33,7 @@ async function draw(change: Partial<IconSetSectionProps> = {}) {
         palette={palette}
         ready
         onDownload={(input) => downloads.push(input)}
+        onPicture={() => pictures++}
         {...change}
       />,
     ),
@@ -41,7 +43,9 @@ async function draw(change: Partial<IconSetSectionProps> = {}) {
 const page = () => document.body.textContent ?? ''
 const press = (text: string) =>
   act(async () =>
-    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!.click(),
+    [...document.querySelectorAll('button')]
+      .find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text)!
+      .click(),
   )
 const type = (label: string, value: string) =>
   act(async () => {
@@ -50,10 +54,11 @@ const type = (label: string, value: string) =>
     field.value = value
     field.dispatchEvent(new Event('input', { bubbles: true }))
   })
-const pictures = () => [...document.querySelectorAll('img')].map((img) => new URL(img.src).pathname)
+const drawn = () => [...document.querySelectorAll('img')].map((img) => new URL(img.src).pathname)
 
 beforeEach(() => {
   downloads = []
+  pictures = 0
   document.body.innerHTML = '<div id="app"></div>'
   root = createRoot(document.getElementById('app')!)
 })
@@ -62,12 +67,37 @@ afterEach(async () => {
 })
 
 describe('icon set', () => {
-  test('starts with the website and leaves the previews to the canvas', async () => {
+  test('lists every export in one block and leaves the previews to the canvas', async () => {
     await draw()
-    expect(page()).toContain('Download website icons (.zip)')
-    expect(pictures()).toEqual([])
-    expect(document.querySelector('figure')).toBeNull()
+    const rows = [...document.querySelectorAll('ul [data-slot="export-row"]')]
+    expect(
+      rows.map((row) => [...row.querySelectorAll('span > span')].map((s) => s.textContent)),
+    ).toEqual([
+      ['Website', 'Browsers and home screens'],
+      ['Mobile', 'iOS, Android'],
+      ['Desktop', 'macOS, Windows, Linux'],
+      ['Single picture', 'SVG, PNG or WebP'],
+    ])
+    expect(document.querySelectorAll('h2')).toHaveLength(1)
+    expect(drawn()).toEqual([])
     expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  test('a single picture is left to its own window', async () => {
+    await draw()
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[data-slot="export-row"]')].at(-1)!.click(),
+    )
+    expect(pictures).toBe(1)
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  test('tells once that a download failed, whichever it was', async () => {
+    const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent)
+    await draw({ pictureError: 'The download failed.' })
+    expect(alerts()).toEqual(['The download failed.'])
+    await draw({ error: 'The download failed.', pictureError: 'The download failed.' })
+    expect(alerts()).toEqual(['The download failed.'])
   })
 
   test('the button opens the dialog, and the download waits for the settings', async () => {
@@ -168,12 +198,10 @@ describe('icon set', () => {
 
   test('a running download of another set is not taken for this one', async () => {
     await draw()
-    await press('Mobile')
     await press('Download mobile icons (.zip)')
     await press('Download (.zip)')
     await draw({ busy: true })
     await press('Done')
-    await press('Desktop')
     await press('Download desktop icons (.zip)')
     expect(page()).toContain('Finishing the previous download')
     expect(page()).not.toContain('desktop.zip')
@@ -242,7 +270,6 @@ describe('icon set', () => {
 
   test('mobile shows the dark and the themed icon and needs no code', async () => {
     await draw()
-    await press('Mobile')
     await press('Download mobile icons (.zip)')
     await press('Download (.zip)')
     expect(downloads[0]?.set).toBe('mobile')
@@ -252,7 +279,6 @@ describe('icon set', () => {
 
   test('desktop has settings for Tauri and Electron', async () => {
     await draw()
-    await press('Desktop')
     await press('Download desktop icons (.zip)')
     expect(page()).toContain('tauri.conf.json')
     await press('Electron')
@@ -264,9 +290,8 @@ describe('icon set', () => {
     expect(page()).not.toContain('Hard to see')
     expect(page()).not.toContain('traced')
     await draw({ traced: true, variant: { style: 'color', shape: 'none', theme: 'auto' } })
-    expect(page()).toContain('Hard to see on a dark background')
-    await press('Desktop')
-    expect(page()).toContain('traced')
+    expect(page().split('Hard to see on a dark background')).toHaveLength(2)
+    expect(page()).not.toContain('traced')
     await press('Download desktop icons (.zip)')
     const dialog = document.querySelector('dialog')?.textContent
     expect(dialog).toContain('Hard to see on a dark background')
@@ -275,10 +300,11 @@ describe('icon set', () => {
 
   test('waits for the icon and reports a failure', async () => {
     await draw({ ready: false, error: 'The server did not answer.' })
-    expect(pictures()).toEqual([])
+    expect(drawn()).toEqual([])
     expect(document.querySelector('[data-slot="code-view"]')).toBeNull()
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('did not answer')
-    await press('Download website icons (.zip)')
+    for (const row of document.querySelectorAll<HTMLButtonElement>('[data-slot="export-row"]'))
+      expect(row.disabled).toBe(true)
     expect(downloads).toEqual([])
   })
 })

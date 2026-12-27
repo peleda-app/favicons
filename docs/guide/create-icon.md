@@ -11,7 +11,7 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 
 1. **Pick an icon** from a set, such as Phosphor, Lucide or Fluent Emoji, or upload your own.
 2. **Change it**: colour, size, place, angle, a plain or gradient background and its shape. Dark can have colours of its own.
-3. **Download** an icon set for a website, for iOS and Android, or for macOS, Windows and Linux. The button opens a window that shows the files and where they go, with the code to paste where there is any. Start the download there.
+3. **Download** an icon set for a website, for iOS and Android, or for macOS, Windows and Linux. Each has a row under "Export", which opens a window that shows the files and where they go, with the code to paste where there is any. Start the download there.
 
 ## What you download
 
@@ -21,7 +21,7 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 | Mobile | An Xcode icon set with light, dark and tinted looks, Android adaptive and themed icons, the picture for Google Play |
 | Desktop | `icon.icns`, `icon.ico` and PNG from 16 to 512 px, with the settings for Tauri and Electron |
 
-Single pictures are there too, as SVG, PNG or WebP.
+"Single picture" is the last row under "Export": SVG, PNG or WebP in the sizes you pick.
 
 "Safe zone" shows the circle that Android never cuts. It is on when you open the page. Keep the important parts inside it.
 

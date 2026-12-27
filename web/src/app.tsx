@@ -88,7 +88,7 @@ import { projectFromSite } from './lib/create.ts'
 import { displayName, normalizeTarget, parseDomain } from './lib/domain.ts'
 import { hostedUrl } from './lib/export-snippets.ts'
 import { formatMs, responseRows } from './lib/icon-meta.ts'
-import { type IconSet, setRoot } from './lib/icon-set.ts'
+import { setRoot } from './lib/icon-set.ts'
 import { iconStyles, iconUrl, listPlate, plateThemes, targetOf } from './lib/icon-url.ts'
 import {
   canonicalVariant,
@@ -384,10 +384,6 @@ function SiteStudio({
         buildIconSet(input, { origin, fetch, now: new Date() }),
       ),
   })
-  const openSet = (set: IconSet) => {
-    session.set = set
-    iconSet.open(set)
-  }
   const edit = () => {
     openInEditor(
       session,
@@ -539,7 +535,7 @@ function SiteStudio({
                       size="xs"
                       variant="ghost"
                       disabled={!current}
-                      onOpen={openSet}
+                      onOpen={iconSet.open}
                     />
                   )}
                 />
@@ -605,7 +601,7 @@ function SiteStudio({
                   labelOf={(set) => setCopy[set].label}
                   size="md"
                   disabled={!current}
-                  onOpen={openSet}
+                  onOpen={iconSet.open}
                 />
               </div>
               <Button className="w-full" disabled={!current} onClick={edit}>

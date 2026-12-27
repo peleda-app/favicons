@@ -111,7 +111,6 @@ export const inspectorCopy = {
   copyLink: 'Copy link',
   linkPlain: 'The link gives the plain icon.',
   linkPlainColored: 'The link gives the plain icon. The code below adds the color.',
-  exportFiles: 'Export SVG, PNG or WebP',
   copy: 'Copy',
   copied: 'Copied',
   target: 'Target',

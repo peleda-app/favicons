@@ -19,7 +19,7 @@ export const setCopy: Readonly<
 > = {
   website: {
     label: 'Website',
-    summary: '7 files',
+    summary: 'Browsers and home screens',
     hint: 'Phones cut the corners themselves, so their icons always fill the square.',
     download: 'Download website icons (.zip)',
     ready: 'Your website icons are ready',
@@ -68,6 +68,9 @@ export const setCopy: Readonly<
 
 export const iconSetCopy = {
   title: 'Icon set',
+  exportTitle: 'Export',
+  picture: 'Single picture',
+  pictureFormats: 'SVG, PNG or WebP',
   edit: 'Open in editor',
   button: (label: string) => `${label} icons`,
   websiteHint: 'Set the name and the folder, then download.',

@@ -19,6 +19,7 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 - In the CSS code the picture is the last line of its rule. Embedded SVG is long, and the colour and the note about your own plate were easy to miss below it.
 - The palette and the server's answer are next to "Circle", and "No plate" is below them.
 - "More projects" on favicons.page is on the canvas, above "Details". On phones it stays below the list of icons.
+- The editor has one "Export" list in its panel: website, mobile, desktop and a single picture. A click opens the window of that export, so there is no set to choose first.
 - The left panel of "Create icon" ends with the sponsor link, like the one of "Website icons".
 
 ## [2.7.0] - 2026-12-27

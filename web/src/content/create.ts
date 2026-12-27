@@ -73,7 +73,6 @@ export const createCopy = {
   shape: 'Shape',
   noPlate:
     'The icon fills the whole picture. Phones and macOS still get the last background you picked.',
-  picture: 'Single picture',
   lost: 'Hard to see on some backgrounds. Pick a background.',
   downloadFailed: 'The download failed. Try again.',
 } as const

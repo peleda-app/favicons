@@ -1,5 +1,12 @@
-import { DownloadIcon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import {
+  DownloadIcon,
+  GlobeIcon,
+  ImageIcon,
+  type LucideIcon,
+  MonitorIcon,
+  SmartphoneIcon,
+} from 'lucide-react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { iconSetCopy as copy, setCopy } from '../content/icon-set.ts'
@@ -20,7 +27,7 @@ import type { StudioVariant } from '../lib/studio.ts'
 import { Button } from '../ui/kit.tsx'
 import { type DrawIcon, Glyph } from './icon-previews.tsx'
 import { IconSetDialog, SetWarning } from './icon-set-dialog.tsx'
-import { ChoiceRow, InspectorHint, InspectorSection } from './inspector.tsx'
+import { InspectorSection } from './inspector.tsx'
 
 export interface IconSetOptions {
   preview: DrawIcon
@@ -157,54 +164,93 @@ export function SetButtons({
   ))
 }
 
-export interface IconSetSectionProps extends IconSetOptions {
-  initialSet?: IconSet
-  onSetChange?: (set: IconSet) => void
+const setIcons: Readonly<Record<IconSet, LucideIcon>> = {
+  website: GlobeIcon,
+  mobile: SmartphoneIcon,
+  desktop: MonitorIcon,
 }
 
-export function IconSetSection({
-  initialSet = 'website',
-  onSetChange,
-  ...options
-}: IconSetSectionProps) {
-  const [set, setSet] = useState(initialSet)
-  const { shown, dialog, open, warningsOf } = useIconSet(options)
-  const text = setCopy[set]
+function ExportRow({
+  icon: Icon,
+  title,
+  summary,
+  ...props
+}: Omit<ComponentProps<'button'>, 'title' | 'icon'> & {
+  icon: LucideIcon
+  title: string
+  summary: string
+}) {
   return (
-    <InspectorSection
-      data-slot="icon-set"
-      title={copy.title}
-      action={<span className="text-2xs text-fg-subtle">{text.summary}</span>}
-    >
-      <ChoiceRow
-        aria-label={copy.title}
-        options={iconSets.map((value) => ({ value, label: setCopy[value].label }))}
-        value={set}
-        onValueChange={(value) => {
-          setSet(value)
-          onSetChange?.(value)
-        }}
-        columns={3}
-      />
-      {warningsOf(set).map((warning) => (
+    <li className="border-border not-first:border-t">
+      <button
+        type="button"
+        data-slot="export-row"
+        className="group/row flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-start outline-none enabled:hover:bg-bg-hover focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset disabled:opacity-50"
+        {...props}
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-xs font-medium text-fg">{title}</span>
+          <span className="truncate text-2xs text-fg-subtle">{summary}</span>
+        </span>
+        <DownloadIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-fg-subtle group-enabled/row:group-hover/row:text-accent"
+        />
+      </button>
+    </li>
+  )
+}
+
+export interface ExportSectionProps extends IconSetOptions {
+  pictureError?: string
+  onOpenSet?: (set: IconSet) => void
+  onPicture: () => void
+}
+
+export function ExportSection({
+  pictureError,
+  onOpenSet,
+  onPicture,
+  ...options
+}: ExportSectionProps) {
+  const { shown, dialog, open, warningsOf } = useIconSet(options)
+  const lost = new Set(iconSets.flatMap(warningsOf).filter((warning) => warning !== copy.traced))
+  const errors = new Set([shown ? undefined : options.error, pictureError].filter(Boolean))
+  return (
+    <InspectorSection data-slot="export-section" title={copy.exportTitle}>
+      <ul className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface">
+        {iconSets.map((set) => (
+          <ExportRow
+            key={set}
+            data-set={set}
+            icon={setIcons[set]}
+            title={setCopy[set].label}
+            summary={setCopy[set].summary}
+            aria-label={setCopy[set].download}
+            disabled={!options.ready}
+            onClick={() => {
+              onOpenSet?.(set)
+              open(set)
+            }}
+          />
+        ))}
+        <ExportRow
+          icon={ImageIcon}
+          title={copy.picture}
+          summary={copy.pictureFormats}
+          disabled={!options.ready}
+          onClick={onPicture}
+        />
+      </ul>
+      {[...lost].map((warning) => (
         <SetWarning key={warning}>{warning}</SetWarning>
       ))}
-      <InspectorHint>{text.hint}</InspectorHint>
-      <Button
-        size="sm"
-        variant="primary"
-        className="w-full"
-        disabled={!options.ready}
-        onClick={() => open(set)}
-      >
-        <DownloadIcon aria-hidden="true" />
-        {text.download}
-      </Button>
-      {options.error && !shown && (
-        <p role="alert" className="text-2xs text-danger">
-          {options.error}
+      {[...errors].map((error) => (
+        <p key={error} role="alert" className="text-2xs text-danger">
+          {error}
         </p>
-      )}
+      ))}
       {dialog}
     </InspectorSection>
   )

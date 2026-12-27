@@ -77,6 +77,19 @@ afterEach(async () => {
 })
 
 describe('cards', () => {
+  test('on the canvas the block keeps its height when the projects arrive', async () => {
+    const heading = () => block()!.querySelector('h2')!.parentElement!.className
+    await act(() => render(<MoreProjects projects={undefined} board />, root()))
+    const before = heading()
+    const skeleton = document.querySelector('[data-slot="project-skeleton"]')!.className
+    await act(() => render(<MoreProjects projects={three} board />, root()))
+    expect(before).toContain('min-h-6')
+    expect(heading()).toBe(before)
+    const [caption, tile] = block()!.querySelector('a')!.children
+    expect(caption!.className).toContain('min-h-6')
+    for (const box of [skeleton, tile!.className]) expect(box).toContain('h-26')
+  })
+
   test('on the canvas they are tiles with the title as the caption', async () => {
     await act(() => render(<MoreProjects projects={three} board />, root()))
     expect(block()!.querySelector('h2')!.className).toContain('text-sm')

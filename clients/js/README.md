@@ -1,10 +1,21 @@
 # favicons.page
 
-Any website's icon as a clean, safe SVG, with colours that fit every theme. A zero-dependency client with React and Vue components, a Svelte action and a web component.
+[![npm](https://img.shields.io/npm/v/favicons.page?logo=npm&label=npm&color=CB3837)](https://www.npmjs.com/package/favicons.page)
+[![Types](https://img.shields.io/npm/types/favicons.page)](https://favicons.page/docs/clients/javascript)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ffb38a)](https://github.com/peleda-app/favicons/blob/main/LICENSE)
+
+Get the favicon or logo of any website as a clean, safe SVG, with colours that fit light and dark themes. The API is free and needs no key, and you can run your own server. The client has no dependencies and comes with React and Vue components, a Svelte action and a web component.
 
 [Try it live](https://favicons.page) · [Documentation](https://favicons.page/docs/clients/javascript) · [HTTP API](https://favicons.page/docs/api/overview) · [GitHub](https://github.com/peleda-app/favicons)
 
 ![Favicons of any site, icon packs, ready-made badges and monochrome masks](https://raw.githubusercontent.com/peleda-app/favicons/main/docs/brand/showcase.png)
+
+- **One call per domain.** No API key, no sign-up, CORS open.
+- **SVG for every site.** Bitmaps are traced, so even an old `favicon.ico` stays sharp at any size.
+- **Colours included.** A badge fill, a readable text colour and a mask tint for both themes.
+- **Private.** The visited site never sees your users: the server fetches the icon, not the browser.
+
+Made for link previews, bookmark and password managers, mail clients, dashboards and lists of companies.
 
 ## Install
 
@@ -45,7 +56,7 @@ import { Favicon } from 'favicons.page/react'
 
 ```html
 <script type="module">
-  import { defineFaviconElement } from 'https://cdn.jsdelivr.net/npm/favicons.page@0/element.js'
+  import { defineFaviconElement } from 'https://cdn.jsdelivr.net/npm/favicons.page@1/element.js'
   defineFaviconElement()
 </script>
 <favicon-icon domain="github.com" shape="superellipse" size="40"></favicon-icon>

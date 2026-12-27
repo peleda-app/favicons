@@ -2,19 +2,31 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Mode } from '../content/create.ts'
 import { isCreateHash } from '../lib/create.ts'
+import type { IconSet } from '../lib/icon-set.ts'
 import type { EditorMemory } from './create.ts'
 
 export const FLUSH = 'favicons:flush'
 
+export interface SiteName {
+  readonly domain: string
+  readonly name: string
+}
+
 export interface StudioSession {
   readonly hashes: Record<Mode, string>
   editor: EditorMemory | null
+  seed: string | null
+  set: IconSet
+  named: SiteName | null
   switched: boolean
 }
 
 export const newSession = (): StudioSession => ({
   hashes: { sites: '', create: '#/create' },
   editor: null,
+  seed: null,
+  set: 'website',
+  named: null,
   switched: false,
 })
 

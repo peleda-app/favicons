@@ -1,14 +1,13 @@
-import { DownloadIcon } from 'lucide-react'
-import { type ReactNode, useId, useState } from 'react'
+import { DownloadIcon, PencilIcon } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
+import { createPortal } from 'react-dom'
 
-import { desktopToolCopy, iconSetCopy as copy, mobileSteps, setCopy } from '../content/icon-set.ts'
+import { iconSetCopy as copy, setCopy } from '../content/icon-set.ts'
+import type { SiteName } from '../data/mode.ts'
 import type { CustomColors } from '../lib/custom-colors.ts'
 import { iconName } from '../lib/export-snippets.ts'
 import { type IconOffset, type IconPalette, offsetOf } from '../lib/icon-meta.ts'
 import {
-  desktopConfig,
-  desktopTools,
-  headHtml,
   iconSets,
   type IconSet,
   type IconSetInput,
@@ -17,12 +16,12 @@ import {
   phoneDarkVariant,
   phoneVariant,
   pickedVariant,
-  webManifest,
+  setRoot,
 } from '../lib/icon-set.ts'
 import type { Ground } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
-import { Button, cn, CopyButton, TextField } from '../ui/kit.tsx'
-import { CodeView } from './code-view.tsx'
+import { Button, cn } from '../ui/kit.tsx'
+import { IconSetDialog } from './icon-set-dialog.tsx'
 import { ChoiceRow, InspectorHint, InspectorSection } from './inspector.tsx'
 import { maskStyle } from './studio-icon.tsx'
 
@@ -157,6 +156,12 @@ export interface IconSetSectionProps {
   error?: string
   title?: string
   lostHint?: string
+  file?: string
+  initialSet?: IconSet
+  onSetChange?: (set: IconSet) => void
+  initialName?: SiteName | null
+  onNameChange?: (name: SiteName) => void
+  onEdit?: (name: string) => void
   onDownload: (input: IconSetInput) => void
 }
 
@@ -172,21 +177,35 @@ export function IconSetSection({
   error,
   title,
   lostHint,
+  file,
+  initialSet = 'website',
+  onSetChange,
+  initialName,
+  onNameChange,
+  onEdit,
   onDownload,
 }: IconSetSectionProps) {
-  const [set, setSet] = useState<IconSet>('website')
-  const [siteCode, setSiteCode] = useState<'head' | 'manifest'>('head')
-  const [tool, setTool] = useState<(typeof desktopTools)[number]>('tauri')
-  const [named, setNamed] = useState({ domain, name: iconName(domain) })
+  const [set, setSet] = useState(initialSet)
+  const [named, setNamed] = useState(initialName ?? { domain, name: iconName(domain) })
   const [folder, setFolder] = useState('/')
-  const nameId = useId()
-  const folderId = useId()
+  const [dialog, setDialog] = useState(false)
+  const [downloaded, setDownloaded] = useState<IconSetInput | null>(null)
 
   const given = title?.trim() || iconName(domain)
   const typed = named.domain === domain ? named.name : iconName(domain)
   const name = title === undefined ? typed.trim() || given : given
   const input: IconSetInput = { set, domain, variant, palette, colors, name, folder }
   const text = setCopy[set]
+  const download = () => {
+    setDownloaded(input)
+    setDialog(true)
+    onDownload(input)
+  }
+  const rename = (value: string) => {
+    const next = { domain, name: value }
+    setNamed(next)
+    onNameChange?.(next)
+  }
   const lost = lostOn(set, variant, palette)
 
   const icon = (wanted: StudioVariant, ground: Ground, className: string) => (
@@ -270,24 +289,6 @@ export function IconSetSection({
     ),
   }
 
-  const code = (file: string, language: 'html' | 'json', value: string) => (
-    <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-h-6 min-w-0 items-center gap-2">
-        <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-2xs text-fg-subtle">
-          {file}
-        </span>
-        {(ready || set !== 'website') && (
-          <CopyButton text={value} label={`${copy.copy} ${file}`} copiedLabel={copy.copied} />
-        )}
-      </div>
-      {ready || set !== 'website' ? (
-        <CodeView code={value} language={language} label={file} />
-      ) : (
-        <InspectorHint>{copy.waiting}</InspectorHint>
-      )}
-    </div>
-  )
-
   return (
     <InspectorSection
       data-slot="icon-set"
@@ -298,7 +299,10 @@ export function IconSetSection({
         aria-label={copy.title}
         options={iconSets.map((value) => ({ value, label: setCopy[value].label }))}
         value={set}
-        onValueChange={setSet}
+        onValueChange={(value) => {
+          setSet(value)
+          onSetChange?.(value)
+        }}
         columns={3}
       />
       {title === undefined && <div className="grid grid-cols-2 gap-1.5">{scenes[set]()}</div>}
@@ -309,97 +313,57 @@ export function IconSetSection({
       )}
       {traced && set !== 'website' && <Warning>{copy.traced}</Warning>}
       <InspectorHint>{text.hint}</InspectorHint>
-      {set === 'website' && (
-        <>
-          <div className="flex min-w-0 gap-2">
-            {title === undefined && (
-              <TextField
-                id={nameId}
-                label={copy.name}
-                value={typed}
-                maxLength={60}
-                onValueChange={(value) => setNamed({ domain, name: value })}
-                className="flex-1"
-              />
-            )}
-            <TextField
-              id={folderId}
-              label={copy.folder}
-              value={folder}
-              dir="ltr"
-              maxLength={200}
-              spellCheck={false}
-              onValueChange={setFolder}
-              className={title === undefined ? 'w-24' : 'flex-1'}
-            />
-          </div>
-          <ChoiceRow
-            aria-label={copy.code}
-            options={[
-              { value: 'head', label: copy.head },
-              { value: 'manifest', label: copy.manifest },
-            ]}
-            value={siteCode}
-            onValueChange={setSiteCode}
-          />
-          {siteCode === 'head'
-            ? code('index.html', 'html', headHtml(input))
-            : code('site.webmanifest', 'json', webManifest(input))}
-        </>
+      {onEdit && (
+        <Button size="sm" className="w-full" disabled={!ready} onClick={() => onEdit(name)}>
+          <PencilIcon aria-hidden="true" />
+          {copy.edit}
+        </Button>
       )}
-      {set === 'mobile' && (
-        <dl className="flex flex-col gap-1.5 text-xs">
-          {mobileSteps.map(([system, step]) => (
-            <div key={system} className="flex gap-2">
-              <dt className="w-12 shrink-0 text-fg-subtle">{system}</dt>
-              <dd className="min-w-0 text-fg-muted">{step}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {set === 'desktop' && (
-        <>
-          <ChoiceRow
-            aria-label={copy.code}
-            options={desktopTools.map((value) => ({ value, label: desktopToolCopy[value].label }))}
-            value={tool}
-            onValueChange={setTool}
-          />
-          <InspectorHint>{desktopToolCopy[tool].hint}</InspectorHint>
-          {code(desktopToolCopy[tool].file, 'json', desktopConfig[tool])}
-        </>
-      )}
-      <details className="rounded-md border border-border text-xs">
-        <summary className="cursor-pointer rounded-md px-2.5 py-1.5 text-fg-muted outline-none focus-visible:ring-3 focus-visible:ring-focus">
-          {copy.contents}
-        </summary>
-        <ul className="flex flex-col gap-1.5 px-2.5 pb-2 text-2xs">
-          {text.contents.map(([file, note]) => (
-            <li key={file} className="flex min-w-0 gap-2">
-              <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-fg">
-                {file}
-              </span>
-              <span className="shrink-0 text-fg-subtle">{note}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
       <Button
         size="sm"
         variant="primary"
         className="w-full"
         loading={busy}
         disabled={!ready}
-        onClick={() => onDownload(input)}
+        onClick={download}
       >
         <DownloadIcon aria-hidden="true" />
         {text.download}
       </Button>
-      {error && (
+      <Button
+        size="xs"
+        variant="ghost"
+        className="self-center"
+        disabled={!ready}
+        onClick={() => {
+          if (!busy) setDownloaded(null)
+          setDialog(true)
+        }}
+      >
+        {copy.setup}
+      </Button>
+      {error && !dialog && (
         <p role="alert" className="text-2xs text-danger">
           {error}
         </p>
       )}
+      {dialog &&
+        createPortal(
+          <IconSetDialog
+            input={input}
+            picture={phone}
+            archive={`${setRoot(file ?? domain, set)}.zip`}
+            downloaded={downloaded}
+            busy={busy}
+            error={downloaded ? error : undefined}
+            typedName={typed}
+            onName={title === undefined ? rename : undefined}
+            onFolder={setFolder}
+            onDownload={download}
+            onClose={() => setDialog(false)}
+          />,
+          document.body,
+        )}
     </InspectorSection>
   )
 }

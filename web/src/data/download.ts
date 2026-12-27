@@ -32,6 +32,8 @@ export interface VariantSource {
   readonly file?: string
 }
 
+export type BundleSource = Pick<VariantSource, 'domain' | 'palette'>
+
 export async function variantSvg(
   source: VariantSource,
   { origin = DEFAULT_ORIGIN, fetch }: { origin?: string; fetch?: Fetcher } = {},
@@ -227,7 +229,7 @@ export async function catalogSummary(
 }
 
 export async function buildBundle(
-  source: Omit<VariantSource, 'variant'>,
+  source: BundleSource,
   {
     origin = DEFAULT_ORIGIN,
     fetch,
@@ -238,7 +240,7 @@ export async function buildBundle(
     deflate = deflateRaw,
   }: BundleOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const { domain, colors } = source
+  const { domain } = source
   const bare = await fetchIcon(
     iconUrl(origin, targetOf(domain), { style: 'color', shape: 'none', theme: 'auto' }),
     { fetch },
@@ -252,7 +254,7 @@ export async function buildBundle(
     const cached = svgs.get(key)
     if (cached !== undefined) return cached
     const svg = await variantSvg(
-      { domain, variant: file.tile, palette, colors },
+      { domain, variant: file.tile, palette },
       { origin, fetch },
       file.pin,
     )
@@ -279,7 +281,7 @@ export async function buildBundle(
   const date = now.toISOString().slice(0, 10)
   const catalog = await catalogSummary(origin, domain, fetch)
   entries.push(
-    await text(`${root}/README.md`, bundleReadme({ origin, domain, palette, colors, files, date })),
+    await text(`${root}/README.md`, bundleReadme({ origin, domain, palette, files, date })),
     await text(
       `${root}/LICENSE.md`,
       bundleLicense({ domain, license: bare.meta.license, catalog }),
@@ -300,10 +302,7 @@ export interface UseDownload {
     format?: DownloadFormat,
     size?: RasterSize,
   ) => Promise<void>
-  readonly downloadAll: (
-    source: Omit<VariantSource, 'variant'>,
-    rasters: readonly RasterFormat[],
-  ) => Promise<void>
+  readonly downloadAll: (source: BundleSource, rasters: readonly RasterFormat[]) => Promise<void>
   readonly downloadZip: (
     name: string,
     build: () => Promise<Uint8Array<ArrayBuffer>>,
@@ -364,7 +363,7 @@ export function useDownload({
     [run],
   )
   const downloadAll = useCallback(
-    (source: Omit<VariantSource, 'variant'>, rasters: readonly RasterFormat[]) =>
+    (source: BundleSource, rasters: readonly RasterFormat[]) =>
       downloadZip(bundleRoot(source.domain), () =>
         buildBundle(source, { origin, fetch, rasters, now: new Date() }),
       ),

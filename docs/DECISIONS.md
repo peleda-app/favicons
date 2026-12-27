@@ -132,11 +132,13 @@ A cut-out drawing would vanish on a plate of its own colour, so the holes get a 
 
 The palette header changes only for tiles without holes. Whoever draws a plate from the headers cannot add the layer, so for cut-out tiles `…-Plate` still contrasts with the tile.
 
-`X-Icon-Cutout` and `X-Icon-Mono-Cutout` carry the size of the tile and the place of that layer, because the Studio draws plates in the visitor's own colours and has to put everything where the server does. The JavaScript client does not read them: a badge made of CSS boxes has no place for the layer.
+`X-Icon-Cutout` and `X-Icon-Mono-Cutout` carry the size of the tile and the place of that layer, and `X-Icon-Tile` the size and colour of a colour tile, because the Studio draws plates in the visitor's own colours and has to put everything where the server does. The JavaScript client does not read them: a badge made of CSS boxes has no place for the layer.
 
 ## Custom colours stay in the Studio
 
-The Studio recolours icons in the browser, and the address of an icon takes no colours. Free colours and gradients would give every icon an endless number of variants, so neither the disk cache nor a CDN would ever hit, and anyone could fill both. People who need their own colours download the file or embed it.
+The Studio recolours icons in the browser, and the address of an icon takes no colours. Free colours and gradients would give every icon an endless number of variants, so neither the disk cache nor a CDN would ever hit, and anyone could fill both. People who need their own colours open the icon in the editor and download the files.
+
+Colours used to be a section of the panel for websites as well. Two places to change the same colours were one too many, and the panel had grown too long to read, so the editor is the only one now. Links with the old colour parameters open the plain icon.
 
 For a tile with the drawing cut out, "icon" in the editor means the holes and "plate" means the tile, since that is what a person sees. Without a plate the tile is the icon, as in the bare mask.
 
@@ -190,7 +192,9 @@ It is off by default, because it lets strangers spend CPU time and most servers 
 
 The Studio shows the mode even when it is off, with a notice how to turn it on. A hidden mode would never be found by the people who run the server.
 
-Phosphor and Lucide were added as the sets to pick from. Phosphor Fill reads best at 16 px, Duotone and Bold give two other moods, and Lucide covers thin outlines. Tabler looks too close to Lucide to be worth another 6,000 files. The thin styles of Phosphor are left out, because they disappear in a browser tab. Catalogs of brands stay out of the mode.
+Phosphor and Lucide were added as the sets to pick from. Phosphor Fill reads best at 16 px, Duotone and Bold give two other moods, and Lucide covers thin outlines. Tabler looks too close to Lucide to be worth another 6,000 files. The thin styles of Phosphor are left out, because they disappear in a browser tab. Catalogs of brands stay out of the list.
+
+The logo of a website or a brand can still be opened in the editor from its own page, because people use the Studio for their own sites too. The editor then says that the logo belongs to its owner. This needs no upload and costs the server nothing, so it works with `create.enabled` off.
 
 ## The server keeps listed sites fresh itself
 

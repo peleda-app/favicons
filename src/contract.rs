@@ -73,6 +73,7 @@ pub const H_OFFSET: &str = "x-icon-offset";
 pub const H_MONO_OFFSET: &str = "x-icon-mono-offset";
 pub const H_CUTOUT: &str = "x-icon-cutout";
 pub const H_MONO_CUTOUT: &str = "x-icon-mono-cutout";
+pub const H_TILE: &str = "x-icon-tile";
 pub const H_ACCENT: &str = "x-icon-accent";
 pub const H_LIGHT_PLATE: &str = "x-icon-light-plate";
 pub const H_LIGHT_TEXT: &str = "x-icon-light-text";

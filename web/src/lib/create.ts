@@ -1,14 +1,19 @@
+import { rotatePoint, rotationFit } from './compose-svg.ts'
 import { LIGHT_INK } from './contrast.ts'
 import {
   type CustomColors,
   DEFAULT_ANGLE,
   type Fill,
   GLYPH_SCALE,
+  hexColor,
+  inkFor,
   readScheme,
   type Scheme,
   type SchemeColors,
+  shownColors,
   writeScheme,
 } from './custom-colors.ts'
+import { parseDomain } from './domain.ts'
 import { type IconMeta, type IconPalette, offsetOf, parseIconMeta } from './icon-meta.ts'
 import { type IconStyle, isStyle } from './icon-url.ts'
 import { isStudioShape, type StudioShape, type StudioVariant } from './studio.ts'
@@ -37,6 +42,7 @@ export interface Project {
   readonly plate: boolean
   readonly size: number | null
   readonly move: readonly [x: number, y: number] | null
+  readonly rotate: number
   readonly light: SchemeLook
   readonly dark: SchemeLook | null
 }
@@ -72,6 +78,7 @@ export const librarySets: readonly LibrarySet[] = [
 export const MIN_SIZE = 20
 export const MAX_SIZE = 100
 export const MAX_MOVE = 40
+export const MAX_ROTATE = 180
 export const MAX_NAME = 60
 export const UPLOAD = 'upload'
 
@@ -88,12 +95,17 @@ export const defaultProject: Project = {
   plate: true,
   size: null,
   move: null,
+  rotate: 0,
   light: { ink: LIGHT_INK, plate: firstPlate },
   dark: null,
 }
 
 export function setOf(icon: string | null): LibrarySet | undefined {
   return librarySets.find(({ id }) => icon?.startsWith(`${id}/`))
+}
+
+export function isSiteIcon(icon: string | null): icon is string {
+  return icon !== null && setOf(icon) === undefined
 }
 
 export function pickIcon(project: Project, icon: string): Project {
@@ -106,11 +118,12 @@ export function pickIcon(project: Project, icon: string): Project {
     style: set?.mono ? 'mono' : same ? project.style : 'color',
     size: same ? project.size : null,
     move: null,
+    rotate: 0,
   }
 }
 
 export function withUpload(project: Project, upload: UploadedIcon): Project {
-  return { ...project, icon: null, upload, style: 'color', size: null, move: null }
+  return { ...project, icon: null, upload, style: 'color', size: null, move: null, rotate: 0 }
 }
 
 export function lookOf(project: Project, scheme: Scheme): SchemeLook {
@@ -119,6 +132,64 @@ export function lookOf(project: Project, scheme: Scheme): SchemeLook {
 
 export function changeLook(project: Project, scheme: Scheme, change: Partial<SchemeLook>): Project {
   return { ...project, [scheme]: { ...lookOf(project, scheme), ...change } }
+}
+
+const sameLook = (a: SchemeLook, b: SchemeLook) => writeScheme(a) === writeScheme(b)
+
+export interface SiteIcon {
+  readonly target: string
+  readonly variant: StudioVariant
+  readonly palette: IconPalette | null
+  readonly name: string
+}
+
+export function projectFromSite({ target, variant, palette, name }: SiteIcon): Project {
+  const { shape, theme } = variant
+  const style = setOf(target)?.mono ? 'mono' : variant.style
+  const site = palette && setOf(target) ? { ...palette, monoCutout: undefined } : palette
+  const tile =
+    style === 'color' && isSiteIcon(target) && site?.cutout
+      ? (site.tile?.color ?? site.accent)
+      : undefined
+  const look = (scheme: Scheme): SchemeLook => {
+    const { ink, plate } = shownColors(null, site, { style, shape: 'square' }, scheme)
+    if (tile) return { ink: plate.from, plate: { ...plate, from: hexColor(tile) ?? plate.from } }
+    return { ink: style === 'mono' ? ink : inkFor(plate), plate }
+  }
+  const both = shape === 'none' || theme === 'auto'
+  const light = look(both ? 'light' : theme)
+  const dark = both ? look('dark') : light
+  return {
+    ...defaultProject,
+    name: wellFormed(name.trim().slice(0, MAX_NAME)) || defaultProject.name,
+    icon: target,
+    style,
+    shape: shape === 'none' ? defaultProject.shape : shape,
+    plate: shape !== 'none',
+    light,
+    dark: sameLook(light, dark) ? null : dark,
+  }
+}
+
+export function fixedCutout(
+  { icon, style }: Pick<Project, 'icon' | 'style'>,
+  palette: IconPalette | null,
+): boolean {
+  return style === 'mono' && isSiteIcon(icon) && palette?.monoCutout !== undefined
+}
+
+export function hasHole(
+  { icon, style }: Pick<Project, 'icon' | 'style'>,
+  palette: IconPalette | null,
+): boolean {
+  return style === 'color' && isSiteIcon(icon) && palette?.cutout !== undefined
+}
+
+export function rotationOf(
+  project: Pick<Project, 'icon' | 'style' | 'rotate'>,
+  palette: IconPalette | null,
+): number {
+  return fixedCutout(project, palette) ? 0 : project.rotate
 }
 
 export function sourceOf(upload: UploadedIcon): IconSource {
@@ -134,7 +205,9 @@ export function autoSize(palette: IconPalette | null, style: IconStyle): number 
     style === 'color'
       ? palette?.fill === 'bleed' || palette?.cutout !== undefined
       : palette?.monoCutout !== undefined
-  return full ? MAX_SIZE : Math.round(GLYPH_SCALE * 100)
+  if (!full) return Math.round(GLYPH_SCALE * 100)
+  const drawn = style === 'color' ? (palette?.tile ?? palette?.cutout) : undefined
+  return Math.round((drawn?.scale ?? 1) * MAX_SIZE)
 }
 
 export interface Placed {
@@ -148,11 +221,11 @@ const tenth = (value: number) => Math.round(value * 10) / 10
 export function placed(project: Project, palette: IconPalette | null): Placed {
   const size = project.size ?? autoSize(palette, project.style)
   if (project.move) return { size, x: project.move[0], y: project.move[1] }
-  const centre = offsetOf(palette, project.style)
+  const centre = rotatePoint(offsetOf(palette, project.style) ?? { x: 0, y: 0 }, project.rotate)
   return {
     size,
-    x: tenth(((centre?.x ?? 0) * size) / 100),
-    y: tenth(((centre?.y ?? 0) * size) / 100),
+    x: tenth((centre.x * size) / 100),
+    y: tenth((centre.y * size) / 100),
   }
 }
 
@@ -165,12 +238,18 @@ export interface Look {
 export function lookFor(project: Project, site: IconPalette | null): Look {
   const { style } = project
   const { size, x, y } = placed(project, site)
-  const scale = size / 100
-  const monoScale = style === 'mono' ? scale : Math.min(GLYPH_SCALE, scale)
+  const fixed = fixedCutout(project, site)
+  const rotate = rotationOf(project, site)
+  const fit = rotationFit(rotate)
+  const scale = size / 100 / fit
+  const monoScale = style === 'mono' ? scale : Math.min(GLYPH_SCALE / fit, scale)
   const at = { x: x / scale, y: y / scale }
+  const hole = hasHole(project, site) ? site?.cutout : undefined
+  const siteMono = offsetOf(site, 'mono')
+  const turnedMono = siteMono && rotatePoint(siteMono, rotate)
   const scheme = (name: Scheme): SchemeColors => {
     const { ink, plate } = lookOf(project, name)
-    return style === 'mono' ? { ink, plate } : { plate }
+    return style === 'mono' || hole ? { ink, plate } : { plate }
   }
   const own = project.move !== null || style === 'mono'
   return {
@@ -179,14 +258,21 @@ export function lookFor(project: Project, site: IconPalette | null): Look {
       shape: project.plate ? project.shape : 'none',
       theme: project.dark || !project.plate ? 'auto' : 'light',
     },
-    palette: {
-      light: site?.light ?? {},
-      dark: site?.dark ?? {},
-      offset: at,
-      monoOffset: own ? { x: x / monoScale, y: y / monoScale } : offsetOf(site, 'mono'),
-      scale,
-      monoScale,
-    },
+    palette:
+      fixed && site
+        ? site
+        : {
+            light: site?.light ?? {},
+            dark: site?.dark ?? {},
+            offset: at,
+            monoOffset: own
+              ? { x: x / monoScale, y: y / monoScale }
+              : turnedMono && { x: turnedMono.x * fit, y: turnedMono.y * fit },
+            scale,
+            monoScale,
+            rotate,
+            hole,
+          },
     colors: { [style]: { light: scheme('light'), dark: scheme('dark') } },
   }
 }
@@ -205,7 +291,7 @@ export function isCreateHash(hash: string): boolean {
   return /^#\/create(?:[/?]|$)/.test(hash)
 }
 
-const ICON = /^[a-z0-9-]{1,32}\/[a-z0-9][a-z0-9._-]{0,99}$/
+const ICON = /^[a-z0-9-]{1,64}\/[a-z0-9][a-z0-9._-]{0,99}$/
 
 const within = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
@@ -220,11 +306,23 @@ function readLook(value: string | null, fallback: SchemeLook): SchemeLook | null
 
 const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, '')
 
+function readIcon(path: string): string | null {
+  if (path.includes('/')) return ICON.test(path) ? path : null
+  let host: string
+  try {
+    host = decodeURIComponent(path)
+  } catch {
+    return null
+  }
+  const parsed = parseDomain(host)
+  return parsed.ok ? parsed.domain.ascii : null
+}
+
 export function parseProject(hash: string): Project | null {
   const [path = '', search = ''] = hash.split('?', 2)
   if (!isCreateHash(path)) return null
-  const icon = path.replace(/^#\/create\/?/, '')
-  if (!ICON.test(icon) || !setOf(icon)) return null
+  const icon = readIcon(path.replace(/^#\/create\/?/, ''))
+  if (!icon) return null
   const params = new URLSearchParams(search)
   const base = pickIcon(defaultProject, icon)
   const style = params.get('style')
@@ -232,6 +330,7 @@ export function parseProject(hash: string): Project | null {
   const [x, y] = (params.get('move') ?? '').split(',')
   const [left, top] = [readNumber(x, -MAX_MOVE, MAX_MOVE), readNumber(y, -MAX_MOVE, MAX_MOVE)]
   const light = readLook(params.get('light'), base.light) ?? base.light
+  const dark = readLook(params.get('dark'), light)
   return {
     ...base,
     name: wellFormed(params.get('name')?.slice(0, MAX_NAME) ?? '') || base.name,
@@ -240,14 +339,15 @@ export function parseProject(hash: string): Project | null {
     plate: params.get('plate') !== 'none',
     size: readNumber(params.get('size'), MIN_SIZE, MAX_SIZE),
     move: left !== null && top !== null ? [left, top] : null,
+    rotate: readNumber(params.get('rotate'), -MAX_ROTATE, MAX_ROTATE) ?? 0,
     light,
-    dark: readLook(params.get('dark'), light),
+    dark,
   }
 }
 
 export function writeProject(project: Project): string {
   if (!project.icon) return '#/create'
-  const { icon, name, style, shape, plate, size, move, light, dark } = project
+  const { icon, name, style, shape, plate, size, move, rotate, light, dark } = project
   const parts = [
     ['name', encodeURIComponent(wellFormed(name))],
     ['style', setOf(icon)?.mono ? '' : style],
@@ -255,6 +355,7 @@ export function writeProject(project: Project): string {
     ['plate', plate ? '' : 'none'],
     ['size', size === null ? '' : String(size)],
     ['move', move ? move.join(',') : ''],
+    ['rotate', rotate === 0 ? '' : String(rotate)],
     ['light', writeScheme(light)],
     ['dark', dark ? writeScheme(dark) : ''],
   ]

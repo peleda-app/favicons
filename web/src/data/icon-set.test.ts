@@ -113,3 +113,15 @@ describe('buildIconSet', () => {
     expect(files.join()).not.toContain('LICENSE')
   })
 })
+
+test('what shows through a tile is in the layer for Android as well', async () => {
+  const hole = { window: [0.25, 0.25, 0.5, 0.5], round: true } as const
+  const look = { ink: '#1c1c1e', plate: { from: '#00d632', angle: 135 } }
+  const { drawings } = await build(
+    'mobile',
+    { color: { light: look, dark: look } },
+    { palette: { ...palette, scale: 1, hole } },
+  )
+  const layers = drawings.filter(({ glyph }) => glyph && glyph.scale < 1)
+  expect(layers.some(({ glyph }) => glyph?.svg.includes('<rect fill="#1c1c1e" x="32"'))).toBe(true)
+})

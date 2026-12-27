@@ -137,3 +137,13 @@ describe('formatting', () => {
     expect(formatMs(38.4)).toBe('38 ms')
   })
 })
+
+test.each([
+  ['75', { scale: 0.75, color: undefined }],
+  ['95.2 #3e4348', { scale: 95.2 / 100, color: '#3e4348' }],
+  ['100 red', undefined],
+  ['200', undefined],
+  ['100 #000000"/><script>', undefined],
+])('the tile header %p', (value, tile) => {
+  expect(parsePalette(new Headers({ ...colours, 'x-icon-tile': value }))?.tile).toEqual(tile)
+})

@@ -11,15 +11,17 @@ function render(node: ReactNode): string {
   return renderToStaticMarkup(<>{node}</>)
 }
 
+const LINK = 'https://favicons.page/color/discord.com'
+
 const targets = [
-  { id: 'html', label: 'HTML' },
-  { id: 'css', label: 'CSS' },
-  { id: 'react', label: 'React' },
+  { id: 'html', label: 'HTML', group: 'Markup' },
+  { id: 'css', label: 'CSS', group: 'Markup' },
+  { id: 'react', label: 'React', group: 'Components' },
 ] as const
 
 const sources = [
   { id: 'hosted', label: 'Hosted' },
-  { id: 'offline', label: 'Offline', disabled: true },
+  { id: 'offline', label: 'Offline' },
 ] as const
 
 const modes = [
@@ -31,6 +33,7 @@ describe('ExportPanel', () => {
   test('shows every file with its name, code and its own copy button', () => {
     const html = render(
       <ExportPanel
+        link={LINK}
         targets={targets}
         target="css"
         onTargetChange={noop}
@@ -57,25 +60,44 @@ describe('ExportPanel', () => {
     expect(html).toContain('Loads the icon from favicons.page.')
   })
 
-  test('a source the target cannot use is disabled, not hidden', () => {
+  test('starts with the link and groups the languages', () => {
     const html = render(
       <ExportPanel
+        link={LINK}
         targets={targets}
         target="react"
         onTargetChange={noop}
-        sources={sources}
+        sources={sources.slice(0, 1)}
         source="hosted"
         onSourceChange={noop}
         files={[]}
       />,
     )
-    const offline = /<button(?:(?!<button).)*?Offline/.exec(html)?.[0] ?? ''
-    expect(offline).toContain('disabled')
+    expect(html).toContain(`>${LINK}<`)
+    expect(html).toContain('aria-label="Copy link"')
+    expect(html.match(/<optgroup/g)).toHaveLength(2)
+  })
+
+  test('a choice of one source is not shown', () => {
+    const html = render(
+      <ExportPanel
+        link={LINK}
+        targets={targets}
+        target="react"
+        onTargetChange={noop}
+        sources={sources.slice(0, 1)}
+        source="hosted"
+        onSourceChange={noop}
+        files={[]}
+      />,
+    )
+    expect(html).not.toContain('Hosted')
     expect(html).not.toContain('aria-label="Mode"')
   })
 
   test('says it is fetching while the SVG to embed is on its way, and reports a failure', () => {
     const props = {
+      link: LINK,
       targets,
       target: 'html' as const,
       onTargetChange: noop,
@@ -89,7 +111,7 @@ describe('ExportPanel', () => {
     expect(pending).toContain('Fetching')
     const failed = render(<ExportPanel {...props} error="Failed" />)
     expect(failed).toContain('role="alert"')
-    expect(failed).not.toContain('role="status"')
+    expect(failed).not.toContain('Fetching')
   })
 })
 

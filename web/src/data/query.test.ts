@@ -207,30 +207,7 @@ describe('international domains', () => {
   })
 })
 
-describe('own colours', () => {
-  const colors = {
-    mono: {
-      light: { ink: '#ffffff', plate: { from: '#6366f1', to: '#ec4899', angle: 90 } },
-      dark: {},
-    },
-  }
-
-  test('follow the path and come back from it', () => {
-    const query = q({ domain: 'github.com', style: 'mono', shape: 'rounded', colors })
-    const hash = writeProbeQuery(query)
-    expect(hash).toBe('#/mono/github.com/rounded?mono-light=ffffff,6366f1,ec4899,90')
-    expect(parseProbeQuery(hash)).toEqual(query)
-  })
-
-  test('are written even for the default icon', () => {
-    const hash = writeProbeQuery(q({ colors }))
-    expect(parseProbeQuery(hash)).toEqual(q({ colors }))
-    expect(sameQuery(q({ colors }), q({}))).toBe(false)
-  })
-
-  test('nonsense after the path is ignored', () => {
-    expect(parseProbeQuery('#/mono/github.com/rounded?mono-light=<b>')).toEqual(
-      parseProbeQuery('#/mono/github.com/rounded'),
-    )
-  })
+test('colours of an old link are ignored', () => {
+  const plain = '#/mono/github.com/rounded'
+  expect(parseProbeQuery(`${plain}?mono-light=ffffff,6366f1`)).toEqual(parseProbeQuery(plain))
 })

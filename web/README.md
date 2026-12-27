@@ -61,6 +61,8 @@ The Studio canvas shows every variant of the current icon at once on desktop (`>
 
 The Studio state lives in the URL fragment as the icon's API path, unencoded: `#/color/discord.com/superellipse/dark`, `#/mono/github.com/rounded`, `#/mono/selfhst/jellyfin`, `#/color/github.com` for a bare icon. The default state leaves the fragment empty. Parsing is in `src/data/query.ts`.
 
+The right panel follows the way people work: Look (shape, style, theme), Icon set, Export, Download, and the palette with the server's answer in Details, closed until somebody asks. Colours are changed only in the editor.
+
 ## Downloads
 
 Every tile has an SVG download button next to its title; explicit light, dark and bare tiles also offer PNG, and WebP when the browser's canvas really encodes it (`canvas.toBlob('image/webp')` must return a `image/webp` blob; Safari before 17 returns PNG and gets no WebP button). Plated auto tiles offer SVG only, because rasters cannot follow the system theme and the pinned light and dark tiles already sit beside them; in the inspector, PNG, WebP and the raster size picker stay disabled with a hint while an auto tile is selected, and bare mono downloads both explicit light and dark rasters. A size picker in the inspector sets the raster resolution for single-file downloads (16, 32, 48, 64, 128, 180, 192, 256 or 512 px, default 512 px). Downloads and tiles tint bare mono icons with the same `tintOf` in `src/lib/studio.ts`, so a download matches its tile; plated and bare colour icons come from the server unchanged. Every raster is rendered from the vector SVG sized to the target dimensions (`sizeSvg` in `src/lib/compose-svg.ts`), never downscaled from 512 px, so small sizes stay crisp.
@@ -69,43 +71,39 @@ WebP is encoded at quality 1, which Chromium and Firefox treat as lossless. Meas
 
 "Download all (.zip)" builds one archive in the browser: every tile as SVG (including auto SVGs, which follow `prefers-color-scheme`), plus explicit light, dark and bare colour rasters in PNG (and WebP when supported) at 16, 32, 48, 64, 128, 180, 192, 256 and 512 px laid out by size folder (`png/32/…`, `webp/180/…`) with no auto raster duplicates, plus `README.md` (sizes, files with source URLs, palette, usage) and `LICENSE.md`. The licence text never claims a licence favicons.page does not have: a catalog icon gets its catalog name, the SPDX id from `X-Icon-License` (or the catalog's licence from `/catalogs.json`) and the catalog attribution, plus a trademark note; a site favicon is stated to belong to the site owner with no rights granted; the rendering software is named as MIT. The inspector's Response section also displays `X-Icon-License` as `license` whenever the API sends it. The writer is `src/lib/zip.ts` (about 150 lines, STORE plus deflate through the browser's `CompressionStream`, fixed DOS date, UTF-8 names), so no dependency was added. Contents are `src/lib/bundle.ts`, the build is `buildBundle` in `src/data/download.ts`.
 
-## Colors
-
-The "Colors" section recolours the icon: a mono icon and its plate, or only the plate of a colour icon. A plate is one colour or a gradient of two. Each style and each theme has its own colours, so a plate picked for a white glyph does not end up under a black one.
-
-- Only the Studio knows these colours. The server keeps drawing the site's own, because free colours in the address would give every icon endless variants and make its cache and a CDN useless. `customSvg` in `src/lib/custom-colors.ts` puts the bare icon on the plate in the browser, at the place and size the server uses. For a tile with the drawing cut out, as in many mono icons, the plate is the tile and the icon colour fills its holes; `X-Icon-Mono-Cutout` says where they are.
-- They reach the canvas, the downloads, the icon set and embedded HTML and CSS. Other targets load the hosted icon and say that it has the colours of the site.
-- They stay when another site is opened, but only what was edited; the rest comes from the new site.
-- The address keeps them after the path: `#/mono/github.com/rounded?mono-light=ffffff,6366f1,ec4899,135` is the ink, both ends of the gradient and its angle. It is written 250 ms after the last change, because browsers limit how often a page may do that.
-- A colour icon with a background of its own covers the plate, so there the section only offers to switch to Mono.
-
 ## Icon set
 
-The "Icon set" section above Export makes a ready set of files from the selected variant, in the browser: for a website, for iOS and Android, and for macOS, Windows and Linux. The list of files is `src/lib/icon-set.ts`, the ICO, ICNS and opaque PNG writers are `src/lib/image-files.ts`, and `src/data/icon-set.ts` draws the pictures and packs them.
+The "Icon set" section makes a ready set of files from the selected variant, in the browser: for a website, for iOS and Android, and for macOS, Windows and Linux. The list of files is `src/lib/icon-set.ts`, the ICO, ICNS and opaque PNG writers are `src/lib/image-files.ts`, and `src/data/icon-set.ts` draws the pictures and packs them.
 
+- The download button starts the download at once and opens `src/blocks/icon-set-dialog.tsx`: the files, the name and folder for a website, and the code to paste. The code follows the fields, the archive does not, so after a change the dialog asks for another download. "Setup guide" opens the same dialog without one.
+- "Open in editor" hands the icon with its look, name and chosen set to "Create icon".
 - Phones and macOS cut or draw the shape themselves, so iOS, `apple-touch-icon.png`, the maskable icon and Google Play get the square plate, and macOS the superellipse at 824 of 1024 px. The picked shape goes to the browser tab, Windows, Linux and Android before 8.
 - An Android launcher never cuts the inner 66 dp of 108. The glyph is 43% wide, so its corners stay inside that circle; an icon with a background of its own covers the visible 72 dp instead. A gradient plate is a picture there, and runs over the visible part only. The maskable icon follows the same rule with its 80% circle.
 - The App Store refuses icons with an alpha channel, and `canvas.toBlob` always writes one, so pictures with a background are written as RGB by `opaquePng`.
-- Some brands have a white dark plate. Their dark iPhone icon and dark `theme-color` come from the mono plate.
+- Some brands have a white dark plate. Their dark iPhone icon and dark `theme-color` come from the mono plate. The editor has one colour per theme and keeps the white one.
 - An automatic theme stays automatic only in `icon.svg`; pictures use the light plate.
 
 ## Create icon
 
-The switch in the header opens the second mode, `src/create.tsx`. It asks `GET /create` first; when the server has the mode off, or is too old to know it, a notice says how to turn it on.
+The switch in the header opens the second mode, `src/create.tsx`. It asks `GET /create` first; when the server has the mode off, or is too old to know it, a notice says how to turn it on. The icon of a website needs nothing from `/create`, so it opens in any case, without sets and uploads.
 
-- A project (`src/lib/create.ts`) is an icon, its colours for both themes, the plate, a size and a place in percent of the plate. Without a size or place the icon sits where the server would put it. Dark follows light until it is changed.
-- Everything is drawn in the browser by `customSvg`, so the canvas and the files are the same picture. `IconPalette.scale` is the size a person picked; the maskable and adaptive pictures shrink with it. One-colour layers use `monoScale`, so an icon that fills the plate keeps its margins there.
-- An icon from a set is kept whole in the address (`#/create/phosphor/rocket-launch-fill?…`). An uploaded one is not, so its address is just `#/create`; it has a `localStorage` entry of its own, which only another upload or "Remove" replaces.
+- A project (`src/lib/create.ts`) is an icon, its colours for both themes, the plate, a size and a place in percent of the plate, and an angle. Without a size or place the icon sits where the server would put it. Dark follows light until it is changed.
+- Only the Studio knows these colours. The server keeps drawing the site's own, because free colours in the address would give every icon endless variants and make its cache and a CDN useless.
+- Everything is drawn in the browser by `customSvg` in `src/lib/custom-colors.ts`, so the canvas and the files are the same picture. `IconPalette.scale` is the size a person picked; the maskable and adaptive pictures shrink with it. One-colour layers use `monoScale`, so an icon that fills the plate keeps its margins there.
+- The angle turns the bare icon before anything else sees it (`rotateSvg`, `rotatingFetcher`), so every file has it and the background stays straight. The icon shrinks to keep its corners inside its box, and the size makes up for that.
+- `projectFromSite` turns a tile of the first mode into a project. Opened again without changes in the first mode, the editor goes on with the same project; Undo goes back to the one before it.
+- A mono icon of a website with the drawing cut out is the plate itself: the background is the tile and the icon colour fills its holes. `X-Icon-Mono-Cutout` says where they are. Its size, angle and place are fixed. The colour version of such an icon keeps them: the background gets the colour of the tile, and `IconPalette.hole` paints the icon colour behind the holes.
+- An icon from a set or a website is kept whole in the address (`#/create/phosphor/rocket-launch-fill?…`, `#/create/github.com?…`). An uploaded one is not, so its address is just `#/create`; it has a `localStorage` entry of its own, which only another upload or "Remove" replaces.
 - An upload is served to the download code from memory under `/color/upload` and `/mono/upload` (`uploadFetcher`), so the icon sets need no second path.
 - The browser redraws what the server would refuse: pictures over 1024 px or `max_bytes`, SVG over 256 KiB, and formats only the browser knows. JPEG is always redrawn, because the server ignores its rotation.
-- Sets of brand logos are not offered: a logo of somebody else is not an icon for your app.
+- Sets of brand logos are not offered: a logo of somebody else is not an icon for your app. One opens only from its own page or a link, with a note that it belongs to its owner.
 
 ## Export
 
-Export snippets are generated by `src/lib/export-snippets.ts` from three choices that follow the selected tile:
+The section starts with the address of the picture. Export snippets are generated by `src/lib/export-snippets.ts` from three choices that follow the selected tile:
 
 - Target: HTML, CSS, Markdown, React, Vue, Svelte, web component, JavaScript, curl.
-- Source: hosted (the favicons.page URL, stays current) or offline (the SVG embedded as a data URI, no request at all). HTML and CSS offer both; Markdown offers only hosted: one image link to favicons.page, never an embedded copy, inline HTML or CSS, and for bare mono icons, which an image link cannot tint, it links the plain `/mono/` icon and the panel says the tint is left out; React, Vue, Svelte, the web component and JavaScript always load the icon at runtime through the `favicons.page` npm client, and curl fetches the URL, so Offline is shown disabled.
+- Source: hosted (the favicons.page URL, stays current) or offline (the SVG embedded as a data URI, no request at all). HTML and CSS offer both; Markdown offers only hosted: one image link to favicons.page, never an embedded copy, inline HTML or CSS, and for bare mono icons, which an image link cannot tint, it links the plain `/mono/` icon and the panel says the tint is left out; React, Vue, Svelte, the web component and JavaScript always load the icon at runtime through the `favicons.page` npm client, and curl fetches the URL, so the choice is not shown for them.
 - CSS mode: icon (one self-contained `background-image` rule when the API serves the finished picture; for a tinted bare mono icon a shared `::after` rule draws the icon and the per-icon rule sets its colour, with `light-dark()` for auto themes) or mask (the bare mono glyph as `mask-image`, painted with `currentColor` or the palette mono colour through `--favicons-ink`).
 
 The list, the welcome rows and the strip under the panel show the server's placeholder while an icon is still queued and swap in the real one when it is ready (`src/data/settled-icons.tsx`); the tiles wait for the first answer before they load their pictures.

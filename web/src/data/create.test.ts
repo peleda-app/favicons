@@ -6,6 +6,7 @@ import {
   type Decode,
   fileKind,
   prepareUpload,
+  rotatingFetcher,
   sendUpload,
   uploadFetcher,
   type UploadProblem,
@@ -146,4 +147,14 @@ test('an uploaded icon is served from memory, the rest from the server', async (
   expect(await (await fetch(`${ORIGIN}/mono/upload`)).text()).toBe('<svg id="m"/>')
   await fetch(`${ORIGIN}/catalogs.json`)
   expect(asked).toEqual([`${ORIGIN}/catalogs.json`])
+})
+
+test('a turned icon is served turned, with its headers, and nothing else is touched', async () => {
+  const seen = async () => new Response(SVG, { headers: { 'x-icon-license': 'MIT' } })
+  const fetch = rotatingFetcher(30, seen)
+  const icon = await fetch(`${ORIGIN}/mono/github.com`)
+  expect(await icon.text()).toContain('rotate(30)')
+  expect(icon.headers.get('x-icon-license')).toBe('MIT')
+  expect(await (await fetch(`${ORIGIN}/catalogs.json`)).text()).toBe(SVG)
+  expect(rotatingFetcher(0, seen)).toBe(seen)
 })

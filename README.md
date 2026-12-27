@@ -107,14 +107,14 @@ Every server comes with a page for people. It does two things.
 
 ### Find the icon of a site
 
-Every shape and theme side by side, your own colours, and the code or the files to take away.
+Every shape and theme side by side, a link, the code or a ready icon set to take away, and an editor to change it.
 Open [discord.com in the Studio](https://favicons.page/#/color/discord.com/superellipse), or put in another site:
 
 ![The Studio with the icon of discord.com on every plate, in colour and mono, its palette and the example sites](docs/brand/studio.png)
 
 ### Create icons for your own sites and apps
 
-Pick a symbol from Phosphor, Lucide or an emoji set, or upload your own file. Set its colours, size and background,
+Pick a symbol from Phosphor, Lucide or an emoji set, or upload your own file. Set its colours, size, angle and background,
 see it in a browser tab, on a phone and in a dock, and download everything the project needs:
 
 - **Website:** `favicon.ico`, `icon.svg`, `apple-touch-icon.png`, PNG, a maskable icon, a web manifest and the HTML

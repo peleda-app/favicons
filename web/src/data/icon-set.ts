@@ -1,4 +1,5 @@
 import { bundleLicense } from '../lib/bundle.ts'
+import { fillHole } from '../lib/compose-svg.ts'
 import { type Fill, fillEnds, fillLine } from '../lib/custom-colors.ts'
 import {
   icnsTypes,
@@ -91,16 +92,17 @@ export async function buildIconSet(
     made.set(key, result)
     return result
   }
-  const svgOf = ({ variant, ink }: Layer) =>
-    once(JSON.stringify([variant, ink]), () =>
-      variantSvg(
+  const svgOf = ({ variant, ink, hole }: Layer) =>
+    once(JSON.stringify([variant, ink, hole]), async () => {
+      const svg = await variantSvg(
         ink
           ? { domain, variant, palette: { light: { mono: ink }, dark: {} } }
           : { domain, variant, palette, colors },
         { origin, fetch },
         'light',
-      ),
-    )
+      )
+      return hole && palette?.hole ? fillHole(svg, palette.hole, hole, palette.rotate) : svg
+    })
   const pngOf = ({ layer, ground, groundSpan }: Picture, size: number) =>
     once(JSON.stringify([layer, ground, size]), async () =>
       draw(

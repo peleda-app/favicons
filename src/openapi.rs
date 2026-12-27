@@ -237,6 +237,7 @@ impl Spec<'_> {
             "X-Icon-Mono-Offset": offset,
             "X-Icon-Cutout": cutout,
             "X-Icon-Mono-Cutout": cutout,
+            "X-Icon-Tile": { "description": "Size of an icon with a background of its own on a plate, in percent, and its colour when the drawing is cut out of it.", "schema": { "type": "string", "examples": ["100", "95.2 #3e4348"] } },
             "X-Icon-Accent": colour,
             "X-Icon-Light-Plate": colour,
             "X-Icon-Light-Text": colour,

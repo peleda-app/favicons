@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  changeColors,
   type CustomColors,
   customPalette,
   customSvg,
@@ -10,12 +9,11 @@ import {
   inkFor,
   isCustom,
   isCustomPlate,
-  parseColors,
-  resetColors,
+  readScheme,
   secondColor,
   shownColors,
   worstContrast,
-  writeColors,
+  writeScheme,
 } from './custom-colors.ts'
 import type { IconPalette } from './icon-meta.ts'
 import type { StudioVariant } from './studio.ts'
@@ -39,37 +37,20 @@ const BARE =
 
 describe('address', () => {
   test.each([
-    ['color-light=,6366f1,ec4899,90&mono-light=ffffff,6366f1,ec4899,90', colors],
-    [
-      'color-dark=,111111',
-      { color: { light: {}, dark: { plate: { from: '#111111', angle: 135 } } } },
-    ],
-    [
-      'mono-light=ffffff&mono-dark=000000',
-      { mono: { light: { ink: '#ffffff' }, dark: { ink: '#000000' } } },
-    ],
+    ['ffffff,6366f1,ec4899,90', { ink: '#ffffff', plate }],
+    [',111111', { plate: { from: '#111111', angle: 135 } }],
+    ['ffffff', { ink: '#ffffff' }],
   ] as const)('%s survives a round trip', (text, value) => {
-    expect(parseColors(text)).toEqual(value)
-    expect(writeColors(value)).toBe(text)
+    expect(readScheme(text)).toEqual(value)
+    expect(writeScheme(value)).toBe(text)
   })
 
-  test.each([
-    '',
-    'mono-light=',
-    'mono-light=red',
-    'mono-light=fff',
-    'mono-light=ffffff"/><script>',
-    'mono-light=,6366f1,ec4899',
-    'mono-light=,6366f1,ec4899,9999',
-    'other=ffffff',
-  ])('%p has no colours', (text) => {
-    expect(parseColors(text)).toBeNull()
-  })
-
-  test('nothing edited writes nothing', () => {
-    expect(writeColors(null)).toBe('')
-    expect(writeColors({ mono: { light: {}, dark: {} } })).toBe('')
-  })
+  test.each(['', 'red', 'fff', 'ffffff"/><script>', ',6366f1,ec4899', ',6366f1,ec4899,9999'])(
+    '%p has no colours',
+    (text) => {
+      expect(readScheme(text)).toEqual({})
+    },
+  )
 })
 
 describe('what an edit touches', () => {
@@ -102,21 +83,6 @@ describe('what an edit touches', () => {
     })
     expect(customPalette(tile, colors)?.light.plate).toBe('#eff0f8')
     expect(customPalette(palette, null)).toBe(palette)
-  })
-
-  test('one change leaves the others', () => {
-    const next = changeColors(colors, 'mono', 'dark', { ink: '#000000' })
-    expect(next).toEqual({
-      color: colors.color,
-      mono: { light: { ink: '#ffffff', plate }, dark: { ink: '#000000' } },
-    })
-    const again = changeColors(next, 'mono', 'light', { ink: '#111111' })
-    expect(again.mono?.light).toEqual({ ink: '#111111', plate })
-  })
-
-  test('a reset leaves the other style', () => {
-    expect(resetColors(colors, 'mono')).toEqual({ color: colors.color })
-    expect(resetColors({ mono: colors.mono }, 'mono')).toBeNull()
   })
 })
 
@@ -200,6 +166,14 @@ describe('customSvg', () => {
       expect(svg).not.toContain('!important')
       const dark = svg.split('@media (prefers-color-scheme:dark){')[1]!
       expect(dark).toMatch(/^\.p-\w+\{fill:#7a85f5\}\.w-\w+\{fill:#20223c\}\}/)
+    })
+
+    test('without a plate the tile itself has the icon colour', () => {
+      const own = { mono: { light: { ink: '#ffffff', plate }, dark: {} } }
+      expect(customPalette(cut, own)?.light).toMatchObject({
+        mono: '#6366f1',
+        monoPlate: '#ffffff',
+      })
     })
 
     test('in colour has a background of its own', () => {

@@ -1,5 +1,6 @@
 import { CheckIcon, ChevronDownIcon, CopyIcon, LoaderCircleIcon, XIcon } from 'lucide-react'
 import {
+  type DragEvent as ReactDragEvent,
   Children,
   type ComponentProps,
   createContext,
@@ -331,6 +332,10 @@ export type DialogProps = {
   children: ReactNode
 }
 
+const keepFiles = (event: ReactDragEvent) => {
+  if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+}
+
 export function Dialog({
   open,
   onClose,
@@ -341,6 +346,7 @@ export function Dialog({
   children,
 }: DialogProps) {
   const node = useRef<HTMLDialogElement>(null)
+  const pressed = useRef(false)
   useLayoutEffect(() => {
     const dialog = node.current
     if (!dialog) return undefined
@@ -354,16 +360,21 @@ export function Dialog({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       className={cn(
-        'fixed inset-0 m-auto max-h-[calc(100dvh-var(--spacing)*8)] w-[calc(100%-var(--spacing)*8)] overflow-y-auto rounded-dialog border border-border bg-surface text-fg shadow-overlay outline-none backdrop:bg-overlay motion-safe:animate-[rise_150ms_ease-out]',
+        'fixed inset-0 m-auto max-h-[calc(100dvh-var(--spacing)*8)] w-[calc(100%-var(--spacing)*8)] overflow-y-auto rounded-dialog border border-border bg-surface font-sans text-base text-fg shadow-overlay outline-none backdrop:bg-overlay motion-safe:animate-[rise_150ms_ease-out]',
         className,
       )}
       onCancel={(event) => {
         event.preventDefault()
         onClose()
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+      onPointerDown={(event) => {
+        pressed.current = event.target === event.currentTarget
       }}
+      onClick={(event) => {
+        if (pressed.current && event.target === event.currentTarget) onClose()
+      }}
+      onDragOver={keepFiles}
+      onDrop={keepFiles}
     >
       {children}
       <button

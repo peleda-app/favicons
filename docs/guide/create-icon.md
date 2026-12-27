@@ -10,8 +10,8 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 ![The icon editor: icons on the left, the picture with previews in the middle, colours and download on the right](../brand/create-icon.png)
 
 1. **Pick an icon** from a set, such as Phosphor, Lucide or Fluent Emoji, or upload your own.
-2. **Change it**: colour, size, place, a plain or gradient background and its shape. Dark can have colours of its own.
-3. **Download** an icon set for a website, for iOS and Android, or for macOS, Windows and Linux. Each comes with a README that says where the files go.
+2. **Change it**: colour, size, place, angle, a plain or gradient background and its shape. Dark can have colours of its own.
+3. **Download** an icon set for a website, for iOS and Android, or for macOS, Windows and Linux. The download starts at once, and the Studio shows where the files go and the code to paste.
 
 ## What you download
 
@@ -24,6 +24,12 @@ description: Make a favicon.ico, an SVG icon and icons for iOS, Android and desk
 Single pictures are there too, as SVG, PNG or WebP.
 
 "Safe zone" shows the circle that Android never cuts. Keep the important parts inside it.
+
+## The icon of your website
+
+Already have a site? Find its icon in the Studio and press "Open in editor". It opens as it looked there, and you can change its colours, size, angle and background. This also works on servers where creating icons is off.
+
+Logos belong to their owners. Check that you may use one before you put it into your project.
 
 ## Your own file
 

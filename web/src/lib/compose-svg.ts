@@ -1,4 +1,4 @@
-import type { IconOffset } from './icon-meta.ts'
+import type { IconOffset, IconWindow } from './icon-meta.ts'
 import type { Tint } from './studio.ts'
 
 const SIZE = 64
@@ -56,6 +56,43 @@ export function innerSvg(svg: string, size: number): string | null {
   return `<svg${attrs} width="${size}" height="${size}">${body.slice(open[0].length)}`
 }
 
+const turned = (degrees: number) => {
+  const angle = (degrees * Math.PI) / 180
+  return [Math.cos(angle), Math.sin(angle)] as const
+}
+
+export function rotationFit(degrees: number): number {
+  const [cos, sin] = turned(degrees)
+  return 1 / (Math.abs(cos) + Math.abs(sin))
+}
+
+export function rotatePoint({ x, y }: IconOffset, degrees: number): IconOffset {
+  const [cos, sin] = turned(degrees)
+  return { x: x * cos - y * sin, y: x * sin + y * cos }
+}
+
+const turn = (degrees: number) =>
+  `translate(64 64) scale(${Number(rotationFit(degrees).toFixed(4))}) rotate(${degrees}) translate(-64 -64)`
+
+export function holeSvg({ window, round }: IconWindow, paint: string, degrees = 0): string {
+  const px = (value: number) => Number((value * 128).toFixed(2))
+  const [x, y, width, height] = window
+  const rx = round ? ` rx="${px(width / 2)}"` : ''
+  return `<rect ${paint} x="${px(x)}" y="${px(y)}" width="${px(width)}" height="${px(height)}"${rx}${degrees === 0 ? '' : ` transform="${turn(degrees)}"`}/>`
+}
+
+export function fillHole(svg: string, hole: IconWindow, color: string, degrees = 0): string {
+  const inner = innerSvg(svg, 128)
+  if (!inner) return svg
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">${holeSvg(hole, `fill="${color}"`, degrees)}${inner}</svg>`
+}
+
+export function rotateSvg(svg: string, degrees: number): string {
+  const inner = degrees === 0 ? null : innerSvg(svg, 128)
+  if (!inner) return svg
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><g transform="${turn(degrees)}">${inner}</g></svg>`
+}
+
 function tintStyle(id: string, tint: Tint): string {
   const light = safe(tint.light)
   const dark = safe(tint.dark)
@@ -96,16 +133,17 @@ export interface GlyphOptions {
   readonly scale: number
   readonly move?: IconOffset
   readonly tint?: Tint
+  readonly behind?: string
 }
 
 export function glyphSvg(
   svg: string,
-  { id, scale, move, tint }: GlyphOptions,
+  { id, scale, move, tint, behind = '' }: GlyphOptions,
   size = 128,
 ): string | null {
   const inner = innerSvg(svg, size)
   if (!inner) return null
   const at = (percent = 0) =>
     Number((size * ((1 - scale) / 2 + (scale * percent) / 100)).toFixed(2))
-  return `${tint ? tintStyle(id, tint) : ''}<g class="${id}i" transform="translate(${at(move?.x)} ${at(move?.y)}) scale(${scale})">${inner}</g>`
+  return `${tint ? tintStyle(id, tint) : ''}<g class="${id}i" transform="translate(${at(move?.x)} ${at(move?.y)}) scale(${scale})">${behind}${inner}</g>`
 }

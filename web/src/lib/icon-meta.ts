@@ -22,6 +22,13 @@ export interface IconCutout {
   readonly round: boolean
 }
 
+export interface IconTile {
+  readonly scale: number
+  readonly color?: string
+}
+
+export type IconWindow = Pick<IconCutout, 'window' | 'round'>
+
 export interface IconPalette {
   readonly shape?: string
   readonly fill?: PaletteFill
@@ -29,8 +36,11 @@ export interface IconPalette {
   readonly monoOffset?: IconOffset
   readonly scale?: number
   readonly monoScale?: number
+  readonly rotate?: number
   readonly cutout?: IconCutout
   readonly monoCutout?: IconCutout
+  readonly hole?: IconWindow
+  readonly tile?: IconTile
   readonly accent?: string
   readonly light: PaletteScheme
   readonly dark: PaletteScheme
@@ -85,6 +95,12 @@ function cutout(headers: HeaderSource, name: string): IconCutout | undefined {
   return { scale, window: [x, y, width, height], round: match[6] !== undefined }
 }
 
+function tile(headers: HeaderSource): IconTile | undefined {
+  const [, scale, color] =
+    /^(\d{1,2}(?:\.\d)?|100)(?: (#[0-9a-f]{6}))?$/.exec(read(headers, 'x-icon-tile') ?? '') ?? []
+  return scale ? { scale: Number(scale) / 100, color } : undefined
+}
+
 export function offsetOf(
   palette: IconPalette | null | undefined,
   style: string | undefined,
@@ -104,6 +120,7 @@ export function parsePalette(headers: HeaderSource): IconPalette | null {
     monoOffset: offset(headers, 'x-icon-mono-offset'),
     cutout: cutout(headers, 'x-icon-cutout'),
     monoCutout: cutout(headers, 'x-icon-mono-cutout'),
+    tile: tile(headers),
     accent: read(headers, 'x-icon-accent'),
     light,
     dark,

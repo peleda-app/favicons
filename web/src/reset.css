@@ -62,6 +62,11 @@ select {
   letter-spacing: inherit;
 }
 
+optgroup {
+  font: inherit;
+  font-weight: bolder;
+}
+
 ::placeholder {
   color: color-mix(in oklab, currentcolor 50%, transparent);
   opacity: 1;

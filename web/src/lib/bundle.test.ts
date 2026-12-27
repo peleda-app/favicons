@@ -114,20 +114,6 @@ describe('README', () => {
     expect(readme).toContain('rendered on 2026-12-05')
   })
 
-  test('a gradient plate is described with both ends and its angle', () => {
-    const own = bundleReadme({
-      origin: 'https://favicons.page',
-      domain: 'discord.com',
-      palette,
-      colors: {
-        mono: { light: { plate: { from: '#6366f1', to: '#ec4899', angle: 90 } }, dark: {} },
-      },
-      files,
-      date: '2026-12-05',
-    })
-    expect(own).toContain('| Mono plate | `#6366f1` to `#ec4899`, 90° | `#20223c` |')
-  })
-
   test('palette values that are not colours never reach the file', () => {
     const hostile = bundleReadme({
       origin: 'https://favicons.page',

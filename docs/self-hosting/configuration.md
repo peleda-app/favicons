@@ -95,7 +95,7 @@ The server downloads the list of a configured catalog at start and once a day (`
 
 ## Creating icons
 
-[Create icon](../guide/create-icon.md) in the Studio is off by default, and the Studio shows this instead:
+[Create icon](../guide/create-icon.md) in the Studio is off by default, and the Studio shows this instead. The icons of websites open in the editor anyway, because that needs no uploads.
 
 ![A notice that creating icons is turned off, with the setting that turns it on](../brand/create-icon-off.png)
 

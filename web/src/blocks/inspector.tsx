@@ -1,4 +1,4 @@
-import { ArchiveIcon, DownloadIcon } from 'lucide-react'
+import { ArchiveIcon, ChevronRightIcon } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 
 import type { CodeLanguage } from '../lib/code-tokens.ts'
@@ -104,6 +104,17 @@ export function ChoiceRow<T extends string>({
         </SegmentedControlItem>
       ))}
     </SegmentedControl>
+  )
+}
+
+export function Row({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-7 min-w-0 items-center gap-2.5">
+      <span aria-hidden="true" className="w-11 shrink-0 text-xs text-fg-subtle">
+        {label}
+      </span>
+      <span className="flex min-w-0 flex-1 items-center gap-1">{children}</span>
+    </div>
   )
 }
 
@@ -238,7 +249,7 @@ export function ResponseDetails({
 interface ExportOption<T extends string> {
   readonly id: T
   readonly label: string
-  readonly disabled?: boolean
+  readonly group?: string
 }
 
 export interface ExportFile {
@@ -251,6 +262,9 @@ export type ExportPanelProps<T extends string, S extends string, M extends strin
   ComponentProps<'div'>,
   'children'
 > & {
+  link: string
+  linkNote?: ReactNode
+  linkLabel?: string
   targets: readonly ExportOption<T>[]
   target: T
   onTargetChange: (target: T) => void
@@ -261,7 +275,6 @@ export type ExportPanelProps<T extends string, S extends string, M extends strin
   mode?: M
   onModeChange?: (mode: M) => void
   hint?: ReactNode
-  note?: ReactNode
   files: readonly ExportFile[] | null
   pendingLabel?: string
   error?: string
@@ -273,6 +286,9 @@ export type ExportPanelProps<T extends string, S extends string, M extends strin
 }
 
 export function ExportPanel<T extends string, S extends string, M extends string>({
+  link,
+  linkNote,
+  linkLabel = 'Copy link',
   targets,
   target,
   onTargetChange,
@@ -283,7 +299,6 @@ export function ExportPanel<T extends string, S extends string, M extends string
   mode,
   onModeChange,
   hint,
-  note,
   files,
   pendingLabel = 'Loading',
   error,
@@ -301,33 +316,66 @@ export function ExportPanel<T extends string, S extends string, M extends string
       className={cn('flex min-w-0 flex-col gap-2.5', className)}
       {...props}
     >
-      <ChoiceRow
-        aria-label={targetLabel}
-        options={targets.map((t) => ({ value: t.id, label: t.label, disabled: t.disabled }))}
-        value={target}
-        onValueChange={onTargetChange}
-        columns={3}
-      />
+      <div className="flex min-h-7 min-w-0 items-center gap-1 rounded-sm border border-border-control bg-bg ps-2 pe-0.5">
+        <span
+          data-slot="export-link"
+          dir="ltr"
+          title={link}
+          className="min-w-0 flex-1 truncate font-mono text-2xs text-fg"
+        >
+          {link}
+        </span>
+        <CopyButton text={link} label={linkLabel} copiedLabel={copiedLabel} />
+      </div>
+      {linkNote && <InspectorHint>{linkNote}</InspectorHint>}
       <div className="flex min-w-0 flex-wrap gap-2">
-        <ChoiceRow
-          aria-label={sourceLabel}
-          options={sources.map((t) => ({ value: t.id, label: t.label, disabled: t.disabled }))}
-          value={source}
-          onValueChange={onSourceChange}
-          className="min-w-0 flex-[1_1_7rem]"
-        />
-        {modes && mode && onModeChange && (
+        <span className="min-w-0 flex-[1_1_7rem]">
+          <Select
+            value={target}
+            aria-label={targetLabel}
+            onChange={(event) => {
+              const found = targets.find(({ id }) => id === event.currentTarget.value)
+              if (found) onTargetChange(found.id)
+            }}
+            className="min-h-7.5"
+          >
+            {[...new Set(targets.map(({ group }) => group))].map((group) => {
+              const options = targets
+                .filter((option) => option.group === group)
+                .map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))
+              return group ? (
+                <optgroup key={group} label={group}>
+                  {options}
+                </optgroup>
+              ) : (
+                options
+              )
+            })}
+          </Select>
+        </span>
+        {sources.length > 1 && (
           <ChoiceRow
-            aria-label={modeLabel}
-            options={modes.map((t) => ({ value: t.id, label: t.label, disabled: t.disabled }))}
-            value={mode}
-            onValueChange={onModeChange}
+            aria-label={sourceLabel}
+            options={sources.map(({ id, label }) => ({ value: id, label }))}
+            value={source}
+            onValueChange={onSourceChange}
             className="min-w-0 flex-[1_1_7rem]"
           />
         )}
+        {modes && mode && onModeChange && (
+          <ChoiceRow
+            aria-label={modeLabel}
+            options={modes.map(({ id, label }) => ({ value: id, label }))}
+            value={mode}
+            onValueChange={onModeChange}
+            className="min-w-0 flex-[1_1_100%]"
+          />
+        )}
       </div>
-      {hint && <InspectorHint>{hint}</InspectorHint>}
-      {note && <InspectorHint>{note}</InspectorHint>}
       {error ? (
         <p role="alert" className="text-xs text-danger">
           {error}
@@ -354,6 +402,7 @@ export function ExportPanel<T extends string, S extends string, M extends string
           {pendingLabel}
         </p>
       )}
+      {hint && !error && <InspectorHint>{hint}</InspectorHint>}
     </div>
   )
 }
@@ -402,13 +451,18 @@ export function DownloadActions({
   const noRaster = busy || rasterDisabled
   return (
     <div data-slot="download-actions" className={cn('flex flex-col gap-1.5', className)} {...props}>
-      <Button size="sm" className="w-full" loading={busy} onClick={() => onDownload('svg')}>
-        <DownloadIcon aria-hidden="true" />
-        {svgLabel}
-      </Button>
       <div className="flex items-center gap-1.5">
+        <Button
+          size="sm"
+          className="min-w-0 grow basis-0"
+          loading={busy}
+          aria-label={svgLabel}
+          onClick={() => onDownload('svg')}
+        >
+          SVG
+        </Button>
         {sizes && size !== undefined && onSizeChange && (
-          <span className="w-24 shrink-0">
+          <span className="w-20 shrink-0">
             <Select
               value={String(size)}
               disabled={noRaster}
@@ -431,8 +485,9 @@ export function DownloadActions({
         <Button
           size="sm"
           variant="outline"
-          className="grow basis-0"
+          className="min-w-0 grow basis-0"
           disabled={noRaster}
+          aria-label={`Download ${pngLabel}`}
           onClick={() => onDownload('png')}
         >
           {pngLabel}
@@ -441,8 +496,9 @@ export function DownloadActions({
           <Button
             size="sm"
             variant="outline"
-            className="grow basis-0"
+            className="min-w-0 grow basis-0"
             disabled={noRaster}
+            aria-label={`Download ${webpLabel}`}
             onClick={() => onDownload('webp')}
           >
             {webpLabel}
@@ -462,6 +518,48 @@ export function DownloadActions({
           {error}
         </p>
       )}
+    </div>
+  )
+}
+
+export function InspectorDetails({
+  title,
+  status,
+  children,
+  className,
+}: {
+  title: string
+  status?: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <details
+      data-slot="inspector-details"
+      className={cn('group border-b border-border last:border-b-0', className)}
+    >
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3.5 text-xs font-semibold text-fg outline-none select-none focus-visible:ring-3 focus-visible:ring-focus focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-fg-subtle group-open:rotate-90"
+        />
+        <span className="flex-1">{title}</span>
+        {status && (
+          <span dir="ltr" className="truncate font-mono text-2xs font-normal text-fg-subtle">
+            {status}
+          </span>
+        )}
+      </summary>
+      <div className="flex flex-col gap-4 px-3.5 pb-3.5">{children}</div>
+    </details>
+  )
+}
+
+export function DetailsPart({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-2xs text-fg-subtle">{title}</h3>
+      {children}
     </div>
   )
 }

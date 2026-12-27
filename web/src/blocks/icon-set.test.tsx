@@ -70,25 +70,111 @@ describe('icon set', () => {
       '/color/github.com/square/light',
       '/color/github.com/square/light',
     ])
-    expect(page()).toContain('href="/favicon.ico"')
+    expect(document.querySelector('dialog')).toBeNull()
   })
 
-  test('the name and the folder go into the code and the download', async () => {
+  test('the button downloads at once and opens the guide', async () => {
     await draw()
+    await press('Download website icons (.zip)')
+    expect(downloads).toMatchObject([{ set: 'website', name: 'Github', folder: '/' }])
+    expect(document.querySelector('dialog')?.open).toBe(true)
+    expect(page()).toContain('Your website icons are ready')
+    expect(page()).toContain('github-com-website.zip')
+    expect(page()).toContain('href="/favicon.ico"')
+    expect(page()).toContain('icon-maskable-512.png')
+    await press('Done')
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  test('the guide opens without a download', async () => {
+    await draw()
+    await press('Setup guide')
+    expect(downloads).toEqual([])
+    expect(page()).toContain('How to use the website icons')
+    expect(page()).not.toContain('has started')
+  })
+
+  test('a new name or folder changes the code and asks for another download', async () => {
+    const changed = 'The name or the folder has changed'
+    await draw()
+    await press('Download website icons (.zip)')
+    expect(page()).not.toContain(changed)
     await type('Site name', 'My site')
     await type('Folder', 'static')
     expect(page()).toContain('href="/static/icon.svg"')
-    await press('Manifest')
+    expect(page()).toContain(changed)
+    await press('site.webmanifest')
     expect(page()).toContain('"My site"')
+    await press('Download again')
+    expect(downloads[1]).toMatchObject({ name: 'My site', folder: 'static' })
+    expect(page()).not.toContain(changed)
+  })
+
+  test('says that it is busy, and a failure can be tried again', async () => {
+    await draw()
     await press('Download website icons (.zip)')
-    expect(downloads).toMatchObject([{ set: 'website', name: 'My site', folder: 'static' }])
+    await draw({ busy: true })
+    expect(page()).toContain('Making github-com-website.zip')
+    expect(page()).not.toContain('are ready')
+    await draw({ error: 'The download failed.' })
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1)
+    expect(page()).not.toContain('are ready')
+    await press('Try again')
+    expect(downloads).toHaveLength(2)
+  })
+
+  test('is outside the panel, so a hidden panel cannot hide it', async () => {
+    await draw()
+    await press('Setup guide')
+    expect(document.querySelector('dialog')?.parentElement).toBe(document.body)
+  })
+
+  test('the guide opened during a download still tells how it ended', async () => {
+    await draw()
+    await press('Download website icons (.zip)')
+    await press('Done')
+    await draw({ busy: true })
+    await press('Setup guide')
+    await draw({ error: 'The download failed.' })
+    expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe(
+      'The download failed.',
+    )
+  })
+
+  test('a file dropped on it does not replace the page, a dropped text is kept', async () => {
+    await draw()
+    await press('Setup guide')
+    const prevented = (types: string[]) => {
+      const event = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'dataTransfer', { value: { types } })
+      document.querySelector('dialog input')!.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(prevented(['Files'])).toBe(true)
+    expect(prevented(['text/plain'])).toBe(false)
+  })
+
+  test('selecting text does not close it, a click beside it does', async () => {
+    await draw()
+    await press('Setup guide')
+    const dialog = document.querySelector('dialog')!
+    const drag = (from: Element) =>
+      act(async () => {
+        from.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+        dialog.dispatchEvent(new Event('click', { bubbles: true }))
+      })
+    await drag(dialog.querySelector('pre, h2')!)
+    expect(document.querySelector('dialog')).not.toBeNull()
+    await drag(dialog)
+    expect(document.querySelector('dialog')).toBeNull()
   })
 
   test('another icon brings its own name back, the folder stays', async () => {
     await draw()
+    await press('Setup guide')
     await type('Site name', '')
     await type('Folder', '/static')
-    await press('Manifest')
+    await press('site.webmanifest')
     expect(page()).toContain('"Github"')
     await type('Site name', 'My site')
     await draw({ domain: 'discord.com' })
@@ -100,19 +186,29 @@ describe('icon set', () => {
     await draw()
     await press('Mobile')
     expect(pictures()).toContain('/mono/github.com/square/dark')
-    expect(page()).toContain('Assets.xcassets')
-    expect(document.querySelector('[data-slot="code-view"]')).toBeNull()
     await press('Download mobile icons (.zip)')
     expect(downloads[0]?.set).toBe('mobile')
+    expect(page()).toContain('Assets.xcassets')
+    expect(document.querySelector('[data-slot="code-view"]')).toBeNull()
   })
 
   test('desktop has settings for Tauri and Electron', async () => {
     await draw()
     await press('Desktop')
     expect(pictures()).toContain('/color/github.com/superellipse/light')
+    await press('Setup guide')
     expect(page()).toContain('tauri.conf.json')
     await press('Electron')
     expect(page()).toContain('build/icons/icon.icns')
+  })
+
+  test('hands the icon with its name to the editor', async () => {
+    const names: string[] = []
+    await draw()
+    expect(page()).not.toContain('Open in editor')
+    await draw({ onEdit: (name) => names.push(name) })
+    await press('Open in editor')
+    expect(names).toEqual(['Github'])
   })
 
   test('warns when the icon is lost on its background or was traced', async () => {

@@ -10,7 +10,6 @@ import {
   useState,
 } from 'react'
 
-import { InspectorSection } from '../src/blocks/inspector.tsx'
 import { VariantGroup } from '../src/blocks/variant-grid.tsx'
 import { cn, IconButton } from '../src/ui/kit.tsx'
 import { projectsCopy, starsCopy } from './content.ts'
@@ -25,25 +24,7 @@ const SCROLL_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
 
-const cardClass = 'flex h-22 items-center gap-3 rounded-lg border border-border bg-surface/60 px-3'
-
 const tileClass = 'flex h-26 items-center gap-3 rounded-xs px-3 ring-1 ring-border ring-inset'
-
-function glowOf({ accent, glow }: Project): string {
-  const [first = accent, second = first, third] = glow
-  const spots = [
-    ['90% 140% at 0% 0%', accent, 17],
-    ['70% 130% at 100% 100%', first, 12],
-    ['60% 110% at 65% 120%', second, 12],
-    ...(third ? [['50% 90% at 60% -20%', third, 10] as const] : []),
-  ] as const
-  return spots
-    .map(
-      ([place, color, share]) =>
-        `radial-gradient(${place}, color-mix(in oklab, ${color} ${share}%, transparent), transparent 68%)`,
-    )
-    .join(', ')
-}
 
 function retryAddress(icon: string, attempt: number): string {
   if (attempt === 0) return icon
@@ -113,35 +94,6 @@ function linkOf(project: Project) {
   } as const
 }
 
-function glowStyle(project: Project): CSSProperties {
-  return { '--project': project.accent, backgroundImage: glowOf(project) } as CSSProperties
-}
-
-function ProjectCard({ project }: { project: Project }) {
-  return (
-    <a
-      {...linkOf(project)}
-      style={glowStyle(project)}
-      className={cn(
-        cardClass,
-        'transition-[border-color] duration-fast-02 ease-productive outline-none',
-        'hover:border-(--project)/50 focus-visible:ring-2 focus-visible:ring-(--project) focus-visible:ring-inset',
-      )}
-    >
-      <ProjectIcon project={project} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">
-            {project.title}
-          </span>
-          <Stars count={project.stars} />
-        </span>
-        <span className="line-clamp-2 h-8 text-xs text-fg-muted">{project.description}</span>
-      </span>
-    </a>
-  )
-}
-
 function ProjectTile({ project }: { project: Project }) {
   return (
     <a {...linkOf(project)} className="group/project flex flex-col gap-1.5 outline-none">
@@ -167,12 +119,12 @@ function ProjectTile({ project }: { project: Project }) {
   )
 }
 
-function Skeleton({ board }: { board: boolean }) {
+function Skeleton() {
   return (
     <div
       aria-hidden="true"
       data-slot="project-skeleton"
-      className={board ? cn(tileClass, 'mt-7.5 bg-bg-subtle') : cardClass}
+      className={cn(tileClass, 'mt-7.5 bg-bg-subtle')}
     >
       <span className="size-11 shrink-0 rounded-lg bg-bg-hover" />
       <span className="flex min-w-0 flex-1 flex-col gap-2">
@@ -198,10 +150,9 @@ function useReducedMotion(): boolean {
 
 export interface MoreProjectsProps {
   projects: readonly Project[] | undefined
-  board?: boolean
 }
 
-export function MoreProjects({ projects, board = false }: MoreProjectsProps) {
+export function MoreProjects({ projects }: MoreProjectsProps) {
   const track = useRef<HTMLDivElement>(null)
   const target = useRef(0)
   const moving = useRef(false)
@@ -291,7 +242,6 @@ export function MoreProjects({ projects, board = false }: MoreProjectsProps) {
 
   if (projects?.length === 0) return null
 
-  const Card = board ? ProjectTile : ProjectCard
   const frame = {
     'data-slot': 'more-projects',
     title: projectsCopy.title,
@@ -332,7 +282,7 @@ export function MoreProjects({ projects, board = false }: MoreProjectsProps) {
   )
   const cards =
     projects === undefined ? (
-      <Skeleton board={board} />
+      <Skeleton />
     ) : (
       <div
         ref={track}
@@ -358,19 +308,12 @@ export function MoreProjects({ projects, board = false }: MoreProjectsProps) {
             inert={i !== current}
             className="w-full shrink-0 snap-start"
           >
-            <Card project={project} />
+            <ProjectTile project={project} />
           </div>
         ))}
       </div>
     )
 
-  if (!board) {
-    return (
-      <InspectorSection {...frame} className="shrink-0 border-t" action={controls}>
-        {cards}
-      </InspectorSection>
-    )
-  }
   return (
     <VariantGroup {...frame} columns={1} actions={controls}>
       {cards}

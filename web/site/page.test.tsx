@@ -29,7 +29,6 @@ const project = (name: string) => ({
   url: `https://${name}.example/`,
   icon: { light: `${name}/icon.svg`, dark: `${name}/icon.svg` },
   accent: { light: '#188649', dark: '#3ddc84' },
-  glow: [],
   numbers: { stars: 5 },
 })
 let projects = async () =>
@@ -146,6 +145,8 @@ describe('favicons.page edition', () => {
   test('counts served icons above the sponsor link', async () => {
     await start()
     expect(text('[data-slot="served-banner"]')).toContain('1,007')
+    const counter = document.querySelector('[data-slot="served-banner"]')?.parentElement
+    expect(counter?.className).toContain('max-lg:hidden')
     const footer = document.querySelector('[data-slot="panel-scroll"] > [data-slot="panel-footer"]')
     expect(footer?.parentElement?.lastElementChild).toBe(footer)
     expect(footer?.lastElementChild?.getAttribute('data-slot')).toBe('sponsor-link')
@@ -186,16 +187,14 @@ describe('favicons.page edition', () => {
     }
   })
 
-  test('shows other projects in the corner of the canvas, on phones at the end of the left panel', async () => {
-    const last = () => document.querySelector('[data-slot="side-panel"]')?.lastElementChild
+  test('shows other projects only in the corner of the canvas, which phones do not have', async () => {
     const corner = () => document.querySelector('[data-slot="previews"] + [data-slot="board-end"]')
-    expect(last()?.querySelector('[data-slot="project-skeleton"]')).not.toBeNull()
+    expect(corner()?.querySelector('[data-slot="project-skeleton"]')).not.toBeNull()
     await start()
-    expect(last()?.className).toContain('lg:hidden')
-    for (const place of [last(), corner()]) {
-      expect(place?.firstElementChild?.getAttribute('data-slot')).toBe('more-projects')
-      expect(place?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
-    }
+    expect(corner()?.firstElementChild?.getAttribute('data-slot')).toBe('more-projects')
+    expect(corner()?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
+    expect(document.querySelectorAll('[data-slot="more-projects"]')).toHaveLength(1)
+    expect(corner()?.closest('.hidden')?.className).toMatch(/(^| )lg:(flex|block|contents)( |$)/)
   })
 
   test('shuffles the projects every time the page is opened', async () => {

@@ -16,7 +16,6 @@ const project = (name: string, change: Partial<Project> = {}): Project => ({
   url: `https://${name}.example/`,
   icon: `https://stats.favicons.page/${name}/icon.svg`,
   accent: '#3ddc84',
-  glow: [],
   stars: 0,
   ...change,
 })
@@ -79,10 +78,10 @@ afterEach(async () => {
 describe('cards', () => {
   test('on the canvas the block keeps its height when the projects arrive', async () => {
     const heading = () => block()!.querySelector('h2')!.parentElement!.className
-    await act(() => render(<MoreProjects projects={undefined} board />, root()))
+    await act(() => render(<MoreProjects projects={undefined} />, root()))
     const before = heading()
     const skeleton = document.querySelector('[data-slot="project-skeleton"]')!.className
-    await act(() => render(<MoreProjects projects={three} board />, root()))
+    await act(() => render(<MoreProjects projects={three} />, root()))
     expect(before).toContain('min-h-6')
     expect(heading()).toBe(before)
     const [caption, tile] = block()!.querySelector('a')!.children
@@ -91,7 +90,7 @@ describe('cards', () => {
   })
 
   test('on the canvas they are tiles with the title as the caption', async () => {
-    await act(() => render(<MoreProjects projects={three} board />, root()))
+    await act(() => render(<MoreProjects projects={three} />, root()))
     expect(block()!.querySelector('h2')!.className).toContain('text-sm')
     expect(slides()).toHaveLength(3)
     const [caption, tile] = block()!.querySelector('a')!.children

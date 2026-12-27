@@ -17,7 +17,6 @@ export interface Project {
   readonly url: string
   readonly icon: string | null
   readonly accent: string
-  readonly glow: readonly string[]
   readonly stars: number
 }
 
@@ -54,15 +53,13 @@ function parseProject(value: unknown): Project | null {
   const description = get(value, 'description')
   const url = get(value, 'url')
   const accent = get(get(value, 'accent'), 'dark')
-  const glow = get(value, 'glow') ?? []
   const icons = get(value, 'icon') ?? null
   const icon = icons === null ? null : iconAddress(get(icons, 'dark'))
   if (!isText(name, 100) || !isText(title, 60) || !isText(description, 200)) return null
   if (!isPage(url) || !isColor(accent)) return null
-  if (!Array.isArray(glow) || glow.length > 3 || !glow.every(isColor)) return null
   if (icons !== null && icon === null) return null
   const stars = count(get(get(value, 'numbers'), 'stars')) ?? 0
-  return { name, title, description, url, icon, accent, glow, stars }
+  return { name, title, description, url, icon, accent, stars }
 }
 
 export function parseProjects(value: unknown): Project[] {

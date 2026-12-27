@@ -146,7 +146,6 @@ export interface StudioProps {
   marquee?: readonly string[]
   sponsor?: ReactNode
   footer?: ReactNode
-  panelEnd?: ReactNode
   boardEnd?: ReactNode
   catalogsOffer?: ReactNode
 }
@@ -244,7 +243,6 @@ function SiteStudio({
   marquee = marqueeDomains,
   sponsor = defaultSponsor,
   footer = sponsor,
-  panelEnd,
   boardEnd,
   catalogsOffer,
   modeSwitch,
@@ -457,10 +455,7 @@ function SiteStudio({
         <div className="flex min-h-0 flex-1 flex-col max-lg:pb-19 max-lg:has-[[data-slot=bar-notice]]:pb-32 lg:flex-row">
           <SidePanel
             aria-label={layersCopy.panel}
-            className={cn(
-              'order-3 border-t lg:order-none lg:h-auto lg:border-t-0',
-              panelEnd ? 'h-150' : 'h-112',
-            )}
+            className="order-3 h-112 border-t lg:order-none lg:h-auto lg:border-t-0"
           >
             <PanelSection className={offer ? 'flex-1' : 'shrink-0 basis-1/3'}>
               <PanelHeading>{layersCopy.layers}</PanelHeading>
@@ -510,7 +505,6 @@ function SiteStudio({
                 </PanelScroll>
               </PanelSection>
             )}
-            {panelEnd && <div className="shrink-0 lg:hidden">{panelEnd}</div>}
           </SidePanel>
           <StudioCanvas>
             <CanvasHeading lead={canvasHeading.lead} text={canvasHeading.text} />

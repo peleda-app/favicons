@@ -108,6 +108,12 @@ function resolvePadding(padding: number | Padding): Padding {
   return padding
 }
 
+function fitX(width: number, limit: number, pad: Padding): number {
+  const room = limit - pad.left - pad.right
+  if (width <= room) return pad.left + (room - width) / 2
+  return width <= limit ? (limit - width) / 2 : pad.left
+}
+
 export function fitView(content: Size, viewport: Size, padding: number | Padding = 48): CanvasView {
   if (content.width <= 0 || content.height <= 0) return identityView
   const pad = resolvePadding(padding)
@@ -119,21 +125,10 @@ export function fitView(content: Size, viewport: Size, padding: number | Padding
   const scaledWidth = content.width * scale
   const scaledHeight = content.height * scale
   return {
-    x: pad.left + Math.max(0, (viewport.width - pad.left - pad.right - scaledWidth) / 2),
+    x: fitX(scaledWidth, viewport.width, pad),
     y: pad.top + Math.max(0, (viewport.height - pad.top - pad.bottom - scaledHeight) / 2),
     scale,
   }
-}
-
-export function fitFrame(
-  frame: Rect,
-  height: number,
-  viewport: Size,
-  padding: number | Padding = 48,
-  around = 160,
-): CanvasView {
-  const view = fitView({ width: frame.width + around * 2, height }, viewport, padding)
-  return { ...view, x: viewport.width / 2 - (frame.x + frame.width / 2) * view.scale }
 }
 
 function axisInto(pos: number, size: number, limit: number, start: number, end: number): number {

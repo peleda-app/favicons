@@ -8,7 +8,7 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ### Changed
 
-- "Website icons" and "Create icon" show the same row of previews on the canvas, above the icons: light and dark tabs, sizes from 48 to 16 px, macOS, Windows, Linux, iPhone and Android with their dark and themed looks. On wide screens they are no longer in the panel. Choosing an icon set moves the canvas to its previews.
+- "Website icons" and "Create icon" show the same previews on the canvas, above the icons: macOS, Windows, Linux, iPhone and Android with their dark and themed looks, light and dark browser tabs, and sizes from 48 to 16 px. On wide screens they are no longer in the panel. Choosing an icon set brings them back into view.
 - The zoom buttons stop at 100%, where the previews have their real size.
 - The canvas of "Create icon" can be moved and zoomed like the one of "Website icons".
 

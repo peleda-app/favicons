@@ -14,7 +14,6 @@ import type { Ground } from '../lib/studio-grid.ts'
 import type { StudioVariant } from '../lib/studio.ts'
 import { cn } from '../ui/kit.tsx'
 import { maskStyle } from './studio-icon.tsx'
-import { VariantGroup } from './variant-grid.tsx'
 
 export interface IconImage {
   readonly src?: string
@@ -93,21 +92,23 @@ function Tab({
   children: ReactNode
 }) {
   return (
-    <Scene
-      caption={dark ? copy.darkTab : copy.lightTab}
-      className={cn('flex-col justify-end ps-2.5', dark ? 'bg-[#1b1c1f]' : 'bg-[#dee1e6]')}
+    <span
+      className={cn(
+        'flex min-h-0 flex-1 flex-col justify-end ps-2.5',
+        dark ? 'bg-[#1b1c1f]' : 'bg-[#dee1e6]',
+      )}
     >
       <span
         className={cn(
-          'me-2.5 flex h-7 max-w-30 shrink-0 items-center gap-2 rounded-t-md px-2 text-2xs',
+          'me-2.5 flex h-7 max-w-34 shrink-0 items-center gap-2 rounded-t-md px-2 text-2xs',
           dark ? 'bg-[#35363a] text-[#e3e3e3]' : 'bg-[#ffffff] text-[#202124]',
         )}
       >
         {children}
         <span className="min-w-0 truncate">{name}</span>
       </span>
-      <span className={cn('-ms-2.5 h-7', dark ? 'bg-[#35363a]' : 'bg-[#ffffff]')} />
-    </Scene>
+      <span className={cn('-ms-2.5 h-2 lg:h-4', dark ? 'bg-[#35363a]' : 'bg-[#ffffff]')} />
+    </span>
   )
 }
 
@@ -156,11 +157,13 @@ function scenesOf({ preview, variant, palette, colors, name }: PreviewProps) {
   const phone = icon(phoneVariant(variant), 'light', 'size-full')
   const picked = pickedVariant(variant)
   return {
-    lightTab: <Tab name={name}>{icon(variant, 'light', 'size-4')}</Tab>,
-    darkTab: (
-      <Tab dark name={name}>
-        {icon(variant, 'dark', 'size-4')}
-      </Tab>
+    tabs: (
+      <Scene wide caption={copy.tabs} className="flex-col">
+        <Tab name={name}>{icon(variant, 'light', 'size-4')}</Tab>
+        <Tab dark name={name}>
+          {icon(variant, 'dark', 'size-4')}
+        </Tab>
+      </Scene>
     ),
     sizes: (
       <Scene
@@ -179,26 +182,29 @@ function scenesOf({ preview, variant, palette, colors, name }: PreviewProps) {
     macos: (
       <Scene wide caption={copy.macos} className="items-end justify-center bg-[#52598a] pb-3">
         <span className="flex gap-2.5 rounded-xl bg-[#ffffff38] p-2">
-          <Neighbour className="size-9 rounded-md bg-[#ffffff40]" />
-          {icon(macVariant(variant), 'light', 'size-9')}
-          <Neighbour className="size-9 rounded-md bg-[#ffffff40]" />
+          <Neighbour className="size-10 rounded-lg bg-[#ffffff40]" />
+          {icon(macVariant(variant), 'light', 'size-10')}
+          <Neighbour className="size-10 rounded-lg bg-[#ffffff40]" />
         </span>
       </Scene>
     ),
     windows: (
       <Scene caption={copy.windows} className="items-end bg-[#2d679c]">
-        <span className="flex h-10 flex-1 items-center justify-center gap-2.5 bg-[#e8edf4]">
-          <Neighbour className="size-5 rounded-xs bg-[#0000001c]" />
-          {icon(picked, 'light', 'size-5')}
-          <Neighbour className="size-5 rounded-xs bg-[#0000001c]" />
+        <span className="flex h-14 flex-1 items-center justify-center gap-3.5 bg-[#e8edf4]">
+          <Neighbour className="size-8 rounded-sm bg-[#0000001c]" />
+          <span className="relative">
+            {icon(picked, 'light', 'size-8')}
+            <span className="absolute inset-x-2 -bottom-1.5 h-0.75 rounded-full bg-[#2d679c]" />
+          </span>
+          <Neighbour className="size-8 rounded-sm bg-[#0000001c]" />
         </span>
       </Scene>
     ),
     linux: (
       <Scene caption={copy.linux} className="items-center justify-center gap-3 bg-[#2b2b30]">
-        <Neighbour className="size-9 rounded-md bg-[#ffffff14]" />
-        {icon(picked, 'light', 'size-9')}
-        <Neighbour className="size-9 rounded-md bg-[#ffffff14]" />
+        <Neighbour className="size-10 rounded-lg bg-[#ffffff14]" />
+        {icon(picked, 'light', 'size-10')}
+        <Neighbour className="size-10 rounded-lg bg-[#ffffff14]" />
       </Scene>
     ),
     iphone: (
@@ -241,46 +247,12 @@ const previewSizes = [
 ] as const
 
 const setScenes: Readonly<Record<IconSet, readonly SceneName[]>> = {
-  website: ['lightTab', 'darkTab', 'iphone', 'android', 'sizes'],
+  website: ['tabs', 'iphone', 'android', 'sizes'],
   mobile: ['iphone', 'iphoneDark', 'android', 'androidThemed'],
   desktop: ['macos', 'windows', 'linux'],
 }
 
-const boards: readonly {
-  slot: string
-  title: string
-  columns: number
-  scenes: readonly SceneName[]
-}[] = [
-  {
-    slot: 'preview-browser',
-    title: copy.browserBoard,
-    columns: 3,
-    scenes: ['lightTab', 'darkTab', 'sizes'],
-  },
-  {
-    slot: 'preview-desktop',
-    title: copy.desktopBoard,
-    columns: 3,
-    scenes: ['macos', 'windows', 'linux'],
-  },
-  {
-    slot: 'preview-phones',
-    title: copy.phonesBoard,
-    columns: 4,
-    scenes: ['iphone', 'iphoneDark', 'android', 'androidThemed'],
-  },
-]
-
-const setBoards: Readonly<Record<IconSet, string>> = {
-  website: 'preview-browser',
-  mobile: 'preview-phones',
-  desktop: 'preview-desktop',
-}
-
-export function boardOf(set: IconSet): string {
-  return `[data-slot="${setBoards[set]}"]`
-}
+export const PREVIEWS = '[data-slot="previews"]'
 
 export function IconPreviews({ set, ...props }: PreviewProps & { set: IconSet }) {
   const scenes = scenesOf(props)
@@ -293,13 +265,29 @@ export function IconPreviews({ set, ...props }: PreviewProps & { set: IconSet })
   )
 }
 
-export function PreviewBoards(props: PreviewProps) {
+export function PreviewBoard(props: PreviewProps) {
   const scenes = scenesOf(props)
-  return boards.map(({ slot, title, columns, scenes: names }) => (
-    <VariantGroup key={slot} data-slot={slot} title={title} columns={columns}>
-      {names.map((name) => (
-        <Fragment key={name}>{scenes[name]}</Fragment>
-      ))}
-    </VariantGroup>
-  ))
+  return (
+    <section
+      data-slot="previews"
+      className="col-span-full flex w-228 flex-col gap-4 justify-self-start"
+    >
+      <h2 className="text-sm font-medium text-fg">{copy.previews}</h2>
+      <div className="grid grid-cols-[41rem_12.5rem] gap-x-14 gap-y-7">
+        <div className="grid grid-cols-3 gap-7">
+          {scenes.macos}
+          {scenes.windows}
+          {scenes.linux}
+        </div>
+        {scenes.tabs}
+        <div className="grid grid-cols-4 gap-7">
+          {scenes.iphone}
+          {scenes.iphoneDark}
+          {scenes.android}
+          {scenes.androidThemed}
+        </div>
+        {scenes.sizes}
+      </div>
+    </section>
+  )
 }

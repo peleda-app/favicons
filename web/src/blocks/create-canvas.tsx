@@ -10,7 +10,6 @@ import { Button, cn, IconButton, Spinner } from '../ui/kit.tsx'
 import { BoardCanvas } from './board-canvas.tsx'
 import { type DrawIcon, Glyph } from './icon-previews.tsx'
 import { checkerboard } from './studio-canvas.tsx'
-import { VariantBoard } from './variant-grid.tsx'
 
 function SafeZone() {
   return (
@@ -105,12 +104,12 @@ export function CreateCanvas({
         {artboard}
       </div>
       <BoardCanvas canvas={canvas}>
-        <VariantBoard>
+        <div className="flex flex-col items-center gap-16 p-2">
           {children}
-          <div data-tile={ARTBOARD} className="col-start-2 flex justify-self-center">
+          <div data-tile={ARTBOARD} className="flex">
             {artboard}
           </div>
-        </VariantBoard>
+        </div>
       </BoardCanvas>
     </>
   )

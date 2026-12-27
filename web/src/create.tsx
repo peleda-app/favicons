@@ -13,7 +13,7 @@ import { ARTBOARD, CreateCanvas } from './blocks/create-canvas.tsx'
 import { CreateEdit } from './blocks/create-edit.tsx'
 import { CreateOff } from './blocks/create-off.tsx'
 import { Library, librarySetsOf, SiteCard, UploadPanel } from './blocks/create-source.tsx'
-import { boardOf, type IconImage, noPreview, PreviewBoards } from './blocks/icon-previews.tsx'
+import { type IconImage, noPreview, PreviewBoard, PREVIEWS } from './blocks/icon-previews.tsx'
 import { IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
@@ -181,7 +181,7 @@ function Editor({
   const { icon, upload } = project
   const icons = useIconSource(project, { origin, fetch })
   const site = isSiteIcon(icon)
-  const canvas = useCanvasView({ selected: ARTBOARD, frame: boardOf('desktop') })
+  const canvas = useCanvasView({ selected: ARTBOARD })
   const [section, setSection] = useState<Section>(site ? 'edit' : 'source')
   const [pickedTab, setTab] = useState<'sets' | 'upload' | null>(null)
   const [scheme, setScheme] = useState<Scheme>('light')
@@ -431,7 +431,7 @@ function Editor({
               onUndo={undo}
               onRedo={redo}
             >
-              <PreviewBoards
+              <PreviewBoard
                 preview={source ? preview : noPreview}
                 variant={look.variant}
                 palette={look.palette}
@@ -488,7 +488,7 @@ function Editor({
                   initialSet={session?.set}
                   onSetChange={(set) => {
                     if (session) session.set = set
-                    canvas.bring(boardOf(set))
+                    canvas.bring(PREVIEWS)
                   }}
                   lostHint={copy.lost}
                   onDownload={(input) =>

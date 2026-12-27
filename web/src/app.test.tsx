@@ -193,26 +193,23 @@ describe('Studio', () => {
   test('the previews on the canvas show every platform and follow the tile', async () => {
     view.location.hash = '#/color/github.com/rounded'
     await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
-    const captions = (slot: string) =>
-      [...document.querySelectorAll(`[data-slot="${slot}"] figcaption`)].map((c) => c.textContent)
+    const previews = document.querySelector('[data-slot="previews"]')!
     const tab = () =>
       new URL(
-        document.querySelector<HTMLImageElement>(
-          '[data-slot="preview-browser"] [data-tile="preview-Light tab"] img',
-        )!.src,
+        previews.querySelector<HTMLImageElement>('[data-tile="preview-Browser tabs"] img')!.src,
       ).pathname
-    expect(captions('preview-browser')).toEqual(['Light tab', 'Dark tab', 'Small sizes'])
-    expect(captions('preview-desktop')).toEqual(['macOS', 'Windows', 'Linux'])
-    expect(captions('preview-phones')).toEqual([
+    expect([...previews.querySelectorAll('figcaption')].map((c) => c.textContent)).toEqual([
+      'macOS',
+      'Windows',
+      'Linux',
+      'Browser tabs',
       'iPhone',
       'iPhone, dark',
       'Android',
       'Android, themed',
+      'Small sizes',
     ])
-    const order = [...document.querySelector('[data-slot="variant-board"]')!.children].map(
-      (group) => group.querySelector('h2')!.textContent,
-    )
-    expect(order.slice(0, 4)).toEqual(['Browser', 'Desktop', 'Phones', shapeLabels.superellipse])
+    expect(document.querySelector('[data-slot="variant-board"]')!.firstElementChild).toBe(previews)
     expect(tab()).toBe('/color/github.com/rounded/light')
     await click(radio(shapeLabels.circle))
     expect(tab()).toBe('/color/github.com/circle/light')
@@ -224,8 +221,8 @@ describe('Studio', () => {
       document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
     const surface = document.querySelector('[data-slot="pan-zoom-surface"]')!
     Object.defineProperties(surface, { clientWidth: { value: 800 }, clientHeight: { value: 600 } })
-    const phones = document.querySelector('[data-slot="preview-phones"]')!
-    Object.defineProperties(phones, {
+    const previews = document.querySelector('[data-slot="previews"]')!
+    Object.defineProperties(previews, {
       offsetLeft: { value: 900 },
       offsetTop: { value: 700 },
       offsetWidth: { value: 488 },

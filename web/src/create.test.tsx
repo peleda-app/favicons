@@ -592,26 +592,18 @@ describe('the editor', () => {
   test('has the same previews on the canvas as the websites, with the name', async () => {
     await open('#/create')
     const captions = () =>
-      [...document.querySelectorAll('[data-slot="variant-board"] figcaption')].map(
-        (c) => c.textContent,
-      )
+      [...document.querySelectorAll('[data-slot="previews"] figcaption')].map((c) => c.textContent)
     const here = captions()
-    expect(here).toHaveLength(10)
-    const board = document.querySelector('[data-slot="variant-board"]')!
-    expect([...board.children].map((c) => c.querySelector('h2')?.textContent)).toEqual([
-      'Browser',
-      'Desktop',
-      'Phones',
-      undefined,
-    ])
-    expect(board.lastElementChild!.querySelector('[data-slot="artboard"]')).not.toBeNull()
+    expect(here).toHaveLength(9)
+    const next = document.querySelector('[data-slot="previews"]')!.nextElementSibling!
+    expect(next.querySelector('[data-slot="artboard"]')).not.toBeNull()
     await type(copy.name, 'Orbit')
-    expect(document.querySelector('[data-slot="preview-phones"]')!.textContent).toContain('Orbit')
+    expect(document.querySelector('[data-slot="previews"]')!.textContent).toContain('Orbit')
     await click('Website icons')
     expect(captions()).toEqual(here)
   })
 
-  test('the canvas opens on the desktop previews and goes to those of a picked set', async () => {
+  test('the canvas opens centred and goes to the previews when a set is picked', async () => {
     const real = globalThis.ResizeObserver
     const seen: (() => void)[] = []
     globalThis.ResizeObserver = class {
@@ -629,24 +621,31 @@ describe('the editor', () => {
       )
     const at = () =>
       document.querySelector<HTMLElement>('[data-slot="pan-zoom-content"]')!.style.transform
-    const group = { offsetTop: 8, offsetHeight: 180 }
     try {
       await open('#/create')
       box('[data-slot="pan-zoom-surface"]', { clientWidth: 1300, clientHeight: 900 })
-      box('[data-slot="pan-zoom-content"]', { offsetWidth: 2700, offsetHeight: 580 })
-      box('[data-slot="preview-desktop"]', { ...group, offsetLeft: 840, offsetWidth: 752 })
-      box('[data-slot="preview-phones"]', { ...group, offsetLeft: 1672, offsetWidth: 1016 })
-      box('[data-tile="artboard"]', {
-        offsetLeft: 1056,
-        offsetTop: 252,
-        offsetWidth: 320,
-        offsetHeight: 320,
+      box('[data-slot="pan-zoom-content"]', { offsetWidth: 928, offsetHeight: 752 })
+      box('[data-slot="previews"]', {
+        offsetLeft: 8,
+        offsetTop: 8,
+        offsetWidth: 912,
+        offsetHeight: 352,
       })
       await act(async () => seen.forEach((resize) => resize()))
-      expect(at()).toStartWith('translate(-566px')
+      const start = at()
+      expect(start).toStartWith('translate(186px')
+      await act(async () => {
+        const event = new view.WheelEvent('wheel', { deltaX: 0, deltaY: 300, cancelable: true })
+        document
+          .querySelector('[data-slot="pan-zoom-surface"]')!
+          .dispatchEvent(event as unknown as globalThis.Event)
+      })
+      expect(at()).not.toBe(start)
+      const away = at()
       await click('Mobile')
       await act(async () => void (await Bun.sleep(500)))
-      expect(at()).toStartWith('translate(-1420px')
+      expect(at()).not.toBe(away)
+      expect(at()).toContain(', 56px)')
     } finally {
       globalThis.ResizeObserver = real
     }

@@ -4,7 +4,6 @@ import {
   bringView,
   type CanvasView,
   elasticPanBy,
-  fitFrame,
   fitView,
   focusView,
   identityView,
@@ -20,7 +19,6 @@ import {
 
 export interface UseCanvasViewOptions {
   readonly selected: string
-  readonly frame?: string
 }
 
 export interface CanvasViewState {
@@ -58,7 +56,7 @@ function reducedMotion(): boolean {
 const PAN_MS = 400
 const FIT_PADDING: Padding = { top: 64, right: 32, bottom: 48, left: 32 }
 
-export function useCanvasView({ selected, frame: framed }: UseCanvasViewOptions): CanvasViewState {
+export function useCanvasView({ selected }: UseCanvasViewOptions): CanvasViewState {
   const [view, setViewState] = useState<CanvasView>(identityView)
   const [ready, setReady] = useState(false)
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
@@ -111,16 +109,12 @@ export function useCanvasView({ selected, frame: framed }: UseCanvasViewOptions)
 
   const fitted = useCallback((): CanvasView | null => {
     if (!surface || !content) return null
-    const node = framed && content.querySelector(framed)
-    if (node instanceof HTMLElement) {
-      return fitFrame(offsetRect(node, content), content.offsetHeight, viewport(), FIT_PADDING)
-    }
     return fitView(
       { width: content.offsetWidth, height: content.offsetHeight },
       viewport(),
       FIT_PADDING,
     )
-  }, [surface, content, viewport, framed])
+  }, [surface, content, viewport])
 
   const reveal = useCallback(
     (node: Element | null, base: CanvasView): CanvasView | null => {

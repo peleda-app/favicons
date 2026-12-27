@@ -9,7 +9,6 @@ import {
   elasticScale,
   elasticZoomAt,
   bringView,
-  fitFrame,
   fitView,
   focusView,
   interpolateView,
@@ -148,13 +147,10 @@ describe('fit', () => {
     })
   })
 
-  test('a frame is centred with room for its neighbours', () => {
-    const frame = { x: 900, y: 0, width: 700, height: 180 }
-    const view = fitFrame(frame, 580, { width: 1300, height: 900 }, 48)
-    expect(view.scale).toBe(1)
-    const rect = screenRect(view, frame)
-    expect(rect.x + rect.width / 2).toBeCloseTo(650)
-    expect(fitFrame(frame, 580, viewport, 48).scale).toBe(MIN_SCALE)
+  test('content a little wider than the padded viewport is centred, not cut', () => {
+    const view = fitView({ width: 1100, height: 100 }, viewport, 48)
+    expect(view.scale).toBe(MIN_SCALE)
+    expect(view.x).toBeCloseTo((800 - 770) / 2)
   })
 
   test('the zoom buttons stop at 100% on the way', () => {

@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BoardCanvas } from './blocks/board-canvas.tsx'
 import { CatalogLayersLive } from './blocks/catalog-layers-live.tsx'
-import { boardOf, type IconImage, noPreview, PreviewBoards } from './blocks/icon-previews.tsx'
+import { type IconImage, noPreview, PreviewBoard, PREVIEWS } from './blocks/icon-previews.tsx'
 import { IconSetSection } from './blocks/icon-set.tsx'
 import {
   ChoiceRow,
@@ -505,7 +505,7 @@ function SiteStudio({
             </IconPreview>
             <BoardCanvas canvas={canvas}>
               <VariantBoard role="group" aria-label={`${canvasCopy.board}: ${name}`}>
-                <PreviewBoards
+                <PreviewBoard
                   preview={ready?.domain === query.domain ? preview : noPreview}
                   variant={variant}
                   palette={palette}
@@ -580,7 +580,7 @@ function SiteStudio({
               initialSet={session.set}
               onSetChange={(set) => {
                 session.set = set
-                canvas.bring(boardOf(set))
+                canvas.bring(PREVIEWS)
               }}
               initialName={session.named}
               onNameChange={(named) => setNamed((session.named = named))}

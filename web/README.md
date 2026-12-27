@@ -37,13 +37,13 @@ On favicons.page the sponsor link goes through `https://stats.favicons.page/favi
 ## The self-hosted page
 
 - It only ever talks to the server it came from. A test fails on any other origin, and the content security policy blocks it.
-- `scripts/build.ts` fails when the page grows over 76 KB of brotli.
+- `scripts/build.ts` fails when the page grows over 79 KB of brotli.
 - `src/reset.css` replaces Tailwind's preflight and covers only the elements the pages use; a test fails when a component brings one it does not cover. The bundle also drops Tailwind's `@property` fallback, which only browsers too old for the page need.
 - The build inlines the script and writes its SHA-256 next to it, which the server puts into the policy instead of `'unsafe-inline'`.
 
 ## favicons.page
 
-- The page is one prerendered file: styles in the head, the script at the end of the body, no preloads. The icon comes from the API, like any other. `scripts/site.tsx` fails when it grows over 84 KB of brotli.
+- The page is one prerendered file: styles in the head, the script at the end of the body, no preloads. The icon comes from the API, like any other. `scripts/site.tsx` fails when it grows over 86 KB of brotli.
 - The first render patches the prerendered elements in place, so it must not depend on the address, storage or random values; those are read in effects.
 - The server serves the build at `/` when `server.site_dir` points at `dist-site/`. Its policy allows the inline script by hash, and requests and pictures from the server itself and stats.favicons.page only.
 - The served count and the stars both come from `https://stats.favicons.page/favicons/stats.json`, asked for once and again every 10 minutes while the tab is visible. On an error or an unknown `version` the page shows no numbers: the counter and the star count are left out. The strip of icons above the number reuses pictures the list has already loaded.
@@ -97,6 +97,10 @@ The switch in the header opens the second mode, `src/create.tsx`. It asks `GET /
 - An upload is served to the download code from memory under `/color/upload` and `/mono/upload` (`uploadFetcher`), so the icon sets need no second path.
 - The browser redraws what the server would refuse: pictures over 1024 px or `max_bytes`, SVG over 256 KiB, and formats only the browser knows. JPEG is always redrawn, because the server ignores its rotation.
 - Sets of brand logos are not offered: a logo of somebody else is not an icon for your app. One opens only from its own page or a link, with a note that it belongs to its owner.
+
+## Page API
+
+`src/data/agent-api.ts` puts `window.favicons` on the page for agents and scripts; [the guide](../docs/guide/agents.md) and `site/llms.txt` describe it. It moves the page by the address and by the same `change` the editor uses, so Undo and the drafts work, and builds files with the functions behind the buttons. `applyEdit` runs values through the parser of the address and compares what comes back, so there is one set of limits. A new option of the editor is added there and to both descriptions.
 
 ## Export
 

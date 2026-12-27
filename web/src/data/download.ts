@@ -66,7 +66,7 @@ export async function variantSvg(
   return composed
 }
 
-function save(blob: Blob, name: string): void {
+export function save(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -176,7 +176,7 @@ export function rasterDownloadPlan(
 export type Rasterize = (svg: string, size: number, format: RasterFormat) => Promise<Uint8Array>
 export type Deflate = (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array | undefined>
 
-async function rasterBytes(
+export async function rasterBytes(
   svg: string,
   size: number,
   format: RasterFormat,

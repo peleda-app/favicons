@@ -74,7 +74,7 @@ const { svg, palette } = await favicons.get("discord.com");
 
 ## Skill: make an icon for a person's own site or app
 
-Use it when somebody asks for a favicon, an app icon or a logo mark for something they build. The Studio at `{{origin}}/` has an editor, "Create icon", whose address holds the whole design. Compose that address and give it to the person: they see the icon, change it and download every file.
+Use it when somebody asks for a favicon, an app icon or a logo mark for something they build. With a browser you can run scripts in, use [the page's own API](#control-the-studio-from-javascript) instead of screenshots and clicks. The Studio at `{{origin}}/` has an editor, "Create icon", whose address holds the whole design. Compose that address and give it to the person: they see the icon, change it and download every file.
 
 1. **Check that it is on.** `GET {{origin}}/create` answers `{"enabled":true,...}`. Otherwise use the editor of `https://favicons.page` with the same address, or skip to "Without the editor".
 2. **Pick a symbol** that says what the product does. `{{origin}}/catalogs/{set}.json` lists `items` with `slug` and `name`; search it, never guess a slug. When that is `404`, the server has no icon sets: use `https://favicons.page` for all steps. Sets of the editor:
@@ -112,7 +112,7 @@ Examples:
 
 Good icons have one symbol, no text, and at least 3:1 contrast between ink and background. Do not use a brand's logo as somebody's icon.
 
-A person's own logo file goes in through "Upload" in the same editor. Scripts cannot upload: `POST {{origin}}/create` answers only the Studio's own page.
+A person's own logo file goes in through "Upload" in the same editor. With a browser, `favicons.upload()` does the same. `POST {{origin}}/create` itself answers only the Studio's own page.
 
 ### Without the editor
 
@@ -127,6 +127,47 @@ Take the black symbol from `{{origin}}/mono/{set}/{slug}` (`viewBox="0 0 128 128
 ```
 
 Save it as `icon.svg` and link it with `rel="icon"`. Render `favicon.ico` and the PNG files from it with a tool you have. Keep a copy of the symbol's license: `X-Icon-License` names it.
+
+## Control the Studio from JavaScript
+
+When you drive a browser, open `{{origin}}/` and call `window.favicons` in the page. You do not need screenshots, clicks or the DOM. The person sees every change on the page, and Undo takes it back in the editor. Every call returns a promise of plain JSON; a wrong value rejects with a message that names what is allowed, and changes nothing.
+
+Every icon, in both parts of the page:
+
+- `state()`: what is open. `mode` is `site` (the icon of a website) or `create` (the editor), `address` is a link that opens the same thing, or `null` for an uploaded logo, which no link can hold.
+- `search(set, text)`: up to 40 `{icon, name}` of a catalog; `search()` lists the catalogs.
+- `picture({format, size, theme})`: `{name, type, text}` for `svg`, `{name, type, base64}` for `png` and `webp`. `size` is 16 to 1024, `theme` is `light` or `dark`.
+- `iconSet(set, {name, folder, data})`: the files for `website`, `mobile` or `desktop`, with the text of SVG, JSON and XML files. For a website `html` is the code for `<head>`. `data: true` adds pictures as `base64`; that is a lot of text for `mobile`, so prefer `download`.
+- `download(what, options)`: saves `website`, `mobile` or `desktop` as a zip, or one `svg`, `png` or `webp`, with the browser.
+
+The icon of a website:
+
+- `open({icon, style, shape, theme})`: `icon` is a domain or `catalog/slug`; `style` is `color` or `mono`; `shape` is `none`, `square`, `rounded`, `superellipse` or `circle`; `theme` is `auto`, `light` or `dark`. What you leave out stays. Returns `state()` with the `url` of the picture and its `palette`; `generated` names the reason when the site has no icon.
+- `code(target, {source, mode})`: files with `name` and `code` for `html`, `css`, `markdown`, `react`, `vue`, `svelte`, `element`, `js` or `curl`. `source: "offline"` embeds the SVG, only for `html` and `css`; `mode: "mask"` is only for `css`. In the editor there is only `html`: the tags for the files of the website set.
+
+The editor:
+
+- `edit({icon, name, style, shape, plate, size, move, rotate, light, dark})`: the same values as in the address of [the skill above](#skill-make-an-icon-for-a-persons-own-site-or-app), `move` as `[x, y]` and `plate` as `true` or `false`. Changes only what you name. A new icon also starts straight, in the middle and at the usual size, and a symbol keeps the name, shape and colours you have set. Without `icon`, on the page of a website, it takes that icon into the editor as it looks there; a domain as `icon` starts with the colours of that website. A new design starts with the name `My app`, the shape `superellipse` and white on an indigo to pink gradient, `light: "ffffff,6366f1,ec4899,135"`; `null` brings these back, so set `name` and `light` yourself.
+- `upload(content, name)`: the person's own logo as SVG text, a `data:` URL in base64 or a `Blob`. It lands on the background of the design that is open, or on the gradient, so go on with `edit({name, light})` or `edit({plate: false})`.
+
+```js
+await favicons.search("phosphor", "rocket");
+await favicons.edit({ icon: "phosphor/rocket-launch-fill", name: "Orbit", light: "ffffff,6366f1,ec4899,135" });
+await favicons.edit({ rotate: 15, size: 70 });
+const { files, html } = await favicons.iconSet("website", { folder: "/" });
+const { address } = await favicons.state();
+```
+
+```js
+await favicons.open({ icon: "github.com", style: "mono", shape: "circle" });
+const [{ code }] = await favicons.code("react");
+```
+
+```js
+await favicons.upload(svgText, "logo.svg");
+await favicons.edit({ name: "Acme", light: "ffffff,f4f4f5" });
+await favicons.download("desktop");
+```
 
 ## Docs
 

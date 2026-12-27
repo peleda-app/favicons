@@ -25,6 +25,7 @@ Start with the [Quick start](guide/quick-start.md), or [run your own server](sel
 - [Quick start](guide/quick-start.md)
 - [Get the favicon of any website](guide/get-favicon.md)
 - [Create a favicon or app icon](guide/create-icon.md)
+- [Control the Studio from JavaScript](guide/agents.md)
 - [Where icons come from](guide/sources.md)
 - [Themes and palettes](guide/themes.md)
 - [Monochrome masks](guide/monochrome.md)

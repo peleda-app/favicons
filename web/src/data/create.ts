@@ -411,6 +411,13 @@ export function useProject(session?: StudioSession): ProjectState {
       return record(old, made, performance.now(), alone ? null : parts.join())
     })
   }, [])
+  useLayoutEffect(() => {
+    if (!session) return undefined
+    session.change = change
+    return () => {
+      session.change = null
+    }
+  }, [session, change])
   const step = useCallback((move: typeof undo) => {
     touched.current = true
     setHistory(move)

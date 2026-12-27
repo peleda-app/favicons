@@ -51,7 +51,7 @@ The blog explains [which files and tags a site needs](https://favicons.page/blog
 
 ## Ask an AI assistant
 
-[`/llms.txt`](https://favicons.page/llms.txt) teaches assistants to do this. Give yours the address and say what you build, for example: "Read https://favicons.page/llms.txt and make an icon for my recipe app, warm colours." It answers with a link like the one above, and you change the rest by hand.
+[`/llms.txt`](https://favicons.page/llms.txt) teaches assistants to do this. Give yours the address and say what you build, for example: "Read https://favicons.page/llms.txt and make an icon for my recipe app, warm colours." It answers with a link like the one above, and you change the rest by hand. An agent with a browser can also [work in the editor itself](./agents.md).
 
 ## Licenses
 

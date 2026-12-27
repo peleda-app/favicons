@@ -196,6 +196,14 @@ Phosphor and Lucide were added as the sets to pick from. Phosphor Fill reads bes
 
 The logo of a website or a brand can still be opened in the editor from its own page, because people use the Studio for their own sites too. The editor then says that the logo belongs to its owner. This needs no upload and costs the server nothing, so it works with `create.enabled` off.
 
+## Agents get an object on the page, not a browser standard
+
+Agents that drive a browser used to take screenshots of the Studio and guess where to click. `window.favicons` gives them the same actions as calls with plain JSON. It works in every browser that can run a script in the page, and tests and extensions can use it as well.
+
+WebMCP is meant for this, but it is a draft. Its entry point has moved from `navigator.modelContext` to `document.modelContext` and then to `window.toolManager`, and no browser has it in a stable release. The object has everything such a tool needs, so registering it later is a small step.
+
+The code is part of the page, which made it about 2.5 KB bigger. A separate file would have broken the rule that the self-hosted page is one file.
+
 ## The server keeps listed sites fresh itself
 
 Icons of the 100,000 most popular sites used to be rendered in CI and shipped in an image. That made a large image for everybody and icons that aged until the next one. Now `sites.lists` names the sites and the running server fetches them. Nothing is listed by default.

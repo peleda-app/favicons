@@ -4,6 +4,16 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-27
+
+### Added
+
+- [`window.favicons`](docs/guide/agents.md) in the Studio: AI agents and scripts open, edit and export icons with calls instead of screenshots and clicks. `/llms.txt` explains it.
+
+### Fixed
+
+- The "Web component" code loads version 1 of the client instead of 0, which has no circle and square.
+
 ## [2.4.0] - 2026-12-27
 
 ### Added
@@ -262,7 +272,8 @@ min_domain_age_days = 30
 
 - Fallbacks that may soon be replaced by a real icon are cached for a short time only.
 
-[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/peleda-app/favicons/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/peleda-app/favicons/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/peleda-app/favicons/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/peleda-app/favicons/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/peleda-app/favicons/compare/v2.1.1...v2.2.0

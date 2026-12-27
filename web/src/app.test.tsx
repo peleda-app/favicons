@@ -235,7 +235,7 @@ describe('Studio', () => {
       'Linux',
     ])
     expect(document.querySelector('[data-slot="variant-board"]')!.firstElementChild).toBe(previews)
-    expect(previews.className).toContain('col-span-full')
+    expect(previews.className).toContain('col-span-2')
     expect(tab()).toBe('/color/github.com/rounded/light')
     await click(radio(shapeLabels.circle))
     expect(tab()).toBe('/color/github.com/circle/light')
@@ -247,6 +247,14 @@ describe('Studio', () => {
     expect(strip.closest('main')).not.toBeNull()
     expect(strip.nextElementSibling).toBe(document.querySelector('[data-slot="icon-preview"]'))
     expect(document.querySelector('aside figure')).toBeNull()
+  })
+
+  test('a self-hosted page has no other projects and keeps their corner empty', async () => {
+    await mount(<Studio origin={ORIGIN} fetch={fetcher} />)
+    expect(document.querySelector('[data-slot="more-projects"]')).toBeNull()
+    const corner = document.querySelector('[data-slot="previews"]')!.nextElementSibling!
+    expect(corner.getAttribute('data-slot')).toBe('board-end')
+    expect(corner.childNodes).toHaveLength(0)
   })
 
   test('the sets are next to the previews and open their window', async () => {

@@ -77,6 +77,15 @@ afterEach(async () => {
 })
 
 describe('cards', () => {
+  test('on the canvas they are tiles with the title as the caption', async () => {
+    await act(() => render(<MoreProjects projects={three} board />, root()))
+    expect(block()!.querySelector('h2')!.className).toContain('text-sm')
+    expect(slides()).toHaveLength(3)
+    const [caption, tile] = block()!.querySelector('a')!.children
+    expect(caption!.textContent).toBe('A1.2k stars on GitHub')
+    expect(tile!.textContent).toBe('About a')
+  })
+
   test('a skeleton while loading, nothing when the list is empty', async () => {
     await draw(undefined)
     expect(document.querySelector('[data-slot="project-skeleton"]')).not.toBeNull()

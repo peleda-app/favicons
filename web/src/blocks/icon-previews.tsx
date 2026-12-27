@@ -289,7 +289,7 @@ export function PreviewBoard({
   return (
     <div
       data-slot="previews"
-      className={cn('col-span-full flex justify-self-start', stacked ? 'flex-col gap-6' : 'gap-20')}
+      className={cn('col-span-2 flex justify-self-start', stacked ? 'flex-col gap-6' : 'gap-20')}
     >
       {stacked ? desktop : devices}
       {stacked ? devices : desktop}

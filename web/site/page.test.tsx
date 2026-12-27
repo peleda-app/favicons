@@ -12,6 +12,11 @@ import { PROJECTS_URL } from './projects.ts'
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>'
 const view = installWindow('https://favicons.page/')
+globalThis.matchMedia ??= (() => ({
+  matches: true,
+  addEventListener() {},
+  removeEventListener() {},
+})) as unknown as typeof matchMedia
 const html = renderToString(<SitePage />)
 const random = spyOn(Math, 'random')
 let requests: string[] = []
@@ -170,18 +175,22 @@ describe('favicons.page edition', () => {
     }
   })
 
-  test('shows other projects at the end of the left panel', async () => {
+  test('shows other projects in the corner of the canvas, on phones at the end of the left panel', async () => {
     const last = () => document.querySelector('[data-slot="side-panel"]')?.lastElementChild
+    const corner = () => document.querySelector('[data-slot="previews"] + [data-slot="board-end"]')
     expect(last()?.querySelector('[data-slot="project-skeleton"]')).not.toBeNull()
     await start()
-    expect(last()?.getAttribute('data-slot')).toBe('more-projects')
-    expect(last()?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
+    expect(last()?.className).toContain('lg:hidden')
+    for (const place of [last(), corner()]) {
+      expect(place?.firstElementChild?.getAttribute('data-slot')).toBe('more-projects')
+      expect(place?.querySelectorAll('[data-slot="project-card"]')).toHaveLength(2)
+    }
   })
 
   test('shuffles the projects every time the page is opened', async () => {
     const order = () =>
-      [...document.querySelectorAll('[data-slot="project-card"]')].map((card) =>
-        card.querySelector('img')?.src.split('/').at(-2),
+      [...document.querySelectorAll('[data-slot="board-end"] [data-slot="project-card"]')].map(
+        (card) => card.querySelector('img')?.src.split('/').at(-2),
       )
     await start()
     expect(order()).toEqual(['holtdroid', 'birdcount'])
@@ -215,7 +224,9 @@ describe('favicons.page edition', () => {
     expect(requests.filter((url) => url === STATS_URL)).toHaveLength(1)
     expect(requests.filter((url) => url === PROJECTS_URL)).toHaveLength(1)
     const pictures = [
-      ...document.querySelectorAll<HTMLImageElement>('[data-slot="project-card"] img'),
+      ...document.querySelectorAll<HTMLImageElement>(
+        '[data-slot="board-end"] [data-slot="project-card"] img',
+      ),
     ]
     expect(pictures.map((img) => img.getAttribute('src'))).toEqual([
       'https://stats.favicons.page/holtdroid/icon.svg',

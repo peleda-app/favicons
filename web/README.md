@@ -19,7 +19,7 @@ Both rebuild on every change; reload the page to see it. `dev` forwards API call
 ## Layout
 
 - `src/` is the page both builds share. It never imports from `site/`.
-- `site/` is what only favicons.page has: the header links with the star count, the served counter, and the document head. It fills the slots of `StudioProps` (`homeHref`, `links`, `marquee`, `footer`, `panelEnd`).
+- `site/` is what only favicons.page has: the header links with the star count, the served counter, and the document head. It fills the slots of `StudioProps` (`homeHref`, `links`, `marquee`, `footer`, `panelEnd`, `boardEnd`).
 - `scripts/` has the two builds (`build.ts`, `site.tsx`) on shared helpers (`bundle.ts`).
 - React's API comes from Preact through the `react` and `react-dom` aliases in `package.json`.
 - Licenses of what ends up in the page are in `licenses/` and in [NOTICE](../NOTICE).
@@ -47,7 +47,7 @@ On favicons.page the sponsor link goes through `https://stats.favicons.page/favi
 - The first render patches the prerendered elements in place, so it must not depend on the address, storage or random values; those are read in effects.
 - The server serves the build at `/` when `server.site_dir` points at `dist-site/`. Its policy allows the inline script by hash, and requests and pictures from the server itself and stats.favicons.page only.
 - The served count and the stars both come from `https://stats.favicons.page/favicons/stats.json`, asked for once and again every 10 minutes while the tab is visible. On an error or an unknown `version` the page shows no numbers: the counter and the star count are left out. The strip of icons above the number reuses pictures the list has already loaded.
-- "More projects" at the bottom of the left panel (`site/more-projects.tsx`), smaller on wide screens and hidden there when the window is lower than 44rem, comes from `https://stats.favicons.page/projects.json`, asked for once and shown in a random order on every load. An icon that fails is loaded again after 2 and 10 seconds, then the first letter of the title stands in. A card with a wrong field is skipped, and without cards the block is not there. The card of this project is `.birdcount/project.yaml`. To see the block while developing, point `FAVICONS_PROJECTS` at a folder with a `projects.json` and its icons.
+- "More projects" (`site/more-projects.tsx`) is on the canvas above "Details", as tiles with the title for a caption, and below `lg` at the end of the left panel, as cards. A self-hosted page has neither, and that corner of the canvas stays empty. The list comes from `https://stats.favicons.page/projects.json`, asked for once and shown in a random order on every load. An icon that fails is loaded again after 2 and 10 seconds, then the first letter of the title stands in. A card with a wrong field is skipped, and without cards the block is not there. The card of this project is `.birdcount/project.yaml`. To see the block while developing, point `FAVICONS_PROJECTS` at a folder with a `projects.json` and its icons.
 - `docs/` holds the documentation pages, built into `dist-site/docs/` from the Markdown in the repository's `docs/`. They have no framework in the browser; see [docs/DECISIONS.md](../docs/DECISIONS.md).
 - The catalog picker (`src/blocks/catalog-picker.tsx`) shows four sample icons per catalog, picked at random on every load from its well-known ones (`popularSlugs`), or from the whole catalog when it has too few of those. The other catalogs' lists are only fetched when the picker is first opened.
 

@@ -146,6 +146,7 @@ export interface StudioProps {
   marquee?: readonly string[]
   footer?: ReactNode
   panelEnd?: ReactNode
+  boardEnd?: ReactNode
   catalogsOffer?: ReactNode
 }
 
@@ -234,6 +235,7 @@ function SiteStudio({
   marquee = marqueeDomains,
   footer = defaultFooter,
   panelEnd,
+  boardEnd,
   catalogsOffer,
   modeSwitch,
   session,
@@ -502,7 +504,7 @@ function SiteStudio({
                 </PanelScroll>
               </PanelSection>
             )}
-            {panelEnd}
+            {panelEnd && <div className="shrink-0 lg:hidden">{panelEnd}</div>}
           </SidePanel>
           <StudioCanvas>
             <CanvasHeading lead={canvasHeading.lead} text={canvasHeading.text} />
@@ -531,6 +533,7 @@ function SiteStudio({
                     />
                   )}
                 />
+                <div data-slot="board-end">{boardEnd}</div>
                 {groups.slice(0, 2).map(variantGroup)}
                 <VariantGroup data-slot="details-group" title={inspectorCopy.details} columns={1}>
                   <DetailCard title={inspectorCopy.palette} data-tile="details-palette">

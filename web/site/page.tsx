@@ -62,6 +62,7 @@ export function SitePage({ fetch }: { fetch?: Fetcher }) {
       links={links}
       marquee={marqueeDomains}
       panelEnd={<MoreProjects projects={projects} />}
+      boardEnd={<MoreProjects projects={projects} board />}
       footer={
         <>
           <Served count={served} />

@@ -18,7 +18,7 @@ What changed for people who use or host favicons. The format follows [Keep a Cha
 - The canvas of "Create icon" can be moved and zoomed like the one of "Website icons". It opens with your icon in the middle and the previews above it, and "Safe zone" is on. Its dashes are black or white, whichever is easier to see on the colours below.
 - In the CSS code the picture is the last line of its rule. Embedded SVG is long, and the colour and the note about your own plate were easy to miss below it.
 - The palette and the server's answer are next to "Circle", and "No plate" is below them.
-- "More projects" on favicons.page is at the bottom of the left panel, smaller on wide screens and hidden there in low windows.
+- "More projects" on favicons.page is on the canvas, above "Details". On phones it stays below the list of icons.
 
 ## [2.7.0] - 2026-12-27
 
